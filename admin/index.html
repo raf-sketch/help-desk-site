@@ -210,6 +210,7 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 <div id="dhealth" class="warnbox hide"><b>&#9888; Health flag:</b> this ticket may contain health information. Take care when replying, and do not repeat health details. This is a warning only.</div>
 <dl class="kv">
 <dt>Requester</dt><dd id="dreq"></dd>
+<dt>Site as typed</dt><dd id="dsite"></dd>
 <dt>Subject</dt><dd id="dsub"></dd>
 <dt>Created</dt><dd id="dcre"></dd>
 <dt>Updated</dt><dd id="dupd"></dd>
@@ -337,7 +338,7 @@ function filtered(){
  return tickets.filter(function(t){
   if(view==="chats"?!isChat(t):isChat(t))return false;
   if(!s)return true;
-  return [t.number,t.requester_email,t.requester_name,t.subject,t.site_name].join(" ").toLowerCase().indexOf(s)>-1;
+  return [t.number,t.requester_email,t.requester_name,t.subject,t.site_name,t.site_text].join(" ").toLowerCase().indexOf(s)>-1;
  }).sort(function(a,b){
   var x=a[sortK],y=b[sortK];if(x==null)x="";if(y==null)y="";
   return (x<y?-1:x>y?1:0)*sortD;
@@ -349,7 +350,9 @@ function renderRows(){
  list.forEach(function(t){
   var tr=document.createElement("tr");tr.className="row";tr.tabIndex=0;
   var n=el("td",t.number,"num");tr.appendChild(n);
-  var c=el("td",t.site_name);c.dataset.l="Site";tr.appendChild(c);
+  var c=el("td",t.site_name);c.dataset.l="Site";
+  if(t.site_text&&t.site_text!==t.site_name)c.appendChild(el("div",t.site_text,"note"));
+  tr.appendChild(c);
   c=el("td",t.type);c.dataset.l="Type";tr.appendChild(c);
   var st=el("td");st.appendChild(badge(t.status));
   if(t.health_flag)st.appendChild(el("span","\u26A0 Health flag","badge b-health"));
@@ -397,6 +400,7 @@ async function openTicket(t){
  paintHead(t);
  var hidden=t.body==null&&t.subject==null;
  $("dreq").textContent=hidden?"(hidden for your role)":([t.requester_name,t.requester_email,t.requester_role?"("+t.requester_role+")":""].filter(Boolean).join(" ")||"-");
+ $("dsite").textContent=hidden?"(hidden for your role)":(t.site_text||"-");
  $("dsub").textContent=t.subject||"-";
  $("dbody").textContent=t.body||"(no message to show)";
  $("dflags").textContent=(t.redaction_flags&&t.redaction_flags.length?"Redaction flags: "+t.redaction_flags.join(", ")+". ":"")+(t.page_path?"Page: "+t.page_path:"");
