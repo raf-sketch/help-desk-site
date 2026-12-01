@@ -86,8 +86,8 @@ footer{text-align:center;color:var(--mute);padding:0 1rem 7rem;font-size:.9rem}
 
 <form id="cform" novalidate>
 <div class="grid">
-<div class="f full"><label for="site">Which site</label>
-<select id="site" name="site" required aria-describedby="e-site"><option value="">Select a site</option><option value="aliquot">Aliquot</option><option value="precisely">Precisely Skin</option><option value="bloodwork">Bloodwork Studio</option></select><p class="fe" id="e-site" hidden>Please choose a site.</p></div>
+<div class="f full"><label for="site">Which website or service is this about?</label>
+<input id="site" name="site" type="text" required minlength="2" maxlength="100" autocomplete="off" placeholder="For example Aliquot or preciselyskin.com" aria-describedby="e-site"><p class="fe" id="e-site" hidden>Please tell us which website or service this is about.</p></div>
 <div class="f"><label for="role">Your role</label>
 <select id="role" name="role" required aria-describedby="e-role"><option value="">Select your role</option><option>patient</option><option>practitioner</option><option>pharmacist</option><option>admin</option><option>other</option></select><p class="fe" id="e-role" hidden>Please choose your role.</p></div>
 <div class="f"><label for="type">Issue type</label>
@@ -120,8 +120,8 @@ footer{text-align:center;color:var(--mute);padding:0 1rem 7rem;font-size:.9rem}
 <p class="note" style="margin:0 0 .6rem">Chat with us, we reply shortly (usually within one business day).</p>
 <div class="warn"><strong>Do not share passwords, PINs or health details.</strong> We will never ask for them. Personal details typed here are automatically removed.</div>
 <form id="chat-start-form" novalidate>
-<div class="f"><label for="c-site">Which site</label>
-<select id="c-site"><option value="">Select a site</option><option value="aliquot">Aliquot</option><option value="precisely">Precisely Skin</option><option value="bloodwork">Bloodwork Studio</option></select></div>
+<div class="f"><label for="c-site">Which website or service is this about?</label>
+<input id="c-site" type="text" maxlength="100" autocomplete="off" placeholder="For example Aliquot"></div>
 <div class="f"><label for="c-name">Your name <span class="opt">(optional)</span></label>
 <input id="c-name" type="text" maxlength="80" autocomplete="name"></div>
 <div class="f"><label for="c-email">Email</label>
@@ -150,12 +150,12 @@ var API_BASE_URL="https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1";
 var names={"aliquot":"Aliquot","precisely":"Precisely Skin","bloodwork":"Bloodwork Studio"};
 var site=document.getElementById("site");
 var p=new URLSearchParams(location.search).get("site");
-if(p){p=p.toLowerCase();if(names[p])site.value=p;}
+if(p){p=p.toLowerCase();if(names[p])site.value=names[p];}
 var form=document.getElementById("cform"),err=document.getElementById("err"),btn=document.getElementById("send");
 var MSGS={validation:"Please check the form fields and try again.",turnstile:"The spam check failed. Please try again.",rate_limited:"Too many requests. Please try again later.",server:"Something went wrong on our side. Please try again shortly."};
 var msg=document.getElementById("msg"),cnt=document.getElementById("msg-count");
 msg.addEventListener("input",function(){cnt.textContent=msg.value.length+" / 2000";});
-var rules=[["site","e-site",function(v){return !!v;}],["role","e-role",function(v){return !!v;}],["type","e-type",function(v){return !!v;}],["msg","e-msg",function(v){return v.trim().length>=10;}],["email","e-email",function(v){return /^\S+@\S+\.\S+$/.test(v.trim());}]];
+var rules=[["site","e-site",function(v){v=v.trim();return v.length>=2&&v.length<=100;}],["role","e-role",function(v){return !!v;}],["type","e-type",function(v){return !!v;}],["msg","e-msg",function(v){return v.trim().length>=10;}],["email","e-email",function(v){return /^\S+@\S+\.\S+$/.test(v.trim());}]];
 function check(r,quiet){var f=document.getElementById(r[0]),e=document.getElementById(r[1]),good=r[2](f.value);
  if(!quiet||good){e.hidden=good;f.classList.toggle("invalid",!good);f.setAttribute("aria-invalid",String(!good));}return good;}
 rules.forEach(function(r){var f=document.getElementById(r[0]);f.addEventListener("blur",function(){check(r,false);});f.addEventListener("input",function(){check(r,true);});f.addEventListener("change",function(){check(r,true);});});
@@ -165,7 +165,7 @@ form.addEventListener("submit",function(e){
  if(first){first.focus();return;}
  if(!form.checkValidity()){form.reportValidity();return;}
  var tok=form.querySelector('[name="cf-turnstile-response"]');
- var payload={site:site.value,role:document.getElementById("role").value,type:document.getElementById("type").value,
+ var payload={site:site.value.trim(),role:document.getElementById("role").value,type:document.getElementById("type").value,
   message:document.getElementById("msg").value.trim(),email:document.getElementById("email").value.trim(),name:document.getElementById("name").value.trim(),
   phone:document.getElementById("phone").value.trim(),website:document.getElementById("website").value,
   page_path:location.pathname,turnstile_token:tok?tok.value:""};
@@ -206,11 +206,12 @@ function poll(){clearTimeout(st.timer);if(!st.session||$("chat").hidden)return;
 $("chat-btn").addEventListener("click",function(){var c=$("chat");c.hidden=!c.hidden;this.setAttribute("aria-expanded",String(!c.hidden));
  if(!c.hidden){if(!$("chat-live").hidden){poll();}else renderTs("chat","#ts-chat");}});
 $("chat-x").addEventListener("click",function(){$("chat").hidden=true;$("chat-btn").setAttribute("aria-expanded","false");clearTimeout(st.timer);$("chat-btn").focus();});
-var p=new URLSearchParams(location.search).get("site");if(p&&$("c-site").querySelector('[value="'+p.toLowerCase()+'"]'))$("c-site").value=p.toLowerCase();
+var names={"aliquot":"Aliquot","precisely":"Precisely Skin","bloodwork":"Bloodwork Studio"};
+var p=new URLSearchParams(location.search).get("site");if(p){p=p.toLowerCase();if(names[p])$("c-site").value=names[p];}
 try{var sv=JSON.parse(sessionStorage.getItem(KEY)||"null");if(sv&&sv.s){st.session=sv.s;goLive(sv.n);$("chat").hidden=true;}}catch(e){}
 $("chat-start-form").addEventListener("submit",function(e){e.preventDefault();showErr("");
- var site=$("c-site").value,email=$("c-email").value.trim(),msg=$("c-msg").value.trim();
- if(!site||!email||!msg||!/^\S+@\S+\.\S+$/.test(email)){showErr(ERR.validation);return;}
+ var site=$("c-site").value.trim(),email=$("c-email").value.trim(),msg=$("c-msg").value.trim();
+ if(site.length<2||!email||!msg||!/^\S+@\S+\.\S+$/.test(email)){showErr(ERR.validation);return;}
  var tok=$("chat").querySelector('[name="cf-turnstile-response"]');var b=$("chat-start");b.disabled=true;
  post("/chat-message",{site:site,email:email,name:$("c-name").value.trim(),message:msg,website:$("c-web").value,page_path:location.pathname,turnstile_token:tok?tok.value:""}).then(function(o){
   if(o.s===200&&o.j.session){st.session=o.j.session;goLive(o.j.number);
