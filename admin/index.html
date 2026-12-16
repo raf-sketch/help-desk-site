@@ -507,7 +507,7 @@ async function openTicket(t){
  $("dbody").textContent=t.body||"(no message to show)";
  $("dflags").textContent=(t.redaction_flags&&t.redaction_flags.length?"Redaction flags: "+t.redaction_flags.join(", ")+". ":"")+(t.page_path?"Page: "+t.page_path:"");
  $("dtext").value="";$("dmsg").textContent="";$("smsg").textContent="";$("amsg").textContent="";
- paintAssignee(t);resetHandoffForm(t);loadHandoffs(t.id);loadTimeline(t.id);
+ paintAssignee(t);resetHandoffForm(t);loadAssignment(t.id);loadHandoffs(t.id);loadTimeline(t.id);
  $("detail").classList.remove("off");$("scrim").classList.remove("hide");$("detail").focus();
  if(canWrite()){
   var r=await sb.from("reply_drafts").select("id,channel,body,updated_at").eq("ticket_id",t.id).eq("author_id",me.id).maybeSingle();
@@ -586,9 +586,9 @@ function paintAssignee(t){
  $("dassignee").textContent=hd.assigneeLabel(t,staff,me);
 }
 function fillBots(ownerBot){
- var sel=$("hbot"),bots=hd.botOptions(ownerBot);sel.textContent="";
+ var sel=$("hbot"),bots=hd.botOptions();sel.textContent="";
  bots.forEach(function(name){var o=el("option",name);o.value=name;sel.appendChild(o)});
- if(ownerBot)sel.value=ownerBot;
+ if(ownerBot&&bots.indexOf(ownerBot)>-1)sel.value=ownerBot;
 }
 function resetHandoffForm(t){
  $("hneeds").value="";$("hpriority").checked=false;$("hdestructive").checked=false;
@@ -600,7 +600,8 @@ function handoffDirty(){return $("hneeds").value.trim()!==""||$("hpriority").che
 function handoffBadge(status){
  var s=String(status||"").toLowerCase();
  if(s==="proposed")return "b-waiting";
- if(s==="approved"||s==="accepted"||s==="done"||s==="queued")return "b-open";
+ if(s==="rejected")return "b-closed";
+ if(s==="queued"||s==="sent"||s==="in_progress"||s==="approved"||s==="done")return "b-open";
  return "b-closed";
 }
 async function refreshOpen(id){
@@ -614,7 +615,15 @@ async function refreshOpen(id){
  $("dbody").textContent=nt.body||"(no message to show)";
  $("dflags").textContent=(nt.redaction_flags&&nt.redaction_flags.length?"Redaction flags: "+nt.redaction_flags.join(", ")+". ":"")+(nt.page_path?"Page: "+nt.page_path:"");
  if(!handoffDirty())fillBots(hd.ownerBotFor(nt,siteBots));
- await loadHandoffs(id);await loadTimeline(id);
+ await loadAssignment(id);await loadHandoffs(id);await loadTimeline(id);
+}
+async function loadAssignment(id){
+ var r=await sb.from("ticket_assignments").select("assigned_to,created_at").eq("ticket_id",id).order("created_at",{ascending:false}).limit(1);
+ if(!current||current.id!==id||r.error)return;
+ var row=(r.data||[])[0];
+ if(!row)return;
+ current.assigned_to=row.assigned_to||null;
+ paintAssignee(current);
 }
 async function loadHandoffs(id){
  var r=await sb.from("ticket_handoffs").select("*").eq("ticket_id",id).order("created_at",{ascending:false});
@@ -628,10 +637,10 @@ function renderHandoffs(items){
  items.forEach(function(h){
   var card=el("article",null,"hand"),top=el("div",null,"handtop");
   top.appendChild(el("b",h.bot||"Bot"));
-  top.appendChild(el("span",cap(h.status)||"Update","badge "+handoffBadge(h.status)));
+  top.appendChild(el("span",hd.statusLabel(h.status),"badge "+handoffBadge(h.status)));
   card.appendChild(top);
-  if(h.needsFixing)card.appendChild(el("p",h.needsFixing));
-  if(h.priority)card.appendChild(el("p",cap(h.priority)+" priority","note"));
+  if(h.ask)card.appendChild(el("p",h.ask));
+  if(h.priority)card.appendChild(el("p","High priority","note"));
   if(h.at)card.appendChild(el("p",when(h.at),"note"));
   var note=el("p",null,"note");note.appendChild(el("b","Bot note: "));note.appendChild(document.createTextNode(h.botNote||"None yet."));
   card.appendChild(note);
@@ -640,8 +649,8 @@ function renderHandoffs(items){
    var acts=el("div",null,"acts");
    var ok=el("button","Approve","btn");ok.type="button";
    var no=el("button","Reject","btn danger");no.type="button";
-   ok.addEventListener("click",function(){decideHandoff(h.id,"approve",ok)});
-   no.addEventListener("click",function(){decideHandoff(h.id,"reject",no)});
+   ok.addEventListener("click",function(){decideHandoff(h.id,"approved",ok)});
+   no.addEventListener("click",function(){decideHandoff(h.id,"rejected",no)});
    acts.appendChild(ok);acts.appendChild(no);card.appendChild(acts);
   }
   box.appendChild(card);
@@ -654,7 +663,7 @@ async function decideHandoff(id,decision,btn){
  btn.disabled=false;
  if(!current||current.id!==ticketId)return;
  if(r.error){toast("Could not update the handoff.");return}
- toast(decision==="approve"?"Handoff approved.":"Handoff rejected.");
+ toast(decision==="approved"?"Handoff approved.":"Handoff rejected.");
  await loadHandoffs(ticketId);loadCounts();
 }
 async function loadTimeline(id){
@@ -666,10 +675,10 @@ async function loadTimeline(id){
  if(!items.length){box.appendChild(el("li","No timeline entries yet.","note"));return}
  items.forEach(function(item){
   var li=el("li");
-  li.appendChild(el("b",cap(String(item.title||"Update").replace(/_/g," "))));
+  li.appendChild(el("b",hd.statusLabel(item.kind)));
   if(item.at)li.appendChild(el("div",when(item.at),"note"));
   if(item.actor)li.appendChild(el("div",item.actor,"note"));
-  if(item.detail)li.appendChild(el("div",item.detail));
+  if(item.summary)li.appendChild(el("div",item.summary));
   box.appendChild(li);
  });
 }
@@ -690,12 +699,12 @@ $("hbot").addEventListener("change",function(){$("hmsg").textContent=""});
 $("hdestructive").addEventListener("change",function(){$("hdestnote").classList.toggle("hide",!this.checked)});
 $("hsend").addEventListener("click",async function(){
  if(!current||!canWrite())return;
- var check=hd.validateHandoff({bot:$("hbot").value,needsFixing:$("hneeds").value});
+ var check=hd.validateHandoff({bot:$("hbot").value,ask:$("hneeds").value});
  if(!check.ok){$("hmsg").textContent=check.errors[0];return}
  var ticketId=current.id;$("hsend").disabled=true;
  var r=await sb.rpc("staff_create_handoff",hd.createHandoffArgs({
-  ticketId:ticketId,bot:check.bot,needsFixing:check.needsFixing,
-  highPriority:$("hpriority").checked,destructive:$("hdestructive").checked
+  ticketId:ticketId,bot:check.bot,ask:check.ask,
+  priority:$("hpriority").checked,destructive:$("hdestructive").checked
  }));
  $("hsend").disabled=false;
  if(!current||current.id!==ticketId)return;

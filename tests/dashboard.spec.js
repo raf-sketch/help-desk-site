@@ -62,9 +62,7 @@ function dashboardState(over) {
         updated_at: "2026-12-16T01:10:00.000Z",
         created_at: "2026-12-16T01:00:00.000Z",
         channel: "email",
-        assigned_to: "auth-owner",
-        assignee_staff_id: "staff-owner",
-        assignee_email: "owner@example.com",
+        assigned_to: "staff-owner",
         owner_bot: "Bloodwork Ops",
         requester_name: "Sam Example",
         requester_email: "sam@example.com",
@@ -83,18 +81,22 @@ function dashboardState(over) {
         status: "proposed",
         bot_note: "Waiting on an owner to approve.",
         destructive: true,
-        priority: "high",
-        needs_fixing: "The report page returns a blank screen.",
+        priority: true,
+        ask: "The report page returns a blank screen.",
         created_at: "2026-12-16T01:05:00.000Z"
       }
+    ],
+    assignments: [
+      { id: "a1", ticket_id: "t2", assigned_to: "staff-owner", assigned_by: "staff-owner", created_at: "2026-12-16T01:02:00.000Z" }
     ],
     timeline: [
       {
         ticket_id: "t2",
         at: "2026-12-16T01:05:00.000Z",
-        kind: "handoff_proposed",
+        kind: "handoff",
+        actor: "owner@example.com",
         summary: "Handoff proposed for Bloodwork Ops.",
-        actor_email: "owner@example.com"
+        ref_id: "h1"
       }
     ]
   }, over || {});
@@ -203,11 +205,11 @@ test("assign a ticket from the assignee picker", async ({ page }) => {
   await expect(page.locator("#dassignee")).toHaveText("agent@example.com");
   await expect(page.getByRole("cell", { name: "agent@example.com" })).toBeVisible();
   const args = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_assign_ticket").map((call) => call.args));
-  expect(args).toEqual([{ p_ticket_id: "t1", p_staff_user_id: "staff-agent" }]);
+  expect(args).toEqual([{ p_ticket_id: "t1", p_staff_id: "staff-agent" }]);
   await page.locator("#dassign").selectOption("");
   await expect(page.locator("#amsg")).toHaveText("Ticket is unassigned.");
   const cleared = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_assign_ticket").map((call) => call.args));
-  expect(cleared[1]).toEqual({ p_ticket_id: "t1", p_staff_user_id: null });
+  expect(cleared[1]).toEqual({ p_ticket_id: "t1", p_staff_id: null });
   await page.locator("#dassign").selectOption("staff-agent");
   await shot(page, "assignment.png");
   expect(hits).toEqual([]);
@@ -233,13 +235,14 @@ test("send to bot validates and submits", async ({ page }) => {
   await page.getByRole("button", { name: "Send to bot" }).click();
   await expect(page.locator("#hmsg")).toHaveText("Handoff queued.");
   await expect(page.locator("#handoffs")).toContainText("Reset the sign in email for this account.");
-  await expect(page.locator("#handoffs")).toContainText("Queued by Help Desk.");
+  await expect(page.locator("#handoffs")).toContainText("Queued");
+  await expect(page.locator("#handoffs")).toContainText("High priority");
   const args = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_create_handoff").map((call) => call.args));
   expect(args).toEqual([{
     p_ticket_id: "t1",
     p_bot: "Aliquot Ops",
-    p_needs_fixing: "Reset the sign in email for this account.",
-    p_priority: "high",
+    p_ask: "Reset the sign in email for this account.",
+    p_priority: true,
     p_destructive: true
   }]);
   expect(hits).toEqual([]);
@@ -253,13 +256,15 @@ test("owner can approve a proposed handoff", async ({ page }) => {
   await expect(page.locator("#handoffs")).toContainText("Destructive actions still need Raf's own yes in the bot's chat.");
   await expect(page.locator("#handoffs")).toContainText("Waiting on an owner to approve.");
   await expect(page.locator("#timeline")).toContainText("11:05");
+  await expect(page.locator("#timeline")).toContainText("Handoff");
+  await expect(page.locator("#timeline")).toContainText("Handoff proposed for Bloodwork Ops.");
   await page.locator("#handoffs").scrollIntoViewIfNeeded();
   await shot(page, "approve-flow.png");
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.locator("#handoffs")).toContainText("Approved");
   await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
   const args = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_decide_handoff").map((call) => call.args));
-  expect(args).toEqual([{ p_handoff_id: "h1", p_decision: "approve" }]);
+  expect(args).toEqual([{ p_handoff_id: "h1", p_decision: "approved", p_note: null }]);
   expect(hits).toEqual([]);
 });
 

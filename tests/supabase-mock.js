@@ -11,6 +11,7 @@
     else if (state.table === "staff_tickets_v") rows = (m.tickets || []).slice();
     else if (state.table === "sites") rows = (m.sites || []).slice();
     else if (state.table === "ticket_handoffs") rows = (m.handoffs || []).slice();
+    else if (state.table === "ticket_assignments") rows = (m.assignments || []).slice();
     else if (state.table === "reply_drafts") rows = (m.drafts || []).slice();
     if (state.op !== "select") {
       m.calls = m.calls || [];
@@ -60,13 +61,18 @@
     if (name === "staff_dashboard_counts") return result(m.counts || {});
     if (name === "staff_assign_ticket") {
       var ticket = (m.tickets || []).filter(function (row) { return row.id === args.p_ticket_id; })[0];
-      var person = (m.staff || []).filter(function (row) { return row.id === args.p_staff_user_id; })[0];
-      if (ticket) {
-        ticket.assigned_to = person ? (person.user_id || person.id) : null;
-        ticket.assignee_email = person ? person.email : null;
-        ticket.assignee_staff_id = person ? person.id : null;
-      }
-      return result({ ok: true });
+      var person = (m.staff || []).filter(function (row) { return row.id === args.p_staff_id; })[0];
+      var staffId = person ? person.id : null;
+      if (ticket) ticket.assigned_to = staffId;
+      m.assignments = m.assignments || [];
+      m.assignments.unshift({
+        id: "a-new-" + String(m.assignments.length + 1),
+        ticket_id: args.p_ticket_id,
+        assigned_to: staffId,
+        assigned_by: "staff-owner",
+        created_at: "2026-12-16T03:00:00.000Z"
+      });
+      return result(null);
     }
     if (name === "staff_create_handoff") {
       m.handoffs = m.handoffs || [];
@@ -74,20 +80,23 @@
         id: "h-new-" + String(m.handoffs.length + 1),
         ticket_id: args.p_ticket_id,
         bot: args.p_bot,
-        status: "proposed",
-        bot_note: "Queued by Help Desk.",
+        status: "queued",
+        bot_note: null,
         destructive: args.p_destructive === true,
-        priority: args.p_priority,
-        needs_fixing: args.p_needs_fixing,
+        priority: args.p_priority === true,
+        ask: args.p_ask,
         created_at: "2026-12-16T02:10:00.000Z"
       };
       m.handoffs.unshift(created);
-      return result(created);
+      return result(created.id);
     }
     if (name === "staff_decide_handoff") {
       var handoff = (m.handoffs || []).filter(function (row) { return row.id === args.p_handoff_id; })[0];
-      if (handoff) handoff.status = args.p_decision === "approve" ? "approved" : "rejected";
-      return result({ ok: true, status: handoff ? handoff.status : null });
+      if (handoff && (args.p_decision === "approved" || args.p_decision === "rejected")) {
+        handoff.status = args.p_decision;
+        handoff.decision_note = args.p_note;
+      }
+      return result(null);
     }
     if (name === "staff_ticket_timeline") {
       return result((m.timeline || []).filter(function (row) { return row.ticket_id === args.p_ticket_id; }));
