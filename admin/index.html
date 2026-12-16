@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://otzizwvltiiaaimjnwzd.supabase.co wss://otzizwvltiiaaimjnwzd.supabase.co">
 <title>Help Desk Staff Dashboard</title>
 <style>
 :root{--bg:#f3f7f8;--card:#fff;--ink:#14262e;--mute:#4c606a;--accent:#0f6a7e;--accent-d:#0b5263;--accent-l:#e3f1f4;--line:#d3dfe3;--side:#12303a;--warn-bg:#fff3d9;--warn-line:#e9c36b;--warn-ink:#6a4300;--bad:#a12626;--bad-bg:#fdeeee;--ok:#14633a;--ok-bg:#e8f6ee;--r:12px;--sw:232px}
@@ -54,7 +55,8 @@ button.stat:hover{border-color:var(--accent)}
 .stat span{color:var(--mute);font-size:.82rem}
 .stat.s-new{border-left-color:#2a6fdb}.stat.s-open{border-left-color:#0f8a6a}.stat.s-waiting{border-left-color:#c98a00}.stat.s-resolved{border-left-color:#6a7f89}.stat.s-closed{border-left-color:#aab8bd}.stat.s-health{border-left-color:#c98a00;background:var(--warn-bg)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
-.bar{display:grid;grid-template-columns:2fr repeat(3,1fr) auto;gap:.75rem;padding:1rem;align-items:end;border-bottom:1px solid var(--line)}
+.bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.75rem;padding:1rem;align-items:end;border-bottom:1px solid var(--line)}
+.bar .q{grid-column:span 2}
 .tw{overflow-x:auto}
 table{width:100%;border-collapse:collapse}
 th,td{text-align:left;padding:.65rem .9rem;border-bottom:1px solid var(--line);vertical-align:middle}
@@ -71,6 +73,12 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 .badge{display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .6rem;border-radius:99px;font-size:.78rem;font-weight:600;text-transform:capitalize;border:1px solid transparent}
 .b-new{background:#e3edfd;color:#1b4fa8}.b-open{background:#dff3ec;color:#0b6a50}.b-waiting{background:#fdf0cf;color:#7a5400}.b-resolved{background:#e6ecee;color:#3d5159}.b-closed{background:#f0f3f4;color:#5a6b72}
 .b-health{background:var(--warn-bg);color:var(--warn-ink);border-color:var(--warn-line);margin-left:.3rem}
+.b-stale{background:var(--warn-bg);color:var(--warn-ink);border-color:var(--warn-line);margin-left:.3rem}
+.b-replied{background:#e3edfd;color:#1b4fa8;margin-left:.3rem}
+.b-failed{background:var(--bad-bg);color:var(--bad);margin-left:.3rem}
+tr.row.fresh{box-shadow:inset 4px 0 0 #c98a00;background:#fff8e8}
+button.stat{width:100%;text-align:left;color:inherit}
+button.stat[aria-pressed=true]{outline:2px solid var(--accent)}
 .b-owner{background:#ece6fb;color:#4b2a9a}.b-agent{background:#dff3ec;color:#0b6a50}.b-viewer{background:#e6ecee;color:#3d5159}
 .empty{text-align:center;padding:3rem 1rem;color:var(--mute)}
 .empty b{display:block;color:var(--ink);font-size:1.05rem;margin-bottom:.2rem}
@@ -107,6 +115,18 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 .sw{display:inline-flex;align-items:center;gap:.5rem}
 .sw input{width:auto;min-height:0;width:1.15rem;height:1.15rem}
 .toast{position:fixed;left:50%;bottom:1.2rem;transform:translateX(-50%);background:var(--side);color:#fff;padding:.7rem 1.1rem;border-radius:10px;z-index:200;box-shadow:0 6px 20px rgba(0,0,0,.3);max-width:90vw}
+#livestate{margin:0 0 .8rem}
+.hform{border:1px solid var(--line);border-radius:var(--r);padding:1rem;margin:0 0 1rem;background:#f8fbfc}
+.hform h3,.sh{margin:0 0 .6rem;font-size:1rem}
+.sh{margin-top:1.1rem}
+.hand{border:1px solid var(--line);border-radius:10px;padding:.75rem .85rem;margin:0 0 .6rem;background:#fff}
+.handtop{display:flex;justify-content:space-between;gap:.5rem;align-items:center}
+.hand p{margin:.35rem 0 0}
+.destnote{background:var(--bad-bg);border:1px solid #e3a3a3;color:var(--bad);border-radius:8px;padding:.6rem .8rem;margin:.6rem 0}
+.hcount{font-size:.82rem;color:var(--mute);text-align:right;margin:.2rem 0 0}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{border-left:3px solid var(--accent);padding:.15rem 0 .75rem .75rem;margin:0}
+.tl li div{overflow-wrap:anywhere}
 @media(max-width:860px){
  .shell{grid-template-columns:1fr}
  aside{position:fixed;left:0;top:0;bottom:0;width:260px;z-index:80;transform:translateX(-100%);visibility:hidden;transition:transform .2s}
@@ -147,12 +167,16 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 <nav aria-label="Main">
 <button type="button" data-view="tickets" aria-current="page">Tickets <span class="c" id="n-tickets">0</span></button>
 <button type="button" data-view="chats">Chats <span class="c" id="n-chats">0</span></button>
+<button type="button" data-view="approvals">Approvals</button>
+<button type="button" data-view="with_bot">With a bot</button>
 <button type="button" data-view="staff" id="nav-staff" class="hide">Staff</button>
 </nav>
 <div class="me"><div id="whotxt"></div><span class="note" style="color:#a9c4cb">Times in Brisbane time</span><button id="signout" type="button" class="btn">Sign out</button></div>
 </aside>
 <main>
 <div id="apperr" class="err hide" role="alert"></div>
+<p class="note" id="livestate" role="status">Connecting</p>
+<div class="cards" id="livecounts" aria-label="Staff counts"></div>
 
 <section id="v-tickets">
 <h1 class="pt" id="vtitle">Tickets</h1>
@@ -166,6 +190,8 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 <div><label for="fsite">Site</label><select id="fsite"><option value="">All sites</option></select></div>
 <div><label for="ftype">Type</label><select id="ftype"><option value="">All types</option><option>login</option><option>orders</option><option>billing</option><option>reports</option><option>medical</option><option>other</option></select></div>
 <div><label for="fstatus">Status</label><select id="fstatus"><option value="">All statuses</option><option>new</option><option>open</option><option>waiting</option><option>resolved</option><option>closed</option></select></div>
+<div><label for="fage">Age</label><select id="fage"><option value="">Any age</option><option value="under_1h">Under 1 hour</option><option value="under_24h">Under 24 hours</option><option value="under_7d">Under 7 days</option><option value="over_7d">Older than 7 days</option></select></div>
+<div class="chk"><label class="sw" for="fme"><input id="fme" type="checkbox"> Assigned to me</label></div>
 <button type="button" class="btn sec clr" id="fclear">Clear</button>
 </div>
 <div class="tw"><table class="tk"><thead><tr>
@@ -174,11 +200,18 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 <th scope="col" data-k="type" aria-sort="none"><button type="button">Type <span class="ar" aria-hidden="true">&#8693;</span></button></th>
 <th scope="col" data-k="status" aria-sort="none"><button type="button">Status <span class="ar" aria-hidden="true">&#8693;</span></button></th>
 <th scope="col" data-k="subject" aria-sort="none"><button type="button">Subject <span class="ar" aria-hidden="true">&#8693;</span></button></th>
+<th scope="col">Assignee</th>
 <th scope="col" data-k="updated_at" aria-sort="descending"><button type="button">Updated <span class="ar" aria-hidden="true">&#8595;</span></button></th>
 </tr></thead><tbody id="rows"></tbody></table></div>
 <div id="empty" class="empty hide"><b id="empty-t">No tickets match</b><span id="empty-s">Try clearing the filters or searching for something else.</span></div>
 <div class="foot"><span id="count"></span><span id="limitnote"></span></div>
 </div>
+</section>
+
+<section id="v-queues" class="hide">
+<h1 class="pt" id="qtitle">Approvals</h1>
+<p class="sub" id="qsub">Handoffs waiting for an owner.</p>
+<div id="queue"></div>
 </section>
 
 <section id="v-staff" class="hide">
@@ -214,31 +247,60 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 <dt>Subject</dt><dd id="dsub"></dd>
 <dt>Created</dt><dd id="dcre"></dd>
 <dt>Updated</dt><dd id="dupd"></dd>
+<dt>Assignee</dt><dd id="dassignee"></dd>
 <dt id="dresl" class="hide">Resolved</dt><dd id="dres" class="hide"></dd>
 <dt id="dclol" class="hide">Closed</dt><dd id="dclo" class="hide"></dd>
 </dl>
 <label>Message</label>
 <pre class="msgbox" id="dbody"></pre>
 <p class="note" id="dflags"></p>
+<div id="assignbox" class="statusbox">
+<div><label for="dassign">Assignee</label>
+<select id="dassign"><option value="">Unassigned</option></select></div>
+<span id="amsg" class="note" role="status" style="flex-basis:100%"></span>
+</div>
+<div id="hform" class="hform">
+<h3>Send to bot</h3>
+<p class="note" id="hwake">A website cannot wake a bot and Help Desk relays queued requests.</p>
+<p class="note" id="howner"></p>
+<p class="err hide" id="hwarn"></p>
+<label for="hbot">Bot</label>
+<select id="hbot"></select>
+<label for="hneeds">What needs fixing</label>
+<textarea id="hneeds" rows="5" placeholder="The exact fix you need. No passwords, PINs or health details."></textarea>
+<p class="hcount" id="hcount">0 of 4000 characters</p>
+<label class="sw" for="hpriority"><input id="hpriority" type="checkbox"> High priority</label>
+<label class="sw" for="hdestructive"><input id="hdestructive" type="checkbox"> Destructive</label>
+<p id="hdestnote" class="destnote hide">Destructive actions still need Raf's own yes in the bot's chat.</p>
+<div class="acts">
+<button id="hsend" type="button" class="btn">Send to bot</button>
+<span id="hmsg" class="note" role="status"></span>
+</div>
+</div>
+<h3 class="sh">Handoffs</h3>
+<div id="handoffs"></div>
+<h3 class="sh">Timeline</h3>
+<ol id="timeline" class="tl"></ol>
 <div id="statusbox" class="statusbox">
 <div><label for="dstatus">Status</label>
 <select id="dstatus"><option value="new">New</option><option value="open">Open</option><option value="waiting">Waiting</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></div>
 <div><button id="dreplied" type="button" class="btn sec">Mark as replied</button></div>
-<p class="note" style="margin:0;flex-basis:100%">Closing a ticket starts the 24 month retention clock. &ldquo;Mark as replied&rdquo; records that you sent your reply yourself and sets the status to Waiting. Nothing is emailed from this page.</p>
+<p class="note" style="margin:0;flex-basis:100%">Closing a ticket starts the 24 month retention clock. Mark as replied records that you sent your reply yourself and sets the status to Waiting.</p>
 <span id="smsg" class="note" role="status" style="flex-basis:100%"></span>
 </div>
 <div id="draftbox" class="draft">
-<h3>Reply draft <span class="tag">Draft only, nothing is sent</span></h3>
+<h3>Reply <span class="tag">Send only with the buttons below</span></h3>
 <div class="row2"><div><label for="dchan">Channel</label>
 <select id="dchan"><option value="email">email</option><option value="chat">chat</option></select></div>
 <div><label for="dtext">Your draft</label>
-<textarea id="dtext" rows="7" maxlength="8000" placeholder="Write a reply for your own reference. It is saved for staff only."></textarea></div></div>
-<p class="note" style="margin:0">Drafts are saved for staff only. Nothing is sent to the requester from this page.</p>
+<textarea id="dtext" rows="7" maxlength="10000" placeholder="Write the reply. Save draft keeps a copy for staff."></textarea></div></div>
+<p class="note" style="margin:0">Save draft keeps a copy for staff. Send email reply and Send as chat reply deliver this text.</p>
 <p class="note" style="margin:.4rem 0 0"><b>Replies are sent from your own email; never include passwords or PINs.</b></p>
 <div class="acts">
 <button id="dsave" type="button" class="btn">Save draft</button>
 <button id="dcopy" type="button" class="btn sec">Copy reply</button>
-<button id="dmail" type="button" class="btn sec">Open in email</button>
+<button id="dmail" type="button" class="btn sec">Send email reply</button>
+<button id="dchat" type="button" class="btn sec hide">Send as chat reply</button>
 <button id="ddel" type="button" class="btn danger">Delete draft</button>
 <span id="dmsg" class="note" role="status"></span>
 </div>
@@ -246,285 +308,9 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 </div>
 </div>
 <div id="toast" class="toast hide" role="status"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>
-(function(){
-var SB_URL="https://otzizwvltiiaaimjnwzd.supabase.co";
-var SB_KEY="sb_publishable_fql1Vg_wAQEVObE493RkEg_ItB3ToVi";
-var REDIRECT="https://arkehelp.com/admin/";
-var sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,detectSessionInUrl:true,flowType:"pkce"}});
-var $=function(i){return document.getElementById(i)};
-var me=null,tickets=[],current=null,existingDraft=null,LIMIT=500,view="tickets",sortK="updated_at",sortD=-1,lastFocus=null,tt=null;
-var fmt=new Intl.DateTimeFormat("en-AU",{timeZone:"Australia/Brisbane",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:true});
-function when(v){return v?fmt.format(new Date(v)):"-"}
-function show(id){["loading","login","denied","app"].forEach(function(x){$(x).classList.toggle("hide",x!==id)})}
-function el(tag,text,cls){var e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
-function err(m){var b=$("apperr");b.textContent=m;b.classList.remove("hide")}
-function toast(m){var t=$("toast");t.textContent=m;t.classList.remove("hide");clearTimeout(tt);tt=setTimeout(function(){t.classList.add("hide")},3500)}
-function canWrite(){return me&&(me.role==="owner"||me.role==="agent")}
-function cap(s){return s?s.charAt(0).toUpperCase()+s.slice(1):""}
-function badge(status){return el("span",status,"badge b-"+status)}
-function isChat(t){var c=String(t.channel||t.source||t.origin||"").toLowerCase();return c==="chat"}
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="dashboard-helpers.js"></script>
+<script src="dashboard.js"></script>
 
-$("gbtn").addEventListener("click",function(){
- sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:REDIRECT}});
-});
-$("signout").addEventListener("click",function(){sb.auth.signOut().then(function(){location.href=REDIRECT})});
-
-async function boot(){
- var r=await sb.auth.getSession();
- var s=r.data&&r.data.session;
- if(!s){show("login");return}
- var email=(s.user.email||"").toLowerCase().trim();
- var q=await sb.from("staff_users").select("id,email,role,active").eq("email",email).eq("active",true).maybeSingle();
- if(q.error||!q.data){show("denied");await sb.auth.signOut();setTimeout(function(){location.replace(REDIRECT)},4000);return}
- me={id:s.user.id,email:email,role:q.data.role};
- $("whotxt").textContent=email+" ("+me.role+")";
- show("app");
- if(me.role==="owner"){$("nav-staff").classList.remove("hide");loadUsers()}
- if(!canWrite()){$("draftbox").classList.add("hide");$("statusbox").classList.add("hide")}
- loadOverview();loadTickets();
-}
-
-/* navigation */
-function setView(v){
- view=v;
- document.querySelectorAll("nav button").forEach(function(b){if(b.dataset.view===v)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
- $("v-tickets").classList.toggle("hide",v==="staff");
- $("v-staff").classList.toggle("hide",v!=="staff");
- if(v!=="staff"){$("vtitle").textContent=v==="chats"?"Chats":"Tickets";$("vsub").textContent=v==="chats"?"Live chat conversations.":"All requests from the contact form.";renderRows()}
- $("side").classList.remove("open");$("menu").setAttribute("aria-expanded","false");
-}
-document.querySelectorAll("nav button").forEach(function(b){b.addEventListener("click",function(){setView(b.dataset.view)})});
-$("menu").addEventListener("click",function(){var o=$("side").classList.toggle("open");this.setAttribute("aria-expanded",String(o))});
-
-async function loadOverview(){
- var r=await sb.rpc("staff_overview");
- if(r.error){err("Could not load overview.");return}
- var d=r.data||[],sum={total:0,new_count:0,open_count:0,waiting_count:0,resolved_count:0,closed_count:0,health_flagged:0};
- var body=$("ovrows");body.textContent="";
- var sel=$("fsite"),have={};Array.prototype.forEach.call(sel.options,function(o){have[o.value]=1});
- d.forEach(function(x){
-  var tr=document.createElement("tr");
-  [x.site_name,x.total,x.new_count,x.open_count,x.waiting_count,x.resolved_count,x.closed_count,x.health_flagged].forEach(function(v){tr.appendChild(el("td",String(v)))});
-  body.appendChild(tr);
-  Object.keys(sum).forEach(function(k){sum[k]+=Number(x[k]||0)});
-  if(!have[x.site_code]){var o=el("option",x.site_name);o.value=x.site_code;sel.appendChild(o)}
- });
- var t=$("totals");t.textContent="";
- [["Total","total","","",""],["New","new_count","s-new","","new"],["Open","open_count","s-open","","open"],["Waiting","waiting_count","s-waiting","","waiting"],["Resolved","resolved_count","s-resolved","","resolved"],["Closed","closed_count","s-closed","","closed"],["Health flagged","health_flagged","s-health","",""]].forEach(function(p){
-  var d=el(p[4]?"button":"div",null,"stat "+p[2]);if(p[4]){d.type="button";d.setAttribute("aria-label","Filter by status "+p[4]);d.addEventListener("click",function(){$("fstatus").value=p[4];loadTickets()})}
-  d.appendChild(el("b",String(sum[p[1]])));d.appendChild(el("span",p[0]));t.appendChild(d)});
-}
-
-function skeleton(){var b=$("rows");b.textContent="";for(var i=0;i<6;i++){var tr=el("tr",null,"skel");for(var j=0;j<6;j++){var td=el("td");td.appendChild(el("div"));tr.appendChild(td)}b.appendChild(tr)}$("empty").classList.add("hide")}
-
-async function loadTickets(){
- skeleton();
- var q=sb.from("staff_tickets_v").select("*").order("updated_at",{ascending:false}).limit(LIMIT);
- if($("fsite").value)q=q.eq("site_tag",$("fsite").value);
- if($("ftype").value)q=q.eq("type",$("ftype").value);
- if($("fstatus").value)q=q.eq("status",$("fstatus").value);
- var r=await q;
- if(r.error){$("rows").textContent="";err("Could not load tickets. Please refresh and try again.");return}
- tickets=r.data||[];
- $("n-chats").textContent=String(tickets.filter(isChat).length);
- $("n-tickets").textContent=String(tickets.filter(function(t){return !isChat(t)}).length);
- renderRows();
- $("limitnote").textContent=tickets.length>=LIMIT?"Showing the latest "+LIMIT+". Use filters to narrow.":"";
-}
-function filtered(){
- var s=$("fq").value.toLowerCase().trim();
- return tickets.filter(function(t){
-  if(view==="chats"?!isChat(t):isChat(t))return false;
-  if(!s)return true;
-  return [t.number,t.requester_email,t.requester_name,t.subject,t.site_name,t.site_text].join(" ").toLowerCase().indexOf(s)>-1;
- }).sort(function(a,b){
-  var x=a[sortK],y=b[sortK];if(x==null)x="";if(y==null)y="";
-  return (x<y?-1:x>y?1:0)*sortD;
- });
-}
-function renderRows(){
- if(!me)return;
- var list=filtered(),b=$("rows");b.textContent="";
- list.forEach(function(t){
-  var tr=document.createElement("tr");tr.className="row";tr.tabIndex=0;
-  var n=el("td",t.number,"num");tr.appendChild(n);
-  var c=el("td",t.site_name);c.dataset.l="Site";
-  if(t.site_text&&t.site_text!==t.site_name)c.appendChild(el("div",t.site_text,"note"));
-  tr.appendChild(c);
-  c=el("td",t.type);c.dataset.l="Type";tr.appendChild(c);
-  var st=el("td");st.appendChild(badge(t.status));
-  if(t.health_flag)st.appendChild(el("span","\u26A0 Health flag","badge b-health"));
-  tr.appendChild(st);
-  tr.appendChild(el("td",t.subject||"(hidden for your role)","sub2"));
-  c=el("td",when(t.updated_at));c.dataset.l="Updated";c.className="note";tr.appendChild(c);
-  var go=function(){openTicket(t)};
-  tr.addEventListener("click",go);
-  tr.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}});
-  b.appendChild(tr);
- });
- var any=list.length>0;
- $("empty").classList.toggle("hide",any);
- if(!any){
-  var filt=$("fq").value||$("fsite").value||$("ftype").value||$("fstatus").value;
-  $("empty-t").textContent=filt?"No tickets match":(view==="chats"?"No chats yet":"No tickets yet");
-  $("empty-s").textContent=filt?"Try clearing the filters or searching for something else.":"New requests will appear here.";
- }
- $("count").textContent=list.length+(list.length===1?" result":" results");
-}
-["fsite","ftype","fstatus"].forEach(function(i){$(i).addEventListener("change",loadTickets)});
-$("fq").addEventListener("input",renderRows);
-$("fclear").addEventListener("click",function(){$("fq").value="";$("fsite").value="";$("ftype").value="";$("fstatus").value="";loadTickets()});
-document.querySelectorAll("th[data-k]").forEach(function(th){th.querySelector("button").addEventListener("click",function(){
- var k=th.dataset.k;if(sortK===k)sortD=-sortD;else{sortK=k;sortD=1}
- document.querySelectorAll("th[data-k]").forEach(function(o){var on=o.dataset.k===sortK;o.setAttribute("aria-sort",on?(sortD>0?"ascending":"descending"):"none");o.querySelector(".ar").textContent=on?(sortD>0?"\u2191":"\u2193"):"\u21C5"});
- renderRows();
-})});
-
-/* slide-over */
-function closeDetail(){$("detail").classList.add("off");$("scrim").classList.add("hide");current=null;if(lastFocus)lastFocus.focus()}
-function paintHead(t){
- $("dtitle").textContent=t.number+": "+t.site_name;
- var bd=$("dbadges");bd.textContent="";bd.appendChild(badge(t.status));bd.appendChild(el("span",t.type,"badge b-closed"));bd.lastChild.style.marginLeft=".3rem";
- if(t.health_flag)bd.appendChild(el("span","\u26A0 Health flag","badge b-health"));
- $("dhealth").classList.toggle("hide",!t.health_flag);
- $("dcre").textContent=when(t.created_at);$("dupd").textContent=when(t.updated_at);
- ["dresl","dres"].forEach(function(i){$(i).classList.toggle("hide",!t.resolved_at)});if(t.resolved_at)$("dres").textContent=when(t.resolved_at);
- ["dclol","dclo"].forEach(function(i){$(i).classList.toggle("hide",!t.closed_at)});if(t.closed_at)$("dclo").textContent=when(t.closed_at);
- $("dstatus").value=t.status;
-}
-async function openTicket(t){
- lastFocus=document.activeElement;
- current=t;existingDraft=null;
- paintHead(t);
- var hidden=t.body==null&&t.subject==null;
- $("dreq").textContent=hidden?"(hidden for your role)":([t.requester_name,t.requester_email,t.requester_role?"("+t.requester_role+")":""].filter(Boolean).join(" ")||"-");
- $("dsite").textContent=hidden?"(hidden for your role)":(t.site_text||"-");
- $("dsub").textContent=t.subject||"-";
- $("dbody").textContent=t.body||"(no message to show)";
- $("dflags").textContent=(t.redaction_flags&&t.redaction_flags.length?"Redaction flags: "+t.redaction_flags.join(", ")+". ":"")+(t.page_path?"Page: "+t.page_path:"");
- $("dtext").value="";$("dmsg").textContent="";$("smsg").textContent="";
- $("detail").classList.remove("off");$("scrim").classList.remove("hide");$("detail").focus();
- if(canWrite()){
-  var r=await sb.from("reply_drafts").select("id,channel,body,updated_at").eq("ticket_id",t.id).eq("author_id",me.id).maybeSingle();
-  if(current!==t)return;
-  if(r.data){existingDraft=r.data;$("dtext").value=r.data.body;$("dchan").value=r.data.channel;$("dmsg").textContent="Draft last saved "+when(r.data.updated_at)}
- }
-}
-$("dclose").addEventListener("click",closeDetail);
-$("scrim").addEventListener("click",closeDetail);
-document.addEventListener("keydown",function(e){if(e.key==="Escape"&&current)closeDetail()});
-async function afterStatus(id,msg){
- await loadTickets();
- var nt=tickets.filter(function(x){return x.id===id})[0];
- if(nt&&current&&current.id===id){current=nt;paintHead(nt)}
- $("smsg").textContent=msg;
-}
-$("dstatus").addEventListener("change",async function(){
- if(!current||!canWrite())return;
- var want=$("dstatus").value,id=current.id;
- if(want==="closed"&&!confirm("Close this ticket? It will be kept for 24 months from now, then deleted."))return paintHead(current);
- $("dstatus").disabled=true;
- var r=await sb.rpc("staff_set_ticket_status",{p_ticket_id:id,p_status:want});
- $("dstatus").disabled=false;
- if(r.error){$("smsg").textContent="Could not change the status.";paintHead(current);return}
- afterStatus(id,"Status set to "+want+".");
-});
-$("dreplied").addEventListener("click",async function(){
- if(!current||!canWrite())return;
- var id=current.id;$("dreplied").disabled=true;
- var r=await sb.rpc("staff_mark_replied",{p_ticket_id:id,p_channel:$("dchan").value});
- $("dreplied").disabled=false;
- if(r.error){$("smsg").textContent="Could not mark as replied.";return}
- afterStatus(id,"Marked as replied. Status is now "+(r.data&&r.data.status?r.data.status:"updated")+".");
-});
-$("dsave").addEventListener("click",async function(){
- if(!current||!canWrite())return;
- var body=$("dtext").value.trim();
- if(!body){$("dmsg").textContent="Write something first.";return}
- $("dsave").disabled=true;
- var r=await sb.rpc("staff_save_reply_draft",{p_ticket_id:current.id,p_body:body,p_channel:$("dchan").value});
- $("dsave").disabled=false;
- if(r.error||!r.data){$("dmsg").textContent="Could not save the draft.";return}
- existingDraft=r.data;$("dtext").value=r.data.body;$("dmsg").textContent="Draft saved "+when(r.data.updated_at)+". Not sent.";
-});
-$("dcopy").addEventListener("click",async function(){
- var body=$("dtext").value;
- if(!body.trim()){$("dmsg").textContent="Write something first.";return}
- try{await navigator.clipboard.writeText(body);$("dmsg").textContent="Reply copied. Paste it into your own email.";return}catch(x){}
- var ta=$("dtext");ta.focus();ta.select();
- var ok=false;try{ok=document.execCommand("copy")}catch(x){}
- $("dmsg").textContent=ok?"Reply copied. Paste it into your own email.":"Could not copy. Select the text and copy it yourself."
-});
-$("dmail").addEventListener("click",function(){
- if(!current||!canWrite())return;
- var to=(current.requester_email||"").trim();
- var body=$("dtext").value;
- if(!to||to.indexOf("@")<1){$("dmsg").textContent="No requester email is available for this ticket. Use Copy reply instead.";return}
- if(!body.trim()){$("dmsg").textContent="Write something first.";return}
- var sj=String(current.subject||"").replace(/\s+/g," ").trim();if(sj.length>60)sj=sj.slice(0,57).trim()+"...";
- var subject="Re: "+current.number+(sj?" "+sj:"");
- var url="mailto:"+encodeURIComponent(to)+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body.replace(/\r?\n/g,"\r\n"));
- if(url.length>1800)$("dmsg").textContent="Long reply: if your email app cuts it off, use Copy reply instead.";
- else $("dmsg").textContent="Opening your email app. Nothing is sent until you send it.";
- location.href=url;
-});
-$("ddel").addEventListener("click",async function(){
- if(!current||!existingDraft)return;
- var r=await sb.from("reply_drafts").delete().eq("id",existingDraft.id);
- if(r.error){$("dmsg").textContent="Could not delete the draft.";return}
- existingDraft=null;$("dtext").value="";$("dmsg").textContent="Draft deleted.";
-});
-
-/* staff */
-async function loadUsers(){
- var r=await sb.from("staff_users").select("id,email,role,active,created_at").order("email");
- if(r.error){$("umsg").textContent="Could not load staff.";return}
- var b=$("urows");b.textContent="";
- (r.data||[]).forEach(function(u){
-  var tr=document.createElement("tr"),self=u.email===me.email;
-  var e=el("td",u.email);if(self)e.appendChild(el("span"," (you)","note"));tr.appendChild(e);
-  var rt=el("td");var sel=document.createElement("select");sel.setAttribute("aria-label","Role for "+u.email);sel.style.width="auto";
-  [["owner","Owner"],["agent","Agent"],["viewer","Viewer"]].forEach(function(x){var o=el("option",x[1]);o.value=x[0];if(x[0]===u.role)o.selected=true;sel.appendChild(o)});
-  sel.disabled=self;
-  sel.addEventListener("change",async function(){
-   var e=await sb.from("staff_users").update({role:sel.value,updated_at:new Date().toISOString()}).eq("id",u.id);
-   $("umsg").textContent=e.error?"Could not change role.":"Role updated.";if(e.error)loadUsers();
-  });
-  rt.appendChild(sel);tr.appendChild(rt);
-  var at=el("td");var lab=el("label",null,"sw");lab.style.margin="0";var cb=document.createElement("input");cb.type="checkbox";cb.checked=u.active;cb.disabled=self;
-  var tx=el("span",u.active?"Active":"Disabled");
-  cb.addEventListener("change",async function(){
-   var e=await sb.from("staff_users").update({active:cb.checked,updated_at:new Date().toISOString()}).eq("id",u.id);
-   $("umsg").textContent=e.error?"Could not update.":"Updated.";if(e.error)loadUsers();else tx.textContent=cb.checked?"Active":"Disabled";
-  });
-  lab.appendChild(cb);lab.appendChild(tx);at.appendChild(lab);tr.appendChild(at);
-  tr.appendChild(el("td",when(u.created_at),"note"));
-  var rm=el("td");
-  if(!self){
-   var bt=el("button","Remove","btn danger");bt.type="button";
-   bt.addEventListener("click",async function(){
-    if(!confirm("Remove "+u.email+" from staff?"))return;
-    var e=await sb.from("staff_users").delete().eq("id",u.id);
-    $("umsg").textContent=e.error?"Could not remove.":"Removed.";loadUsers();
-   });
-   rm.appendChild(bt);
-  }
-  tr.appendChild(rm);b.appendChild(tr);
- });
-}
-$("uadd").addEventListener("click",async function(){
- var email=$("uemail").value.toLowerCase().trim();
- if(!/^[^@\s]+@[^@\s]+$/.test(email)){$("umsg").textContent="Enter a valid email.";return}
- var r=await sb.from("staff_users").insert({email:email,role:$("urole").value,active:true});
- if(r.error){$("umsg").textContent=r.error.code==="23505"?"That email is already a staff member.":"Could not add staff.";return}
- $("uemail").value="";$("umsg").textContent="Added.";loadUsers();
-});
-
-sb.auth.onAuthStateChange(function(ev){if(ev==="SIGNED_OUT"&&me){me=null}});
-boot().catch(function(){show("login")});
-})();
-</script>
 </body>
 </html>
