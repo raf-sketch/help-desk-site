@@ -72,6 +72,12 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 .badge{display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .6rem;border-radius:99px;font-size:.78rem;font-weight:600;text-transform:capitalize;border:1px solid transparent}
 .b-new{background:#e3edfd;color:#1b4fa8}.b-open{background:#dff3ec;color:#0b6a50}.b-waiting{background:#fdf0cf;color:#7a5400}.b-resolved{background:#e6ecee;color:#3d5159}.b-closed{background:#f0f3f4;color:#5a6b72}
 .b-health{background:var(--warn-bg);color:var(--warn-ink);border-color:var(--warn-line);margin-left:.3rem}
+.b-stale{background:var(--warn-bg);color:var(--warn-ink);border-color:var(--warn-line);margin-left:.3rem}
+.b-replied{background:#e3edfd;color:#1b4fa8;margin-left:.3rem}
+.b-failed{background:var(--bad-bg);color:var(--bad);margin-left:.3rem}
+tr.row.fresh{box-shadow:inset 4px 0 0 #c98a00;background:#fff8e8}
+button.stat{width:100%;text-align:left;color:inherit}
+button.stat[aria-pressed=true]{outline:2px solid var(--accent)}
 .b-owner{background:#ece6fb;color:#4b2a9a}.b-agent{background:#dff3ec;color:#0b6a50}.b-viewer{background:#e6ecee;color:#3d5159}
 .empty{text-align:center;padding:3rem 1rem;color:var(--mute)}
 .empty b{display:block;color:var(--ink);font-size:1.05rem;margin-bottom:.2rem}
@@ -108,7 +114,7 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 .sw{display:inline-flex;align-items:center;gap:.5rem}
 .sw input{width:auto;min-height:0;width:1.15rem;height:1.15rem}
 .toast{position:fixed;left:50%;bottom:1.2rem;transform:translateX(-50%);background:var(--side);color:#fff;padding:.7rem 1.1rem;border-radius:10px;z-index:200;box-shadow:0 6px 20px rgba(0,0,0,.3);max-width:90vw}
-#livestate{margin:-.6rem 0 .8rem}
+#livestate{margin:0 0 .8rem}
 .hform{border:1px solid var(--line);border-radius:var(--r);padding:1rem;margin:0 0 1rem;background:#f8fbfc}
 .hform h3,.sh{margin:0 0 .6rem;font-size:1rem}
 .sh{margin-top:1.1rem}
@@ -160,18 +166,20 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 <nav aria-label="Main">
 <button type="button" data-view="tickets" aria-current="page">Tickets <span class="c" id="n-tickets">0</span></button>
 <button type="button" data-view="chats">Chats <span class="c" id="n-chats">0</span></button>
+<button type="button" data-view="approvals">Approvals</button>
+<button type="button" data-view="with_bot">With a bot</button>
 <button type="button" data-view="staff" id="nav-staff" class="hide">Staff</button>
 </nav>
 <div class="me"><div id="whotxt"></div><span class="note" style="color:#a9c4cb">Times in Brisbane time</span><button id="signout" type="button" class="btn">Sign out</button></div>
 </aside>
 <main>
 <div id="apperr" class="err hide" role="alert"></div>
+<p class="note" id="livestate" role="status">Connecting</p>
+<div class="cards" id="livecounts" aria-label="Staff counts"></div>
 
 <section id="v-tickets">
 <h1 class="pt" id="vtitle">Tickets</h1>
 <p class="sub" id="vsub">All requests from the contact form.</p>
-<p class="note" id="livestate" role="status">Connecting</p>
-<div class="cards" id="livecounts" aria-label="Staff counts"></div>
 <div class="cards" id="totals" aria-label="Overview"></div>
 <details class="panel sites"><summary>Breakdown by site</summary>
 <div class="tw"><table><thead><tr><th>Site</th><th>Total</th><th>New</th><th>Open</th><th>Waiting</th><th>Resolved</th><th>Closed</th><th>Health flagged</th></tr></thead><tbody id="ovrows"></tbody></table></div></details>
@@ -197,6 +205,12 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 <div id="empty" class="empty hide"><b id="empty-t">No tickets match</b><span id="empty-s">Try clearing the filters or searching for something else.</span></div>
 <div class="foot"><span id="count"></span><span id="limitnote"></span></div>
 </div>
+</section>
+
+<section id="v-queues" class="hide">
+<h1 class="pt" id="qtitle">Approvals</h1>
+<p class="sub" id="qsub">Handoffs waiting for an owner.</p>
+<div id="queue"></div>
 </section>
 
 <section id="v-staff" class="hide">
@@ -247,6 +261,8 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 <div id="hform" class="hform">
 <h3>Send to bot</h3>
 <p class="note" id="hwake">A website cannot wake a bot and Help Desk relays queued requests.</p>
+<p class="note" id="howner"></p>
+<p class="err hide" id="hwarn"></p>
 <label for="hbot">Bot</label>
 <select id="hbot"></select>
 <label for="hneeds">What needs fixing</label>
@@ -268,21 +284,22 @@ td.sub2{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowra
 <div><label for="dstatus">Status</label>
 <select id="dstatus"><option value="new">New</option><option value="open">Open</option><option value="waiting">Waiting</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></div>
 <div><button id="dreplied" type="button" class="btn sec">Mark as replied</button></div>
-<p class="note" style="margin:0;flex-basis:100%">Closing a ticket starts the 24 month retention clock. &ldquo;Mark as replied&rdquo; records that you sent your reply yourself and sets the status to Waiting. Nothing is emailed from this page.</p>
+<p class="note" style="margin:0;flex-basis:100%">Closing a ticket starts the 24 month retention clock. Mark as replied records that you sent your reply yourself and sets the status to Waiting.</p>
 <span id="smsg" class="note" role="status" style="flex-basis:100%"></span>
 </div>
 <div id="draftbox" class="draft">
-<h3>Reply draft <span class="tag">Draft only, nothing is sent</span></h3>
+<h3>Reply <span class="tag">Send only with the buttons below</span></h3>
 <div class="row2"><div><label for="dchan">Channel</label>
 <select id="dchan"><option value="email">email</option><option value="chat">chat</option></select></div>
 <div><label for="dtext">Your draft</label>
-<textarea id="dtext" rows="7" maxlength="8000" placeholder="Write a reply for your own reference. It is saved for staff only."></textarea></div></div>
-<p class="note" style="margin:0">Drafts are saved for staff only. Nothing is sent to the requester from this page.</p>
+<textarea id="dtext" rows="7" maxlength="10000" placeholder="Write the reply. Save draft keeps a copy for staff."></textarea></div></div>
+<p class="note" style="margin:0">Save draft keeps a copy for staff. Send email reply and Send as chat reply deliver this text.</p>
 <p class="note" style="margin:.4rem 0 0"><b>Replies are sent from your own email; never include passwords or PINs.</b></p>
 <div class="acts">
 <button id="dsave" type="button" class="btn">Save draft</button>
 <button id="dcopy" type="button" class="btn sec">Copy reply</button>
-<button id="dmail" type="button" class="btn sec">Open in email</button>
+<button id="dmail" type="button" class="btn sec">Send email reply</button>
+<button id="dchat" type="button" class="btn sec hide">Send as chat reply</button>
 <button id="ddel" type="button" class="btn danger">Delete draft</button>
 <span id="dmsg" class="note" role="status"></span>
 </div>
@@ -299,7 +316,7 @@ var SB_KEY="sb_publishable_fql1Vg_wAQEVObE493RkEg_ItB3ToVi";
 var REDIRECT="https://arkehelp.com/admin/";
 var sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,detectSessionInUrl:true,flowType:"pkce"}});
 var $=function(i){return document.getElementById(i)};
-var me=null,tickets=[],staff=[],siteBots={},current=null,existingDraft=null,LIMIT=500,view="tickets",sortK="updated_at",sortD=-1,lastFocus=null,tt=null,channel=null,pollTimer=null,refreshTimer=null,painting=false;
+var me=null,tickets=[],staff=[],siteBots={},current=null,existingDraft=null,LIMIT=500,view="tickets",sortK="updated_at",sortD=-1,lastFocus=null,tt=null,channel=null,pollTimer=null,refreshTimer=null,painting=false,countKey=null,queueMode=null,fresh={};
 function when(v){return hd.formatBrisbane(v)}
 function show(id){["loading","login","denied","app"].forEach(function(x){$(x).classList.toggle("hide",x!==id)})}
 function el(tag,text,cls){var e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
@@ -335,13 +352,20 @@ async function boot(){
 }
 
 /* navigation */
+function markNav(v){
+ document.querySelectorAll("nav button").forEach(function(b){if(b.dataset.view===v)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+ $("side").classList.remove("open");$("menu").setAttribute("aria-expanded","false");
+}
 function setView(v){
  view=v;
- document.querySelectorAll("nav button").forEach(function(b){if(b.dataset.view===v)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+ if(v==="approvals"||v==="with_bot"||v==="stale"){showQueue(v);return}
+ queueMode=null;
+ if(v==="tickets"||v==="chats")countKey=null;
+ markNav(v);
+ $("v-queues").classList.add("hide");
  $("v-tickets").classList.toggle("hide",v==="staff");
  $("v-staff").classList.toggle("hide",v!=="staff");
  if(v!=="staff"){$("vtitle").textContent=v==="chats"?"Chats":"Tickets";$("vsub").textContent=v==="chats"?"Live chat conversations.":"All requests from the contact form.";renderRows()}
- $("side").classList.remove("open");$("menu").setAttribute("aria-expanded","false");
 }
 document.querySelectorAll("nav button").forEach(function(b){b.addEventListener("click",function(){setView(b.dataset.view)})});
 $("menu").addEventListener("click",function(){var o=$("side").classList.toggle("open");this.setAttribute("aria-expanded",String(o))});
@@ -361,7 +385,7 @@ async function loadOverview(){
  });
  var t=$("totals");t.textContent="";
  [["Total","total","","",""],["New","new_count","s-new","","new"],["Open","open_count","s-open","","open"],["Waiting","waiting_count","s-waiting","","waiting"],["Resolved","resolved_count","s-resolved","","resolved"],["Closed","closed_count","s-closed","","closed"],["Health flagged","health_flagged","s-health","",""]].forEach(function(p){
-  var d=el(p[4]?"button":"div",null,"stat "+p[2]);if(p[4]){d.type="button";d.setAttribute("aria-label","Filter by status "+p[4]);d.addEventListener("click",function(){$("fstatus").value=p[4];loadTickets()})}
+  var d=el(p[4]?"button":"div",null,"stat "+p[2]);if(p[4]){d.type="button";d.setAttribute("aria-label","Filter by status "+p[4]);d.addEventListener("click",function(){countKey=null;queueMode=null;setView("tickets");$("fstatus").value=p[4];loadTickets()})}
   d.appendChild(el("b",String(sum[p[1]])));d.appendChild(el("span",p[0]));t.appendChild(d)});
 }
 
@@ -372,18 +396,61 @@ async function loadCounts(){
  if(r.error)return;
  var t=$("livecounts");t.textContent="";
  hd.countModel(r.data).forEach(function(c){
-  var d=el("div",null,"stat");d.id=c.id;
-  d.appendChild(el("b",String(c.value)));d.appendChild(el("span",c.label));t.appendChild(d);
+  var d=el("button",null,"stat");d.type="button";d.id=c.id;
+  d.setAttribute("aria-label",c.label);
+  if(countKey===c.key||(c.key==="awaiting_approval"&&queueMode==="approvals")||(c.key==="with_bot"&&queueMode==="with_bot")||(c.key==="stale_handoffs"&&queueMode==="stale"))d.setAttribute("aria-pressed","true");
+  d.appendChild(el("b",String(c.value)));d.appendChild(el("span",c.label));
+  d.addEventListener("click",function(){openCount(c.key)});
+  t.appendChild(d);
  });
 }
+function openCount(key){
+ if(key==="with_bot"){showQueue("with_bot");return}
+ if(key==="awaiting_approval"){showQueue("approvals");return}
+ if(key==="stale_handoffs"){showQueue("stale");return}
+ queueMode=null;
+ countKey=countKey===key?null:key;
+ view="tickets";
+ $("fstatus").value=countKey==="new"?"new":"";
+ markNav("tickets");
+ $("v-queues").classList.add("hide");
+ $("v-staff").classList.add("hide");
+ $("v-tickets").classList.remove("hide");
+ $("vtitle").textContent="Tickets";
+ $("vsub").textContent=countKey==="overdue"?"Open tickets older than 24 hours.":(countKey==="assigned"?"Tickets with an assignee.":"All requests from the contact form.");
+ renderRows();
+ loadCounts();
+}
+async function showQueue(mode){
+ queueMode=mode;view=mode;countKey=null;
+ markNav(mode==="with_bot"?"with_bot":mode);
+ $("v-tickets").classList.add("hide");
+ $("v-staff").classList.add("hide");
+ $("v-queues").classList.remove("hide");
+ var titles={approvals:["Approvals","Handoffs waiting for an owner."],with_bot:["With a bot","Queued, sent and in progress."],stale:["Stale","Handoffs that have gone quiet."]};
+ var pair=titles[mode]||titles.approvals;
+ $("qtitle").textContent=pair[0];$("qsub").textContent=pair[1];
+ var statuses=mode==="approvals"?["proposed"]:mode==="with_bot"?hd.WITH_BOT.slice():null;
+ var r=await sb.rpc("staff_list_handoffs",hd.listHandoffsArgs(statuses));
+ var box=$("queue");
+ if(r.error){box.textContent="Could not load handoffs.";return}
+ var items=hd.handoffItems(r.data||[]);
+ if(mode==="stale")items=items.filter(function(h){return h.stale});
+ renderHandoffs(box,items);
+ loadCounts();
+}
 async function loadStaff(){
- var r=await sb.from("staff_users").select("id,email,role,active").eq("active",true).order("email");
- staff=r.error?[]:(r.data||[]).filter(function(u){return u.active!==false});
- var sel=$("dassign"),keep=sel.value;sel.textContent="";
+ var r=await sb.rpc("staff_list_assignees");
+ staff=r.error?[]:(r.data||[]);
+ if(current)paintAssignee(current);else fillAssigneeOptions(null);
+}
+function fillAssigneeOptions(ticket){
+ var sel=$("dassign"),choices=hd.assigneeChoices(staff,ticket);
+ var keep=ticket?hd.assigneeValue(ticket):sel.value;
+ sel.textContent="";
  var un=el("option","Unassigned");un.value="";sel.appendChild(un);
- staff.forEach(function(u){var o=el("option",u.email);o.value=u.id;sel.appendChild(o)});
- painting=true;sel.value=keep;if(sel.value!==keep)sel.value="";painting=false;
- if(current)paintAssignee(current);
+ choices.forEach(function(u){var o=el("option",u.email||"Assigned");o.value=u.id;sel.appendChild(o)});
+ painting=true;sel.value=keep||"";if(sel.value!==(keep||""))sel.value="";painting=false;
 }
 async function loadSites(){
  var r=await sb.from("sites").select("code,name,owner_bot");
@@ -395,7 +462,9 @@ function subscribeLive(){
  try{
   var ch=sb.channel("staff-dashboard");
   hd.REALTIME_TABLES.forEach(function(table){
-   ch=ch.on("postgres_changes",{event:"*",schema:"public",table:table},function(){
+   ch=ch.on("postgres_changes",{event:"*",schema:"public",table:table},function(payload){
+    var hit=hd.inboundAlert(table,payload,tickets);
+    if(hit){fresh[hit.ticketId]=true;toast("New reply on "+hit.number+".");renderRows()}
     clearTimeout(refreshTimer);refreshTimer=setTimeout(refreshLive,150);
    });
   });
@@ -418,6 +487,7 @@ function stopPoll(){
 function refreshLive(){
  var openId=current&&current.id;
  loadCounts();
+ if(queueMode)showQueue(queueMode);
  loadTickets({silent:true}).then(function(){if(openId&&current&&current.id===openId)return refreshOpen(openId)});
 }
 
@@ -436,10 +506,13 @@ async function loadTickets(opts){
  $("limitnote").textContent=tickets.length>=LIMIT?"Showing the latest "+LIMIT+". Use filters to narrow.":"";
 }
 function filtered(){
- return hd.filterTickets(tickets,{
+ var now=Date.now();
+ var list=hd.filterTickets(tickets,{
   view:view,q:$("fq").value,site:$("fsite").value,type:$("ftype").value,status:$("fstatus").value,
-  age:$("fage").value,assignedToMe:$("fme").checked,me:me,now:Date.now()
- }).sort(function(a,b){
+  age:$("fage").value,assignedToMe:$("fme").checked,me:me,now:now
+ });
+ if(countKey&&countKey!=="new")list=hd.applyCountFilter(list,countKey,now);
+ return list.sort(function(a,b){
   var x=a[sortK],y=b[sortK];if(x==null)x="";if(y==null)y="";
   return (x<y?-1:x>y?1:0)*sortD;
  });
@@ -448,7 +521,7 @@ function renderRows(){
  if(!me)return;
  var list=filtered(),b=$("rows");b.textContent="";
  list.forEach(function(t){
-  var tr=document.createElement("tr");tr.className="row";tr.tabIndex=0;
+  var tr=document.createElement("tr");tr.className=fresh[t.id]?"row fresh":"row";tr.tabIndex=0;tr.dataset.id=t.id;
   var n=el("td",t.number,"num");tr.appendChild(n);
   var c=el("td",t.site_name);c.dataset.l="Site";
   if(t.site_text&&t.site_text!==t.site_name)c.appendChild(el("div",t.site_text,"note"));
@@ -456,6 +529,7 @@ function renderRows(){
   c=el("td",t.type);c.dataset.l="Type";tr.appendChild(c);
   var st=el("td");st.appendChild(badge(t.status));
   if(t.health_flag)st.appendChild(el("span","\u26A0 Health flag","badge b-health"));
+  if(hd.customerReplied(t))st.appendChild(el("span","Customer replied","badge b-replied"));
   tr.appendChild(st);
   tr.appendChild(el("td",t.subject||"(hidden for your role)","sub2"));
   c=el("td",hd.assigneeLabel(t,staff,me));c.dataset.l="Assignee";tr.appendChild(c);
@@ -468,7 +542,7 @@ function renderRows(){
  var any=list.length>0;
  $("empty").classList.toggle("hide",any);
  if(!any){
-  var filt=$("fq").value||$("fsite").value||$("ftype").value||$("fstatus").value||$("fage").value||$("fme").checked;
+  var filt=$("fq").value||$("fsite").value||$("ftype").value||$("fstatus").value||$("fage").value||$("fme").checked||countKey;
   $("empty-t").textContent=filt?"No tickets match":(view==="chats"?"No chats yet":"No tickets yet");
   $("empty-s").textContent=filt?"Try clearing the filters or searching for something else.":"New requests will appear here.";
  }
@@ -477,7 +551,7 @@ function renderRows(){
 ["fsite","ftype","fstatus"].forEach(function(i){$(i).addEventListener("change",loadTickets)});
 ["fage","fme"].forEach(function(i){$(i).addEventListener("change",renderRows)});
 $("fq").addEventListener("input",renderRows);
-$("fclear").addEventListener("click",function(){$("fq").value="";$("fsite").value="";$("ftype").value="";$("fstatus").value="";$("fage").value="";$("fme").checked=false;loadTickets()});
+$("fclear").addEventListener("click",function(){countKey=null;$("fq").value="";$("fsite").value="";$("ftype").value="";$("fstatus").value="";$("fage").value="";$("fme").checked=false;loadTickets();loadCounts()});
 document.querySelectorAll("th[data-k]").forEach(function(th){th.querySelector("button").addEventListener("click",function(){
  var k=th.dataset.k;if(sortK===k)sortD=-sortD;else{sortK=k;sortD=1}
  document.querySelectorAll("th[data-k]").forEach(function(o){var on=o.dataset.k===sortK;o.setAttribute("aria-sort",on?(sortD>0?"ascending":"descending"):"none");o.querySelector(".ar").textContent=on?(sortD>0?"\u2191":"\u2193"):"\u21C5"});
@@ -496,9 +570,15 @@ function paintHead(t){
  ["dclol","dclo"].forEach(function(i){$(i).classList.toggle("hide",!t.closed_at)});if(t.closed_at)$("dclo").textContent=when(t.closed_at);
  $("dstatus").value=t.status;
 }
+function paintReplyButtons(t){
+ var chat=hd.isChat(t);
+ $("dmail").classList.toggle("hide",chat||!canWrite());
+ $("dchat").classList.toggle("hide",!chat||!canWrite());
+}
 async function openTicket(t){
  lastFocus=document.activeElement;
  current=t;existingDraft=null;
+ if(t&&t.id)delete fresh[t.id];
  paintHead(t);
  var hidden=t.body==null&&t.subject==null;
  $("dreq").textContent=hidden?"(hidden for your role)":([t.requester_name,t.requester_email,t.requester_role?"("+t.requester_role+")":""].filter(Boolean).join(" ")||"-");
@@ -507,7 +587,7 @@ async function openTicket(t){
  $("dbody").textContent=t.body||"(no message to show)";
  $("dflags").textContent=(t.redaction_flags&&t.redaction_flags.length?"Redaction flags: "+t.redaction_flags.join(", ")+". ":"")+(t.page_path?"Page: "+t.page_path:"");
  $("dtext").value="";$("dmsg").textContent="";$("smsg").textContent="";$("amsg").textContent="";
- paintAssignee(t);resetHandoffForm(t);loadAssignment(t.id);loadHandoffs(t.id);loadTimeline(t.id);
+ paintAssignee(t);paintReplyButtons(t);resetHandoffForm(t);loadAssignment(t.id);loadHandoffs(t.id);loadTimeline(t.id);
  $("detail").classList.remove("off");$("scrim").classList.remove("hide");$("detail").focus();
  if(canWrite()){
   var r=await sb.from("reply_drafts").select("id,channel,body,updated_at").eq("ticket_id",t.id).eq("author_id",me.id).maybeSingle();
@@ -560,18 +640,27 @@ $("dcopy").addEventListener("click",async function(){
  var ok=false;try{ok=document.execCommand("copy")}catch(x){}
  $("dmsg").textContent=ok?"Reply copied. Paste it into your own email.":"Could not copy. Select the text and copy it yourself."
 });
-$("dmail").addEventListener("click",function(){
+$("dmail").addEventListener("click",async function(){
  if(!current||!canWrite())return;
- var to=(current.requester_email||"").trim();
- var body=$("dtext").value;
- if(!to||to.indexOf("@")<1){$("dmsg").textContent="No requester email is available for this ticket. Use Copy reply instead.";return}
- if(!body.trim()){$("dmsg").textContent="Write something first.";return}
- var sj=String(current.subject||"").replace(/\s+/g," ").trim();if(sj.length>60)sj=sj.slice(0,57).trim()+"...";
- var subject="Re: "+current.number+(sj?" "+sj:"");
- var url="mailto:"+encodeURIComponent(to)+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body.replace(/\r?\n/g,"\r\n"));
- if(url.length>1800)$("dmsg").textContent="Long reply: if your email app cuts it off, use Copy reply instead.";
- else $("dmsg").textContent="Opening your email app. Nothing is sent until you send it.";
- location.href=url;
+ var check=hd.validateReplyBody($("dtext").value,10000);
+ if(!check.ok){$("dmsg").textContent=check.error;return}
+ var id=current.id;$("dmail").disabled=true;
+ var r=await sb.functions.invoke("staff-send-email-reply",{body:hd.emailReplyArgs(id,check.body)});
+ $("dmail").disabled=false;
+ if(!current||current.id!==id)return;
+ var message=hd.invokeMessage(r);
+ $("dmsg").textContent=message||"Email reply sent.";
+});
+$("dchat").addEventListener("click",async function(){
+ if(!current||!canWrite()||!hd.isChat(current))return;
+ var check=hd.validateReplyBody($("dtext").value,4000);
+ if(!check.ok){$("dmsg").textContent=check.error;return}
+ var id=current.id;$("dchat").disabled=true;
+ var r=await sb.rpc("staff_send_chat_reply",hd.chatReplyArgs(id,check.body));
+ $("dchat").disabled=false;
+ if(!current||current.id!==id)return;
+ if(r.error){$("dmsg").textContent=(r.error&&r.error.message)||"Could not send the chat reply.";return}
+ $("dmsg").textContent="Chat reply sent.";
 });
 $("ddel").addEventListener("click",async function(){
  if(!current||!existingDraft)return;
@@ -581,14 +670,17 @@ $("ddel").addEventListener("click",async function(){
 });
 
 function paintAssignee(t){
- var sel=$("dassign"),value=hd.assigneeValue(t,staff,me);
- painting=true;sel.value=value;if(sel.value!==value)sel.value="";painting=false;
- $("dassignee").textContent=hd.assigneeLabel(t,staff,me);
+ fillAssigneeOptions(t);
+ $("dassignee").textContent=hd.assigneeLabel(t,staff);
 }
 function fillBots(ownerBot){
  var sel=$("hbot"),bots=hd.botOptions();sel.textContent="";
  bots.forEach(function(name){var o=el("option",name);o.value=name;sel.appendChild(o)});
  if(ownerBot&&bots.indexOf(ownerBot)>-1)sel.value=ownerBot;
+ var warn=hd.ownerBotWarning(ownerBot);
+ $("howner").textContent=ownerBot?"Owner bot: "+ownerBot:"Owner bot: none";
+ $("hwarn").textContent=warn;
+ $("hwarn").classList.toggle("hide",!warn);
 }
 function resetHandoffForm(t){
  $("hneeds").value="";$("hpriority").checked=false;$("hdestructive").checked=false;
@@ -600,7 +692,8 @@ function handoffDirty(){return $("hneeds").value.trim()!==""||$("hpriority").che
 function handoffBadge(status){
  var s=String(status||"").toLowerCase();
  if(s==="proposed")return "b-waiting";
- if(s==="rejected")return "b-closed";
+ if(s==="rejected"||s==="cancelled")return "b-closed";
+ if(s==="failed")return "b-failed";
  if(s==="queued"||s==="sent"||s==="in_progress"||s==="approved"||s==="done")return "b-open";
  return "b-closed";
 }
@@ -626,45 +719,116 @@ async function loadAssignment(id){
  paintAssignee(current);
 }
 async function loadHandoffs(id){
- var r=await sb.from("ticket_handoffs").select("*").eq("ticket_id",id).order("created_at",{ascending:false});
+ var r=await sb.rpc("staff_list_handoffs",hd.listHandoffsArgs(null));
  if(!current||current.id!==id)return;
  if(r.error){$("handoffs").textContent="Could not load handoffs.";return}
- renderHandoffs(hd.handoffItems(r.data||[]));
+ renderHandoffs($("handoffs"),hd.handoffItems(r.data||[]).filter(function(h){return h.ticketId===id}));
 }
-function renderHandoffs(items){
- var box=$("handoffs");box.textContent="";
+function renderHandoffs(box,items){
+ box.textContent="";
  if(!items.length){box.appendChild(el("p","No handoffs yet.","note"));return}
  items.forEach(function(h){
   var card=el("article",null,"hand"),top=el("div",null,"handtop");
+  card.dataset.id=h.id||"";
   top.appendChild(el("b",h.bot||"Bot"));
-  top.appendChild(el("span",hd.statusLabel(h.status),"badge "+handoffBadge(h.status)));
+  var badges=el("span");
+  badges.appendChild(el("span",hd.statusLabel(h.status),"badge "+handoffBadge(h.status)));
+  if(h.stale)badges.appendChild(el("span","Stale","badge b-stale"));
+  top.appendChild(badges);
   card.appendChild(top);
+  if(h.ticketNumber)card.appendChild(el("p",h.ticketNumber,"num"));
   if(h.ask)card.appendChild(el("p",h.ask));
   if(h.priority)card.appendChild(el("p","High priority","note"));
+  if(h.ageMinutes!=null)card.appendChild(el("p","Age: "+hd.formatAge(h.ageMinutes),"note"));
   if(h.at)card.appendChild(el("p",when(h.at),"note"));
   var note=el("p",null,"note");note.appendChild(el("b","Bot note: "));note.appendChild(document.createTextNode(h.botNote||"None yet."));
   card.appendChild(note);
+  if(h.decidedBy)card.appendChild(el("p","Decided by "+h.decidedBy,"note"));
+  if(h.decidedAt)card.appendChild(el("p","Decided "+when(h.decidedAt),"note"));
+  if(h.decisionNote){var dn=el("p",null,"note");dn.appendChild(el("b","Decision note: "));dn.appendChild(document.createTextNode(h.decisionNote));card.appendChild(dn)}
   if(h.destructive)card.appendChild(el("p",hd.DESTRUCTIVE_NOTE,"destnote"));
+  var errp=el("p","","note");errp.id="herr-"+(h.id||"");errp.setAttribute("role","status");card.appendChild(errp);
   if(me&&hd.canDecideHandoff(me.role)&&hd.isProposed(h.status)){
+   var noteBox=document.createElement("textarea");noteBox.id="hnote-"+(h.id||"");noteBox.rows=3;noteBox.placeholder="Required to reject. Optional when approving.";
+   card.appendChild(noteBox);
    var acts=el("div",null,"acts");
    var ok=el("button","Approve","btn");ok.type="button";
    var no=el("button","Reject","btn danger");no.type="button";
-   ok.addEventListener("click",function(){decideHandoff(h.id,"approved",ok)});
-   no.addEventListener("click",function(){decideHandoff(h.id,"rejected",no)});
+   ok.addEventListener("click",function(){decideHandoff(h,"approved",ok)});
+   no.addEventListener("click",function(){decideHandoff(h,"rejected",no)});
    acts.appendChild(ok);acts.appendChild(no);card.appendChild(acts);
+  }
+  if(me&&hd.canCancelHandoff(me.role,h.status)){
+   var cancel=el("button","Cancel","btn danger");cancel.type="button";
+   var cbox=el("div",null,"hide");cbox.id="hcancel-"+(h.id||"");
+   var creason=document.createElement("textarea");creason.rows=3;creason.placeholder="Reason for cancelling";
+   var cgo=el("button","Confirm cancel","btn danger");cgo.type="button";
+   cbox.appendChild(creason);cbox.appendChild(cgo);
+   cancel.addEventListener("click",function(){cbox.classList.remove("hide")});
+   cgo.addEventListener("click",function(){cancelHandoff(h,creason.value,cgo,errp)});
+   card.appendChild(cancel);card.appendChild(cbox);
+  }
+  if(me&&hd.canRequeueHandoff(me.role,h.status)){
+   var rq=el("button","Re-queue","btn sec");rq.type="button";
+   var rbox=el("div",null,"hide");rbox.id="hrequeue-"+(h.id||"");
+   var rask=document.createElement("textarea");rask.rows=3;rask.value=hd.requeuePrefill(h);
+   var rgo=el("button","Queue again","btn");rgo.type="button";
+   rbox.appendChild(rask);rbox.appendChild(rgo);
+   rq.addEventListener("click",function(){rask.value=hd.requeuePrefill(h);rbox.classList.remove("hide")});
+   rgo.addEventListener("click",function(){requeueHandoff(h,rask.value,rgo,errp)});
+   card.appendChild(rq);card.appendChild(rbox);
   }
   box.appendChild(card);
  });
 }
-async function decideHandoff(id,decision,btn){
- if(!current||!hd.canDecideHandoff(me.role))return;
- var ticketId=current.id;btn.disabled=true;
- var r=await sb.rpc("staff_decide_handoff",hd.decideHandoffArgs(id,decision));
+async function refreshHandoffSurfaces(){
+ loadCounts();
+ if(queueMode)await showQueue(queueMode);
+ if(current)await loadHandoffs(current.id);
+}
+async function decideHandoff(h,decision,btn){
+ if(!me||!hd.canDecideHandoff(me.role)||!hd.isProposed(h.status))return;
+ var noteEl=document.getElementById("hnote-"+(h.id||""));
+ var raw=noteEl?noteEl.value:"";
+ var note=null;
+ if(decision==="rejected"){
+  var check=hd.validateReason(raw);
+  var errEl=document.getElementById("herr-"+(h.id||""));
+  if(!check.ok){if(errEl)errEl.textContent=check.error;return}
+  note=check.reason;
+ }else{
+  note=String(raw||"").trim()||null;
+  if(note&&note.length>hd.HANDOFF_MAX){var longEl=document.getElementById("herr-"+(h.id||""));if(longEl)longEl.textContent="Note must be 4000 characters or fewer.";return}
+  if(h.destructive&&!confirm(hd.DESTRUCTIVE_CONFIRM))return;
+ }
+ btn.disabled=true;
+ var r=await sb.rpc("staff_decide_handoff",hd.decideHandoffArgs(h.id,decision,note));
  btn.disabled=false;
- if(!current||current.id!==ticketId)return;
- if(r.error){toast("Could not update the handoff.");return}
+ if(r.error){toast((r.error&&r.error.message)||"Could not update the handoff.");return}
  toast(decision==="approved"?"Handoff approved.":"Handoff rejected.");
- await loadHandoffs(ticketId);loadCounts();
+ await refreshHandoffSurfaces();
+}
+async function cancelHandoff(h,reason,btn,errp){
+ if(!me||!hd.canCancelHandoff(me.role,h.status))return;
+ var check=hd.validateReason(reason);
+ if(!check.ok){if(errp)errp.textContent=check.error;return}
+ btn.disabled=true;
+ var r=await sb.rpc("staff_cancel_handoff",hd.cancelHandoffArgs(h.id,check.reason));
+ btn.disabled=false;
+ if(r.error){if(errp)errp.textContent=(r.error&&r.error.message)||"Could not cancel the handoff.";return}
+ toast("Handoff cancelled.");
+ await refreshHandoffSurfaces();
+}
+async function requeueHandoff(h,ask,btn,errp){
+ if(!me||!hd.canRequeueHandoff(me.role,h.status))return;
+ var check=hd.validateHandoff({bot:h.bot,ask:ask});
+ if(!check.ok){if(errp)errp.textContent=check.errors[0];return}
+ btn.disabled=true;
+ var r=await sb.rpc("staff_requeue_handoff",hd.requeueHandoffArgs(h.id,check.ask));
+ btn.disabled=false;
+ if(r.error){if(errp)errp.textContent=(r.error&&r.error.message)||"Could not queue this again.";return}
+ toast("Handoff queued again.");
+ await refreshHandoffSurfaces();
 }
 async function loadTimeline(id){
  var r=await sb.rpc("staff_ticket_timeline",hd.timelineArgs(id));

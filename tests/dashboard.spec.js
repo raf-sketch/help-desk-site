@@ -8,7 +8,8 @@ const shotDir = path.join(__dirname, "..", "docs", "screenshots", "1217-hd-1");
 function dashboardState(over) {
   const staff = [
     { id: "staff-owner", email: "owner@example.com", role: "owner", active: true, user_id: "auth-owner" },
-    { id: "staff-agent", email: "agent@example.com", role: "agent", active: true, user_id: "auth-agent" }
+    { id: "staff-agent", email: "agent@example.com", role: "agent", active: true, user_id: "auth-agent" },
+    { id: "staff-viewer", email: "viewer@example.com", role: "viewer", active: true, user_id: "auth-viewer" }
   ];
   return Object.assign({
     userId: "auth-owner",
@@ -26,7 +27,7 @@ function dashboardState(over) {
       { site_code: "ALIQUOT", site_name: "Aliquot", total: 1, new_count: 1, open_count: 0, waiting_count: 0, resolved_count: 0, closed_count: 0, health_flagged: 0 },
       { site_code: "BLOODWORK", site_name: "Bloodwork Studio", total: 1, new_count: 0, open_count: 1, waiting_count: 0, resolved_count: 0, closed_count: 0, health_flagged: 0 }
     ],
-    counts: { new: 4, assigned: 2, with_bot: 1, awaiting_approval: 7, overdue: 3 },
+    counts: { new: 4, assigned: 2, with_bot: 1, awaiting_approval: 7, overdue: 3, stale_handoffs: 1 },
     tickets: [
       {
         id: "t1",
@@ -70,20 +71,81 @@ function dashboardState(over) {
         body: "The report page shows a blank screen.",
         health_flag: false,
         redaction_flags: [],
-        page_path: "/reports"
+        page_path: "/reports",
+        customer_replied: true,
+        assigned_to_email: "owner@example.com"
+      },
+      {
+        id: "t-old",
+        number: "HD-OLD-020",
+        site_name: "Aliquot",
+        site_tag: "ALIQUOT",
+        site_text: "Aliquot",
+        type: "login",
+        status: "open",
+        subject: "Still waiting on a reply",
+        updated_at: "2026-12-14T01:00:00.000Z",
+        created_at: "2026-12-14T01:00:00.000Z",
+        channel: "form",
+        assigned_to: null,
+        owner_bot: "Aliquot Ops",
+        requester_name: "Pat Example",
+        requester_email: "pat@example.com",
+        body: "No one has replied.",
+        health_flag: false,
+        redaction_flags: []
+      },
+      {
+        id: "t-chat",
+        number: "HD-CHAT-003",
+        site_name: "Aliquot",
+        site_tag: "ALIQUOT",
+        site_text: "Aliquot",
+        type: "orders",
+        status: "open",
+        subject: "Chat about an order",
+        updated_at: "2026-12-16T01:20:00.000Z",
+        created_at: "2026-12-16T01:15:00.000Z",
+        channel: "chat",
+        assigned_to: "staff-agent",
+        assigned_to_email: "agent@example.com",
+        owner_bot: "Aliquot Ops",
+        requester_name: "Casey Example",
+        requester_email: "casey@example.com",
+        body: "Hello from the chat.",
+        customer_replied: true,
+        health_flag: false,
+        redaction_flags: []
       }
     ],
     handoffs: [
       {
         id: "h1",
         ticket_id: "t2",
+        ticket_number: "HD-BLD-014",
         bot: "Bloodwork Ops",
         status: "proposed",
         bot_note: "Waiting on an owner to approve.",
         destructive: true,
         priority: true,
         ask: "The report page returns a blank screen.",
-        created_at: "2026-12-16T01:05:00.000Z"
+        created_at: "2026-12-16T01:05:00.000Z",
+        is_stale: false,
+        age_minutes: 90
+      },
+      {
+        id: "h-stale",
+        ticket_id: "t1",
+        ticket_number: "HD-ALI-001",
+        bot: "Aliquot Ops",
+        status: "queued",
+        bot_note: "Still sitting in the queue.",
+        destructive: false,
+        priority: false,
+        ask: "Check the sign in page.",
+        created_at: "2026-12-15T18:00:00.000Z",
+        is_stale: true,
+        age_minutes: 300
       }
     ],
     assignments: [
@@ -260,6 +322,7 @@ test("owner can approve a proposed handoff", async ({ page }) => {
   await expect(page.locator("#timeline")).toContainText("Handoff proposed for Bloodwork Ops.");
   await page.locator("#handoffs").scrollIntoViewIfNeeded();
   await shot(page, "approve-flow.png");
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.locator("#handoffs")).toContainText("Approved");
   await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
@@ -278,4 +341,181 @@ test("approve is hidden for non-owner staff", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Reject" })).toHaveCount(0);
   await expect(page.locator("#hform")).toBeVisible();
   expect(hits).toEqual([]);
+});
+
+test("count cards open filtered lists", async ({ page }) => {
+  const hits = await openDashboard(page);
+  await page.locator("#count-new").click();
+  await expect(page.getByRole("cell", { name: "HD-ALI-001" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "HD-OLD-020" })).toHaveCount(0);
+  await page.locator("#count-assigned").click();
+  await expect(page.getByRole("cell", { name: "HD-BLD-014" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "HD-ALI-001" })).toHaveCount(0);
+  await page.locator("#count-overdue").click();
+  await expect(page.getByRole("cell", { name: "HD-OLD-020" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "HD-ALI-001" })).toHaveCount(0);
+  await page.locator("#count-awaiting").click();
+  await expect(page.locator("#qtitle")).toHaveText("Approvals");
+  await expect(page.locator("#queue")).toContainText("Bloodwork Ops");
+  await expect(page.locator("#queue")).toContainText("HD-BLD-014");
+  await expect(page.locator("#queue")).toContainText("Waiting on an owner to approve.");
+  await expect(page.locator("#queue")).toContainText("Age:");
+  await shot(page, "approvals.png");
+  await page.locator("#count-with-bot").scrollIntoViewIfNeeded();
+  await page.locator("#count-with-bot").click();
+  await expect(page.locator("#qtitle")).toHaveText("With a bot");
+  await expect(page.locator("#queue")).toContainText("Check the sign in page.");
+  await expect(page.locator("#queue")).toContainText("HD-ALI-001");
+  await page.locator("#count-stale").click();
+  await expect(page.locator("#qtitle")).toHaveText("Stale");
+  await expect(page.locator("#queue")).toContainText("Stale");
+  await expect(page.locator("#queue")).toContainText("Check the sign in page.");
+  await shot(page, "stale-cancel.png");
+  expect(hits).toEqual([]);
+});
+
+test("approvals reject requires a reason and destructive approve confirms", async ({ page }) => {
+  const hits = await openDashboard(page);
+  await page.locator("#count-awaiting").click();
+  await page.getByRole("button", { name: "Reject" }).click();
+  await expect(page.locator("#herr-h1")).toHaveText("A reason is required.");
+  await page.locator("#hnote-h1").fill("Wrong bot for this report.");
+  await page.getByRole("button", { name: "Reject" }).click();
+  await expect(page.locator("#toast")).toHaveText("Handoff rejected.");
+  const rejected = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_decide_handoff").map((call) => call.args));
+  expect(rejected).toEqual([{ p_handoff_id: "h1", p_decision: "rejected", p_note: "Wrong bot for this report." }]);
+  await page.evaluate(() => {
+    const row = window.__hdMock.handoffs.find((item) => item.id === "h1");
+    row.status = "proposed";
+    row.decision_note = null;
+  });
+  await page.locator("#count-awaiting").click();
+  let confirmed = "";
+  page.once("dialog", async (dialog) => {
+    confirmed = dialog.message();
+    await dialog.dismiss();
+  });
+  await page.getByRole("button", { name: "Approve" }).click();
+  expect(confirmed).toBe("This does not authorise the action. Raf still confirms destructive work in the bot's own chat.");
+  const afterDismiss = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_decide_handoff" && call.args.p_decision === "approved").length);
+  expect(afterDismiss).toBe(0);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator("#hnote-h1").fill("Approved to relay.");
+  await page.getByRole("button", { name: "Approve" }).click();
+  const approved = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_decide_handoff" && call.args.p_decision === "approved").map((call) => call.args));
+  expect(approved).toEqual([{ p_handoff_id: "h1", p_decision: "approved", p_note: "Approved to relay." }]);
+  expect(hits).toEqual([]);
+});
+
+test("cancel needs a reason and rejected handoffs can be queued again", async ({ page }) => {
+  const hits = await openDashboard(page);
+  await page.locator("#count-stale").click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Confirm cancel" }).click();
+  await expect(page.locator("#herr-h-stale")).toHaveText("A reason is required.");
+  await page.locator("#hcancel-h-stale textarea").fill("The visitor fixed it.");
+  await page.getByRole("button", { name: "Confirm cancel" }).click();
+  await expect(page.locator("#toast")).toHaveText("Handoff cancelled.");
+  const cancelled = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_cancel_handoff").map((call) => call.args));
+  expect(cancelled).toEqual([{ p_handoff_id: "h-stale", p_reason: "The visitor fixed it." }]);
+
+  await page.getByRole("button", { name: "Tickets" }).click();
+  await page.getByRole("cell", { name: "HD-BLD-014" }).click();
+  await page.locator("#hnote-h1").fill("Not yet.");
+  await page.getByRole("button", { name: "Reject" }).click();
+  await expect(page.getByRole("button", { name: "Re-queue" })).toBeVisible();
+  await page.getByRole("button", { name: "Re-queue" }).click();
+  await expect(page.locator("#hrequeue-h1 textarea")).toHaveValue("The report page returns a blank screen.");
+  await page.locator("#hrequeue-h1 textarea").fill("Look at the blank report page again.");
+  await page.getByRole("button", { name: "Queue again" }).click();
+  await expect(page.locator("#toast")).toHaveText("Handoff queued again.");
+  const requeued = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_requeue_handoff").map((call) => call.args));
+  expect(requeued).toEqual([{ p_handoff_id: "h1", p_ask: "Look at the blank report page again." }]);
+  expect(hits).toEqual([]);
+});
+
+test("an agent can assign a colleague and the email stays visible", async ({ page }) => {
+  const hits = await openDashboard(page, { email: "agent@example.com", userId: "auth-agent" });
+  await page.getByRole("cell", { name: "HD-ALI-001" }).click();
+  await expect(page.locator("#dassign")).toContainText("owner@example.com");
+  await expect(page.locator("#dassign")).toContainText("agent@example.com");
+  await page.locator("#dassign").selectOption("staff-owner");
+  await expect(page.locator("#dassignee")).toHaveText("owner@example.com");
+  await expect(page.locator("#rows")).toContainText("owner@example.com");
+  const args = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_assign_ticket").map((call) => call.args));
+  expect(args).toEqual([{ p_ticket_id: "t1", p_staff_id: "staff-owner" }]);
+  expect(hits).toEqual([]);
+});
+
+test("chats tab, chat reply, email reply, customer replied and a live inbound alert", async ({ page }) => {
+  const hits = await openDashboard(page);
+  await expect(page.locator("#rows")).toContainText("Customer replied");
+  await shot(page, "customer-replied.png");
+  await page.getByRole("button", { name: "Chats" }).click();
+  await expect(page.getByRole("cell", { name: "HD-CHAT-003" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "HD-ALI-001" })).toHaveCount(0);
+  await page.getByRole("cell", { name: "HD-CHAT-003" }).click();
+  await expect(page.getByRole("button", { name: "Send as chat reply" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send email reply" })).toHaveCount(0);
+  await page.locator("#dtext").fill("Thanks, I am looking at the order.");
+  await page.getByRole("button", { name: "Send as chat reply" }).click();
+  await expect(page.locator("#dmsg")).toHaveText("Chat reply sent.");
+  await shot(page, "chat-reply.png");
+  const chatArgs = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_send_chat_reply").map((call) => call.args));
+  expect(chatArgs).toEqual([{ p_ticket_id: "t-chat", p_body: "Thanks, I am looking at the order." }]);
+
+  await page.locator("#dclose").click();
+  await page.getByRole("button", { name: "Tickets" }).click();
+  await page.getByRole("cell", { name: "HD-ALI-001" }).click();
+  await page.locator("#dtext").fill("Here is the reset step.");
+  await page.getByRole("button", { name: "Send email reply" }).click();
+  await expect(page.locator("#dmsg")).toHaveText("Email reply sent.");
+  await shot(page, "email-reply.png");
+  await page.evaluate(() => { window.__hdMock.emailError = "Mailbox refused the reply."; });
+  await page.getByRole("button", { name: "Send email reply" }).click();
+  await expect(page.locator("#dmsg")).toHaveText("Mailbox refused the reply.");
+
+  await page.evaluate(() => {
+    window.__hdMock.channels[0].handlers[1]({
+      eventType: "INSERT",
+      new: { ticket_id: "t1", direction: "inbound", id: "m-live" }
+    });
+  });
+  await expect(page.locator("#toast")).toHaveText("New reply on HD-ALI-001.");
+  await expect(page.locator("tr.fresh")).toHaveCount(1);
+  expect(hits).toEqual([]);
+});
+
+test("a viewer sees no write buttons", async ({ page }) => {
+  const hits = await openDashboard(page, { email: "viewer@example.com", userId: "auth-viewer" });
+  await page.getByRole("cell", { name: "HD-BLD-014" }).click();
+  await expect(page.locator("#assignbox")).toBeHidden();
+  await expect(page.locator("#hform")).toBeHidden();
+  await expect(page.locator("#draftbox")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reject" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Re-queue" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send to bot" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send email reply" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send as chat reply" })).toHaveCount(0);
+  expect(hits).toEqual([]);
+});
+
+test.describe("phone width", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("open ticket, approve and send to bot", async ({ page }) => {
+    await openDashboard(page);
+    await page.getByRole("cell", { name: "HD-ALI-001" }).click();
+    await expect(page.locator("#dtitle")).toContainText("HD-ALI-001");
+    await shot(page, "phone-open-ticket.png");
+    await page.locator("#hform").scrollIntoViewIfNeeded();
+    await shot(page, "phone-send-to-bot.png");
+    await page.locator("#dclose").click();
+    await page.locator("#count-awaiting").scrollIntoViewIfNeeded();
+    await page.locator("#count-awaiting").click();
+    await expect(page.getByRole("button", { name: "Approve" })).toBeVisible();
+    await page.getByRole("button", { name: "Approve" }).scrollIntoViewIfNeeded();
+    await shot(page, "phone-approve.png");
+  });
 });

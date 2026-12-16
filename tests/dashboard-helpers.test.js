@@ -30,11 +30,13 @@ test("countModel reads the contract json keys only", () => {
     ["count-assigned", "Assigned", 2],
     ["count-with-bot", "With a bot", 1],
     ["count-awaiting", "Awaiting approval", 7],
-    ["count-overdue", "Overdue", 3]
+    ["count-overdue", "Overdue", 3],
+    ["count-stale", "Stale", 0]
   ]);
-  assert.deepEqual(hd.countModel({ new_count: 9, with_bot_count: 11 }).map((row) => row.value), [0, 0, 0, 0, 0]);
-  assert.deepEqual(hd.countModel(null).map((row) => row.value), [0, 0, 0, 0, 0]);
-  assert.deepEqual(hd.countModel([{ new: 4 }]).map((row) => row.value), [0, 0, 0, 0, 0]);
+  assert.equal(hd.countModel({ stale_handoffs: 2 })[5].value, 2);
+  assert.deepEqual(hd.countModel({ new_count: 9, with_bot_count: 11 }).map((row) => row.value), [0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(hd.countModel(null).map((row) => row.value), [0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(hd.countModel([{ new: 4 }]).map((row) => row.value), [0, 0, 0, 0, 0, 0]);
 });
 
 test("filterTickets applies assigned to me, site, status and age", () => {
@@ -95,7 +97,8 @@ test("handoff form validation requires a listed bot and an ask of 1 to 4000 char
   const empty = hd.validateHandoff({ bot: "", ask: "   " });
   assert.equal(empty.ok, false);
   assert.deepEqual(empty.errors, ["Choose a bot.", "What needs fixing is required."]);
-  assert.equal(hd.validateHandoff({ bot: "Lead Pages", ask: "Fix it" }).ok, false);
+  assert.equal(hd.validateHandoff({ bot: "Unknown Desk", ask: "Fix it" }).ok, false);
+  assert.equal(hd.validateHandoff({ bot: "Lead Pages", ask: "Fix it" }).ok, true);
 
   const one = hd.validateHandoff({ bot: "Aliquot Ops", ask: "x" });
   assert.equal(one.ok, true);
@@ -150,14 +153,15 @@ test("bot list keeps the fixed bots and defaults to the site owner", () => {
     "Repo Desk",
     "Cursor Desk",
     "Site Security",
-    "Server Desk"
+    "Server Desk",
+    "Lead Pages",
+    "Third Spring Desk"
   ]);
-  assert.equal(hd.HANDOFF_BOTS.includes("Lead Pages"), false);
-  assert.deepEqual(hd.HANDOFF_STATUSES, ["queued", "sent", "in_progress", "proposed", "approved", "rejected", "done"]);
+  assert.deepEqual(hd.HANDOFF_STATUSES, ["queued", "sent", "in_progress", "proposed", "approved", "rejected", "done", "cancelled", "failed"]);
   assert.equal(hd.statusLabel("in_progress"), "In progress");
   assert.equal(hd.statusLabel("queued"), "Queued");
   assert.deepEqual(hd.botOptions(), hd.HANDOFF_BOTS);
-  assert.equal(hd.botOptions().includes("Lead Pages"), false);
+  assert.equal(hd.botOptions().includes("Third Spring Desk"), true);
   assert.equal(hd.ownerBotFor({ owner_bot: "Bloodwork Ops" }, {}), "Bloodwork Ops");
   assert.equal(hd.ownerBotFor({ site_tag: "ALIQUOT" }, { ALIQUOT: "Aliquot Ops" }), "Aliquot Ops");
 });
@@ -177,7 +181,9 @@ test("assignee matching and handoff timeline rows", () => {
     { id: "staff-agent", email: "agent@example.com" }
   ];
   assert.equal(hd.assigneeValue({ assigned_to: "staff-agent" }, staff), "staff-agent");
-  assert.equal(hd.assigneeValue({ assigned_to: "auth-agent" }, staff), "");
+  assert.equal(hd.assigneeValue({ assigned_to: "auth-agent" }), "auth-agent");
+  assert.equal(hd.assigneeChoices(staff, { assigned_to: "auth-agent", assigned_to_email: "kept@example.com" }).slice(-1)[0].email, "kept@example.com");
+  assert.equal(hd.assigneeLabel({ assigned_to: "missing", assigned_to_email: "kept@example.com" }, staff), "kept@example.com");
   assert.equal(hd.assigneeLabel({ assigned_to: null }, staff), "Unassigned");
   assert.equal(hd.assigneeLabel({ assigned_to: "staff-agent" }, staff), "agent@example.com");
   assert.equal(hd.isAssignedToMe({ assigned_to: "staff-owner" }, ME), true);
@@ -212,4 +218,42 @@ test("ui copy has no em or en dashes", () => {
   assert.equal(copy.includes("\u2013"), false);
   assert.equal(hd.WAKE_NOTE, "A website cannot wake a bot and Help Desk relays queued requests.");
   assert.equal(hd.DESTRUCTIVE_NOTE, "Destructive actions still need Raf's own yes in the bot's chat.");
+  assert.equal(hd.DESTRUCTIVE_CONFIRM.includes("\u2014"), false);
+  assert.equal(hd.DESTRUCTIVE_CONFIRM.includes("\u2013"), false);
+});
+
+test("stale flag, reason, requeue prefill, channel, customer replied and owner bot warning", () => {
+  assert.equal(hd.handoffItems([{ id: "h", status: "queued", is_stale: true, age_minutes: 90 }])[0].stale, true);
+  assert.equal(hd.formatAge(90), "1 hour");
+  assert.equal(hd.formatAge(300), "5 hours");
+  assert.equal(hd.formatAge(1), "1 minute");
+  assert.equal(hd.validateReason("  ").ok, false);
+  assert.equal(hd.validateReason("Not this one.").reason, "Not this one.");
+  assert.equal(hd.validateReason("x".repeat(4001)).ok, false);
+  const source = { ask: "Check the sign in page.", bot: "Aliquot Ops", status: "rejected" };
+  assert.equal(hd.requeuePrefill(source), "Check the sign in page.");
+  assert.equal(hd.validateHandoff({ bot: source.bot, ask: hd.requeuePrefill(source) }).ok, true);
+  assert.equal(hd.canRequeueHandoff("agent", "rejected"), true);
+  assert.equal(hd.canRequeueHandoff("agent", "failed"), true);
+  assert.equal(hd.canRequeueHandoff("agent", "cancelled"), true);
+  assert.equal(hd.canRequeueHandoff("viewer", "rejected"), false);
+  assert.equal(hd.canCancelHandoff("agent", "queued"), true);
+  assert.equal(hd.canCancelHandoff("agent", "sent"), true);
+  assert.equal(hd.canCancelHandoff("agent", "in_progress"), true);
+  assert.equal(hd.canCancelHandoff("owner", "proposed"), false);
+  assert.equal(hd.isChat({ channel: "chat" }), true);
+  assert.equal(hd.isChat({ channel: "form", source: "chat" }), false);
+  assert.equal(hd.isChat({ channel: "email" }), false);
+  assert.equal(hd.customerReplied({ customer_replied: true }), true);
+  assert.equal(hd.customerReplied({ customer_replied: false }), false);
+  assert.equal(hd.ownerBotWarning("Aliquot Ops"), "");
+  assert.equal(hd.ownerBotWarning("Mystery Bot"), "This site's owner bot is not in the bot list.");
+  assert.equal(hd.ownerBotWarning(""), "");
+  const now = Date.parse("2026-12-16T02:00:00.000Z");
+  assert.equal(hd.isOverdueTicket({ status: "open", created_at: "2026-12-14T01:00:00.000Z" }, now), true);
+  assert.equal(hd.isOverdueTicket({ status: "new", created_at: "2026-12-14T01:00:00.000Z" }, now), false);
+  const alert = hd.inboundAlert("messages", { eventType: "INSERT", new: { ticket_id: "t1", direction: "inbound" } }, [{ id: "t1", number: "HD-ALI-001" }]);
+  assert.deepEqual(alert, { ticketId: "t1", number: "HD-ALI-001" });
+  assert.equal(hd.inboundAlert("messages", { eventType: "INSERT", new: { ticket_id: "missing", direction: "inbound" } }, [{ id: "t1", number: "HD-ALI-001" }]), null);
+  assert.equal(hd.inboundAlert("tickets", { eventType: "INSERT", new: { ticket_id: "t1", direction: "inbound" } }, [{ id: "t1" }]), null);
 });
