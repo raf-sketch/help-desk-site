@@ -164,7 +164,7 @@ function dashboardState(over) {
   }, over || {});
 }
 
-async function openDashboard(page, over) {
+async function openDashboard(page, over, path) {
   const hits = [];
   page.on("request", (req) => {
     if (req.url().includes("supabase.co")) hits.push(req.url());
@@ -172,15 +172,24 @@ async function openDashboard(page, over) {
   await page.addInitScript((initial) => {
     window.__hdMock = initial;
   }, dashboardState(over));
-  await page.route("**/*", (route) => {
-    const url = route.request().url();
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = request.url();
     if (url.includes("supabase.co")) return route.abort();
     if (url.includes("@supabase/supabase-js")) {
       return route.fulfill({ status: 200, contentType: "text/javascript", body: mockJs });
     }
+    if (request.resourceType() === "document") {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        /(<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@[^"]+")[^>]*>/,
+        "$1>"
+      );
+      return route.fulfill({ status: response.status(), contentType: "text/html", body });
+    }
     return route.continue();
   });
-  await page.goto("/admin/");
+  await page.goto(path || "/admin/");
   await expect(page.locator("#app")).toBeVisible();
   return hits;
 }
@@ -500,6 +509,70 @@ test("a viewer sees no write buttons", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Send email reply" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send as chat reply" })).toHaveCount(0);
   expect(hits).toEqual([]);
+});
+
+test("a ticket link opens that ticket after sign-in", async ({ page }) => {
+  await openDashboard(page, null, "/admin/?ticket=t1");
+  await expect(page.locator("#dtitle")).toContainText("HD-ALI-001");
+  await expect(page.locator("#detail")).not.toHaveClass(/\boff\b/);
+  await expect(page.locator("#apperr")).toBeHidden();
+});
+
+test("a missing ticket link says the ticket was not found", async ({ page }) => {
+  await openDashboard(page, null, "/admin/?ticket=does-not-exist");
+  await expect(page.locator("#apperr")).toHaveText("Ticket not found");
+  await expect(page.locator("#detail")).toHaveClass(/\boff\b/);
+});
+
+test("ticket text with markup stays text", async ({ page }) => {
+  const markup = "<img src=x onerror=window.__xss=1><script>window.__xss=1</script>";
+  await openDashboard(page, {
+    tickets: [{
+      id: "t-xss",
+      number: "HD-XSS-001",
+      site_name: "Aliquot",
+      site_tag: "ALIQUOT",
+      type: "other",
+      status: "open",
+      subject: markup,
+      body: markup,
+      channel: "form",
+      assigned_to: null,
+      owner_bot: "Aliquot Ops",
+      created_at: "2026-12-16T01:00:00.000Z",
+      updated_at: "2026-12-16T01:00:00.000Z",
+      requester_name: "Alex Example",
+      requester_email: "alex@example.com"
+    }],
+    handoffs: [{
+      id: "h-xss",
+      ticket_id: "t-xss",
+      ticket_number: "HD-XSS-001",
+      bot: "Aliquot Ops",
+      status: "queued",
+      bot_note: markup,
+      ask: "Check the page.",
+      destructive: false,
+      priority: false,
+      is_stale: false,
+      age_minutes: 5,
+      created_at: "2026-12-16T01:00:00.000Z"
+    }],
+    timeline: [{
+      ticket_id: "t-xss",
+      at: "2026-12-16T01:00:00.000Z",
+      kind: "message",
+      actor: "owner@example.com",
+      summary: markup,
+      ref_id: "h-xss"
+    }]
+  });
+  await page.getByRole("cell", { name: "HD-XSS-001" }).click();
+  await expect(page.locator("#dsub")).toHaveText(markup);
+  await expect(page.locator("#dbody")).toHaveText(markup);
+  await expect(page.locator("#handoffs")).toContainText(markup);
+  await expect(page.locator("#timeline")).toContainText(markup);
+  expect(await page.evaluate(() => window.__xss)).toBeUndefined();
 });
 
 test.describe("phone width", () => {
