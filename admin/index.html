@@ -32,7 +32,7 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 .gate h1{font-size:1.4rem;margin:.3rem 0}
 /* layout */
 .shell{display:grid;grid-template-columns:var(--sw) 1fr;min-height:100vh}
-aside{background:var(--side);color:#e8f2f4;padding:1rem .75rem;display:flex;flex-direction:column;gap:.25rem;position:sticky;top:0;height:100vh}
+aside{background:var(--side);color:#e8f2f4;padding:1rem .75rem;display:flex;flex-direction:column;gap:.25rem;position:sticky;top:0;height:100vh;overflow:auto}
 .brand{font-weight:700;padding:.4rem .6rem 1rem;display:flex;gap:.5rem;align-items:center;font-size:1rem}
 .dot{width:.85rem;height:.85rem;border-radius:50%;background:#6cc3d5;box-shadow:0 0 0 4px rgba(108,195,213,.25)}
 nav{display:flex;flex-direction:column;gap:.2rem}
@@ -81,6 +81,26 @@ tr.row.fresh{box-shadow:inset 4px 0 0 #c98a00;background:#fff8e8}
 button.stat{width:100%;text-align:left;color:inherit}
 button.stat[aria-pressed=true]{outline:2px solid var(--accent)}
 .b-owner{background:#ece6fb;color:#4b2a9a}.b-agent{background:#dff3ec;color:#0b6a50}.b-viewer{background:#e6ecee;color:#3d5159}
+.b-healthy{background:var(--ok-bg);color:var(--ok)}.b-degraded{background:var(--warn-bg);color:var(--warn-ink);border-color:var(--warn-line)}.b-down{background:var(--bad-bg);color:var(--bad)}.b-unknown,.b-backlog,.b-planned,.b-cancelled{background:#e6ecee;color:#3d5159}
+.b-blocked,.b-urgent,.b-high{background:var(--bad-bg);color:var(--bad)}.b-normal,.b-feature,.b-bug,.b-change,.b-maintenance,.b-project,.b-staging,.b-production,.b-deployed,.b-verified{background:#e3edfd;color:#1b4fa8}
+a{color:var(--accent)}
+.group{margin:0 0 1.15rem}.group h2{font-size:1.02rem;margin:0 0 .55rem}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:.75rem}
+.tile{background:#f8fbfc;border:1px solid var(--line);border-radius:10px;padding:.85rem .9rem}
+.tilebtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--ink);text-align:left}
+.tilebtn:hover{color:var(--accent)}
+.metrics{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.2rem .75rem;margin:.55rem 0 0}
+.metrics dt{color:var(--mute);font-size:.78rem;white-space:nowrap}.metrics dd{margin:0;font-size:.82rem;font-weight:700;text-align:right;overflow-wrap:anywhere}
+#svcmeta{grid-template-columns:160px 1fr}
+.tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin:.2rem 0 .8rem}
+.tabs button{background:#fff;border:1px solid var(--line);border-radius:99px;padding:.35rem .8rem;min-height:36px;color:var(--ink)}
+.tabs button[aria-selected=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.75rem}
+.formgrid .wide{grid-column:1/-1}
+.chkrow{display:flex;gap:.5rem;align-items:flex-start;margin:.3rem 0}
+.chkrow input{width:1.1rem;height:1.1rem;min-height:0;margin-top:.2rem}
+.back{margin:0 0 .8rem}
+.stack{margin-top:1rem}
 .empty{text-align:center;padding:3rem 1rem;color:var(--mute)}
 .empty b{display:block;color:var(--ink);font-size:1.05rem;margin-bottom:.2rem}
 .skel td div{height:.9rem;background:linear-gradient(90deg,#eef3f5,#f8fbfc,#eef3f5);background-size:200% 100%;border-radius:4px;animation:sh 1.2s infinite}
@@ -167,10 +187,14 @@ button.stat[aria-pressed=true]{outline:2px solid var(--accent)}
 <aside id="side">
 <div class="brand"><span class="dot" aria-hidden="true"></span>Arke Help Desk</div>
 <nav aria-label="Main">
-<button type="button" data-view="tickets" aria-current="page">Tickets <span class="c" id="n-tickets">0</span></button>
+<button type="button" data-view="services" aria-current="page">Services <span class="c" id="n-services">0</span></button>
+<button type="button" data-view="tickets">Tickets <span class="c" id="n-tickets">0</span></button>
 <button type="button" data-view="chats">Chats <span class="c" id="n-chats">0</span></button>
 <button type="button" data-view="approvals">Approvals</button>
 <button type="button" data-view="with_bot">With a bot</button>
+<button type="button" data-view="work">Work items</button>
+<button type="button" data-view="releases">Releases</button>
+<button type="button" data-view="workload">Workload</button>
 <button type="button" data-view="staff" id="nav-staff" class="hide">Staff</button>
 </nav>
 <div class="me"><div id="whotxt"></div><span class="note" style="color:#a9c4cb">Times in Brisbane time</span><button id="signout" type="button" class="btn">Sign out</button></div>
@@ -180,7 +204,51 @@ button.stat[aria-pressed=true]{outline:2px solid var(--accent)}
 <p class="note" id="livestate" role="status">Connecting</p>
 <div class="cards" id="livecounts" aria-label="Staff counts"></div>
 
-<section id="v-tickets">
+<section id="v-services">
+<h1 class="pt">Services</h1>
+<p class="sub">Health and work across Arke products, client platforms, lead and promo sites, and shared infrastructure.</p>
+<div class="panel">
+<div class="bar">
+<div><label for="fsvctype">Service type</label>
+<select id="fsvctype"><option value="">All service types</option><option value="arke_product">Arke products</option><option value="client_platform">Client platforms</option><option value="lead_site">Lead and promo sites</option><option value="shared_infra">Shared infrastructure</option></select></div>
+<div class="chk"><label class="sw" for="fneed"><input id="fneed" type="checkbox"> Needs attention</label></div>
+<button type="button" class="btn sec" id="svcclear">Clear</button>
+</div>
+<div id="svcgroups"></div>
+<div id="svcempty" class="empty hide"><b>No services match</b><span>Try another service type or turn off Needs attention.</span></div>
+</div>
+</section>
+
+<section id="v-service" class="hide">
+<button type="button" class="btn sec back" id="svcback">Back to services</button>
+<h1 class="pt" id="svctitle">Service</h1>
+<p class="sub" id="svcsub"></p>
+<div id="svcbadges"></div>
+<dl class="kv" id="svcmeta"></dl>
+<div id="healthform" class="hform" data-write>
+<h3>Health check</h3>
+<div class="formgrid">
+<div><label for="hvstatus">Health</label>
+<select id="hvstatus"><option value="healthy">Healthy</option><option value="degraded">Degraded</option><option value="down">Down</option><option value="unknown">Unknown</option></select></div>
+<div><label for="hvhttp">HTTP status</label><input id="hvhttp" inputmode="numeric" placeholder="Optional"></div>
+<div><label for="hvms">Response time (ms)</label><input id="hvms" inputmode="numeric" placeholder="Optional"></div>
+<div><label for="hvssl">SSL expiry (Brisbane time)</label><input id="hvssl" type="datetime-local"></div>
+<div><label for="hvdomain">Domain expiry (Brisbane time)</label><input id="hvdomain" type="datetime-local"></div>
+<div class="wide"><label for="hvnotes">Notes</label><textarea id="hvnotes" rows="3" maxlength="2000" placeholder="What you checked. No passwords or health details."></textarea></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="hvsave">Save health check</button><span id="hvmsg" class="note" role="status"></span></div>
+</div>
+<div class="tabs" role="tablist" aria-label="Service sections">
+<button type="button" id="stab-tickets" data-stab="tickets" aria-selected="true">Tickets</button>
+<button type="button" id="stab-work" data-stab="work">Work items</button>
+<button type="button" id="stab-releases" data-stab="releases">Releases</button>
+<button type="button" id="stab-maint" data-stab="maint">Maintenance templates</button>
+<button type="button" id="stab-handoffs" data-stab="handoffs">Bot handoffs</button>
+</div>
+<div id="spanel"></div>
+</section>
+
+<section id="v-tickets" class="hide">
 <h1 class="pt" id="vtitle">Tickets</h1>
 <p class="sub" id="vsub">All requests from the contact form.</p>
 <div class="cards" id="totals" aria-label="Overview"></div>
@@ -234,6 +302,144 @@ button.stat[aria-pressed=true]{outline:2px solid var(--accent)}
 <div class="foot"><span id="umsg" role="status"></span></div>
 </div>
 </section>
+
+<section id="v-work" class="hide">
+<h1 class="pt">Work items</h1>
+<p class="sub">Features, bugs, changes, maintenance and projects.</p>
+<div class="panel">
+<div class="bar">
+<div><label for="wfservice">Service</label><select id="wfservice" data-blank="All services"></select></div>
+<div><label for="wfstatus">Status</label><select id="wfstatus"><option value="">All statuses</option><option value="backlog">Backlog</option><option value="in_progress">In progress</option><option value="waiting_review">Waiting review</option><option value="blocked">Blocked</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></div>
+<div><label for="wfkind">Kind</label><select id="wfkind"><option value="">All kinds</option><option value="feature">Feature</option><option value="bug">Bug</option><option value="change">Change</option><option value="maintenance">Maintenance</option><option value="project">Project</option></select></div>
+<div><label for="wfassign">Assignee</label><select id="wfassign" data-blank="Anyone"></select></div>
+<button type="button" class="btn sec" id="wclear">Clear</button>
+</div>
+<div class="tw"><table><thead><tr><th>Title</th><th>Service</th><th>Kind</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Due</th></tr></thead><tbody id="wrows"></tbody></table></div>
+<div id="wempty" class="empty hide"><b>No work items match</b><span>Try clearing the filters or add a work item.</span></div>
+</div>
+<div id="weditor" class="panel stack" data-write>
+<div class="hform" style="margin:0">
+<h3 id="wformtitle">New work item</h3>
+<div class="formgrid">
+<div><label for="wservice">Service</label><select id="wservice" data-blank="Choose a service"></select></div>
+<div><label for="wkind">Kind</label><select id="wkind"><option value="feature">Feature</option><option value="bug">Bug</option><option value="change">Change</option><option value="maintenance">Maintenance</option><option value="project">Project</option></select></div>
+<div id="wstatuswrap" class="hide"><label for="wstatus">Status</label><select id="wstatus"><option value="backlog">Backlog</option><option value="in_progress">In progress</option><option value="waiting_review">Waiting review</option><option value="blocked">Blocked</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></div>
+<div><label for="wpriority">Priority</label><select id="wpriority"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>
+<div><label for="wassign">Assignee</label><select id="wassign"></select></div>
+<div><label for="wdue">Due (Brisbane time)</label><input id="wdue" type="datetime-local"></div>
+<div><label for="wticket">Linked ticket</label><select id="wticket"></select></div>
+<div class="wide"><label for="wtitle">Title</label><input id="wtitle" maxlength="300"></div>
+<div class="wide"><label for="wdesc">Description</label><textarea id="wdesc" rows="4" maxlength="8000"></textarea></div>
+<div class="wide"><label for="wchecktext">Checklist</label><div id="wchecks"></div>
+<div class="acts"><input id="wchecktext" type="text" maxlength="300" placeholder="Checklist step"><button type="button" class="btn sec" id="wcheckadd">Add checklist step</button></div></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="wsave">Create work item</button><button type="button" class="btn sec" id="wnew">New work item</button><span id="wmsg" class="note" role="status"></span></div>
+</div>
+</div>
+<div id="wextra" class="panel stack hide">
+<h2 id="wextratitle" class="pt"></h2>
+<h3 class="sh">Comments</h3>
+<div id="wcomments"></div>
+<div id="wcommentbox" data-write>
+<label for="wcomment">Internal comment</label>
+<textarea id="wcomment" rows="3" maxlength="4000"></textarea>
+<div class="acts"><button type="button" class="btn" id="wcommentadd">Add comment</button><span id="wcmsg" class="note" role="status"></span></div>
+</div>
+<h3 class="sh">Attachments</h3>
+<div id="wfiles"></div>
+<div id="wuploadbox" data-write>
+<label for="wfile">Private file</label>
+<input id="wfile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain,text/csv,application/json">
+<div class="acts"><button type="button" class="btn" id="wup">Upload file</button><span id="wfmsg" class="note" role="status"></span></div>
+<p class="note">PNG, JPEG, WebP, PDF, text, CSV or JSON. 10 MB or smaller. Stored in the private work-attachments bucket.</p>
+</div>
+<div id="whform" class="hform" data-write>
+<h3>Send work item to a bot</h3>
+<p class="note" id="whwake"></p>
+<label for="whbot">Bot</label>
+<select id="whbot"></select>
+<label for="whask">What needs fixing</label>
+<textarea id="whask" rows="4" maxlength="4000" placeholder="The exact fix you need. No passwords, PINs or health details."></textarea>
+<label for="whparent">Continues from</label>
+<select id="whparent"><option value="">None</option></select>
+<label for="whstep">Step</label>
+<input id="whstep" type="number" min="1" max="20" value="1">
+<label class="sw" for="whpriority"><input id="whpriority" type="checkbox"> High priority</label>
+<label class="sw" for="whdestructive"><input id="whdestructive" type="checkbox"> Destructive</label>
+<p id="whdest" class="destnote hide">Destructive actions still need Raf's own yes in the bot's chat.</p>
+<div class="acts"><button type="button" class="btn" id="whsend">Send work item to bot</button><span id="whmsg" class="note" role="status"></span></div>
+</div>
+<h3 class="sh">Handoffs</h3>
+<div id="whlist"></div>
+</div>
+</section>
+
+<section id="v-releases" class="hide">
+<h1 class="pt">Releases</h1>
+<p class="sub">Staging and production releases, plus maintenance templates.</p>
+<div class="panel">
+<div class="bar">
+<div><label for="rfservice">Service</label><select id="rfservice" data-blank="All services"></select></div>
+<div><label for="rfenv">Environment</label><select id="rfenv"><option value="">All environments</option><option value="staging">Staging</option><option value="production">Production</option></select></div>
+<button type="button" class="btn sec" id="rclear">Clear</button>
+</div>
+<div class="tw"><table><thead><tr><th>Service</th><th>Environment</th><th>Status</th><th>Commit</th><th>Deployed</th></tr></thead><tbody id="rrows"></tbody></table></div>
+<div id="rempty" class="empty hide"><b>No releases match</b><span>Add a release or change the filters.</span></div>
+</div>
+<div id="rform" class="panel stack" data-write>
+<div class="hform" style="margin:0">
+<h3 id="rformtitle">Add release</h3>
+<div class="formgrid">
+<div><label for="rservice">Service</label><select id="rservice" data-blank="Choose a service"></select></div>
+<div><label for="renv">Environment</label><select id="renv"><option value="staging">Staging</option><option value="production">Production</option></select></div>
+<div><label for="rstatus">Status</label><select id="rstatus"><option value="planned">Planned</option><option value="deployed">Deployed</option><option value="verified">Verified</option><option value="rolled_back">Rolled back</option></select></div>
+<div><label for="rwork">Work item</label><select id="rwork"><option value="">None</option></select></div>
+<div><label for="rpr">Pull request URL</label><input id="rpr" type="url" placeholder="https://"></div>
+<div><label for="rsha">Commit SHA</label><input id="rsha" maxlength="64"></div>
+<div><label for="rdeploy">Deploy URL</label><input id="rdeploy" type="url" placeholder="https://"></div>
+<div><label for="rwhen">Deployed at (Brisbane time)</label><input id="rwhen" type="datetime-local"></div>
+<div class="wide"><label for="rnotes">Release notes</label><textarea id="rnotes" rows="4" maxlength="8000"></textarea></div>
+<div class="wide"><label for="rrollback">Rollback note</label><textarea id="rrollback" rows="3" maxlength="4000"></textarea></div>
+<div class="wide"><label for="rchecktext">Verification checklist</label><div id="rchecks"></div>
+<div class="acts"><input id="rchecktext" type="text" maxlength="300" placeholder="Verification step"><button type="button" class="btn sec" id="rcheckadd">Add verification step</button></div></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="rsave">Save release</button><button type="button" class="btn sec" id="rnew">New release</button><span id="rmsg" class="note" role="status"></span></div>
+</div>
+</div>
+<div class="panel stack">
+<h2 class="pt" style="padding:1rem 1rem 0">Maintenance templates</h2>
+<p class="sub" style="padding:0 1rem">Recurring checks. Generate due maintenance creates work items for templates that are due. Nothing runs on a timer.</p>
+<div class="tw"><table><thead><tr><th>Title</th><th>Service</th><th>Cadence</th><th>Owner bot</th><th>Next due</th><th>Enabled</th></tr></thead><tbody id="mrows"></tbody></table></div>
+<div id="mempty" class="empty hide"><b>No maintenance templates</b><span>Add a template for a service you look after.</span></div>
+<div class="foot"><button type="button" class="btn" id="mgenerate" data-write>Generate due maintenance</button><span id="mgenmsg" class="note" role="status"></span></div>
+</div>
+<div id="mform" class="panel stack" data-write>
+<div class="hform" style="margin:0">
+<h3 id="mformtitle">Add template</h3>
+<div class="formgrid">
+<div><label for="mservice">Service</label><select id="mservice" data-blank="Choose a service"></select></div>
+<div><label for="mcadence">Cadence</label><select id="mcadence"><option value="weekly">Weekly</option><option value="fortnightly">Fortnightly</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option></select></div>
+<div><label for="mbot">Owner bot</label><select id="mbot"></select></div>
+<div><label for="massign">Default assignee</label><select id="massign"></select></div>
+<div><label for="mdue">Next due (Brisbane time)</label><input id="mdue" type="datetime-local"></div>
+<div class="chk"><label class="sw" for="menabled"><input id="menabled" type="checkbox" checked> Enabled</label></div>
+<div class="wide"><label for="mtitle">Title</label><input id="mtitle" maxlength="300"></div>
+<div class="wide"><label for="mchecktext">Checklist</label><div id="mchecks"></div>
+<div class="acts"><input id="mchecktext" type="text" maxlength="300" placeholder="Checklist step"><button type="button" class="btn sec" id="mcheckadd">Add template step</button></div></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="msave">Save template</button><button type="button" class="btn sec" id="mnew">New template</button><span id="mmsg" class="note" role="status"></span></div>
+</div>
+</div>
+</section>
+
+<section id="v-workload" class="hide">
+<h1 class="pt">Workload</h1>
+<p class="sub">Open and overdue tickets and work items for each staff member. Times and due dates use Brisbane time.</p>
+<div class="panel">
+<div class="tw"><table><thead><tr><th>Email</th><th>Role</th><th>Open tickets</th><th>Overdue tickets</th><th>Open work items</th><th>Overdue work items</th></tr></thead><tbody id="loadrows"></tbody></table></div>
+<div id="loadempty" class="empty hide"><b>No staff workload yet</b><span>Counts appear here for active staff.</span></div>
+</div>
+</section>
 </main>
 </div>
 </div>
@@ -281,6 +487,14 @@ button.stat[aria-pressed=true]{outline:2px solid var(--accent)}
 </div>
 <h3 class="sh">Handoffs</h3>
 <div id="handoffs"></div>
+<h3 class="sh">Attachments</h3>
+<div id="tfiles"></div>
+<div id="tupload" data-write>
+<label for="tfile">Private file</label>
+<input id="tfile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain,text/csv,application/json">
+<div class="acts"><button type="button" class="btn" id="tup">Upload file</button><span id="tmsg" class="note" role="status"></span></div>
+<p class="note">PNG, JPEG, WebP, PDF, text, CSV or JSON. 10 MB or smaller.</p>
+</div>
 <h3 class="sh">Timeline</h3>
 <ol id="timeline" class="tl"></ol>
 <div id="statusbox" class="statusbox">
