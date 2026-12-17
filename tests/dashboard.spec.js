@@ -612,7 +612,7 @@ test("the admin content security policy lists the pinned script and the lock-dow
 
 test("the admin page stays hidden when another origin frames it", async ({ page }) => {
   const parent = http.createServer((req, res) => {
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", connection: "close" });
     res.end("<!DOCTYPE html><title>frame parent</title><iframe id=\"f\" src=\"http://127.0.0.1:4173/admin/\" width=\"900\" height=\"700\"></iframe>");
   });
   await new Promise((resolve) => parent.listen(0, "127.0.0.1", resolve));
@@ -624,6 +624,7 @@ test("the admin page stays hidden when another origin frames it", async ({ page 
     await expect(frame.locator("html")).toHaveCSS("display", "none");
     await expect(frame.locator("#app")).toBeHidden();
   } finally {
+    parent.closeAllConnections();
     await new Promise((resolve) => parent.close(resolve));
   }
 });
