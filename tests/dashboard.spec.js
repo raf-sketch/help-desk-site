@@ -1,4 +1,5 @@
 const fs = require("fs");
+const http = require("http");
 const path = require("path");
 const { test, expect } = require("@playwright/test");
 
@@ -164,7 +165,7 @@ function dashboardState(over) {
   }, over || {});
 }
 
-async function openDashboard(page, over, path) {
+async function openDashboard(page, over, path, expectApp) {
   const hits = [];
   page.on("request", (req) => {
     if (req.url().includes("supabase.co")) hits.push(req.url());
@@ -190,7 +191,7 @@ async function openDashboard(page, over, path) {
     return route.continue();
   });
   await page.goto(path || "/admin/");
-  await expect(page.locator("#app")).toBeVisible();
+  if (expectApp !== false) await expect(page.locator("#app")).toBeVisible();
   return hits;
 }
 
@@ -591,4 +592,38 @@ test.describe("phone width", () => {
     await page.getByRole("button", { name: "Approve" }).scrollIntoViewIfNeeded();
     await shot(page, "phone-approve.png");
   });
+});
+
+test("the admin content security policy lists the pinned script and the lock-down directives", async ({ page }) => {
+  await openDashboard(page);
+  const csp = await page.locator("meta[http-equiv='Content-Security-Policy']").getAttribute("content");
+  expect(csp).toContain("default-src 'self'");
+  expect(csp).toContain("object-src 'none'");
+  expect(csp).toContain("base-uri 'none'");
+  expect(csp).toContain("script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js");
+  expect(csp).not.toMatch(/script-src 'self' https:\/\/cdn\.jsdelivr\.net;/);
+  expect(csp).toContain("connect-src 'self' https://otzizwvltiiaaimjnwzd.supabase.co wss://otzizwvltiiaaimjnwzd.supabase.co");
+  expect(csp).not.toContain("frame-ancestors");
+  expect(csp).toContain("style-src 'self' 'unsafe-inline'");
+  await expect(page.locator("html")).toHaveCSS("display", "block");
+  const firstScript = await page.locator("head script").first().getAttribute("src");
+  expect(firstScript).toBe("frame-guard.js");
+});
+
+test("the admin page stays hidden when another origin frames it", async ({ page }) => {
+  const parent = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end("<!DOCTYPE html><title>frame parent</title><iframe id=\"f\" src=\"http://127.0.0.1:4173/admin/\" width=\"900\" height=\"700\"></iframe>");
+  });
+  await new Promise((resolve) => parent.listen(0, "127.0.0.1", resolve));
+  const port = parent.address().port;
+  try {
+    await openDashboard(page, null, "http://127.0.0.1:" + port + "/", false);
+    await expect(page).toHaveURL(new RegExp("127\\.0\\.0\\.1:" + port));
+    const frame = page.frameLocator("#f");
+    await expect(frame.locator("html")).toHaveCSS("display", "none");
+    await expect(frame.locator("#app")).toBeHidden();
+  } finally {
+    await new Promise((resolve) => parent.close(resolve));
+  }
 });
