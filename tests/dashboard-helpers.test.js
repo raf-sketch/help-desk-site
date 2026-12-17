@@ -149,14 +149,23 @@ test("bot list keeps the fixed bots and defaults to the site owner", () => {
     "Precisely Ops",
     "Bloodwork Ops",
     "Synaps Ops",
-    "Grok Lovable",
-    "Repo Desk",
-    "Cursor Desk",
+    "Third Spring Desk",
+    "Lead Pages",
+    "BTI",
+    "Cass And Suzie",
+    "Blocksure",
+    "SupporterHub",
+    "Arke Bot",
+    "Arke Industries",
+    "HR Desk",
+    "SEO Desk",
     "Site Security",
     "Server Desk",
-    "Lead Pages",
-    "Third Spring Desk"
+    "Grok Lovable",
+    "Cursor Desk",
+    "Repo Desk"
   ]);
+  assert.equal(hd.HANDOFF_BOTS.length, 20);
   assert.deepEqual(hd.HANDOFF_STATUSES, ["queued", "sent", "in_progress", "proposed", "approved", "rejected", "done", "cancelled", "failed"]);
   assert.equal(hd.statusLabel("in_progress"), "In progress");
   assert.equal(hd.statusLabel("queued"), "Queued");
@@ -256,4 +265,282 @@ test("stale flag, reason, requeue prefill, channel, customer replied and owner b
   assert.deepEqual(alert, { ticketId: "t1", number: "HD-ALI-001" });
   assert.equal(hd.inboundAlert("messages", { eventType: "INSERT", new: { ticket_id: "missing", direction: "inbound" } }, [{ id: "t1", number: "HD-ALI-001" }]), null);
   assert.equal(hd.inboundAlert("tickets", { eventType: "INSERT", new: { ticket_id: "t1", direction: "inbound" } }, [{ id: "t1" }]), null);
+});
+
+test("services group by type and the needs attention filter", () => {
+  const now = Date.parse("2026-12-17T02:00:00.000Z");
+  const rows = [
+    { id: "s1", name: "Arke Online Support", service_type: "arke_product", health_status: "healthy", needs_attention: false, active: true },
+    { id: "s2", name: "Aliquot", service_type: "client_platform", health_status: "degraded", needs_attention: true, active: true },
+    { id: "s3", name: "Peptide Doctor", service_type: "lead_site", health_status: "down", needs_attention: true, active: true },
+    { id: "s4", name: "DNS and domains", service_type: "shared_infra", health_status: "unknown", needs_attention: false, active: true, domain_expires_at: "2026-01-01T00:00:00.000Z" },
+    { id: "s5", name: "Retired", service_type: "lead_site", health_status: "down", active: false },
+    { id: "s6", name: "Soon SSL", service_type: "arke_product", health_status: "healthy", ssl_expires_at: "2026-12-20T00:00:00.000Z" }
+  ];
+  assert.deepEqual(hd.groupServices(rows).map((group) => group.label), [
+    "Arke products",
+    "Client platforms",
+    "Lead and promo sites",
+    "Shared infrastructure"
+  ]);
+  assert.equal(hd.serviceTypeLabel("client_platform"), "Client platforms");
+  assert.equal(hd.serviceTypeLabel("lead_site"), "Lead and promo sites");
+  assert.deepEqual(hd.filterServices(rows, { needsAttention: true, now }).map((row) => row.id), ["s2", "s3", "s6"]);
+  assert.deepEqual(hd.filterServices(rows, { serviceType: "lead_site", needsAttention: true, now }).map((row) => row.id), ["s3"]);
+  assert.equal(hd.serviceNeedsAttention({ needs_attention: false, health_status: "down" }, now), false);
+  assert.equal(hd.serviceNeedsAttention({ health_status: "down" }, now), true);
+  assert.equal(hd.serviceNeedsAttention({ pending_approvals: "2", health_status: "healthy" }, now), true);
+  assert.equal(hd.serviceNeedsAttention({ overdue_maintenance: 1, health_status: "healthy" }, now), true);
+  assert.equal(hd.serviceNeedsAttention({
+    health_status: "healthy",
+    domain_expires_at: "2026-12-25T00:00:00.000Z"
+  }, now), true);
+  assert.equal(hd.serviceNeedsAttention({
+    health_status: "healthy",
+    domain_expires_at: "2027-06-01T00:00:00.000Z",
+    ssl_expires_at: "2027-06-01T00:00:00.000Z"
+  }, now), false);
+  assert.deepEqual(hd.listServicesArgs("lead_site", true), { p_service_type: "lead_site", p_needs_attention: true });
+  assert.deepEqual(hd.listServicesArgs("", false), { p_service_type: null, p_needs_attention: false });
+  assert.equal(hd.lastReleaseLabel({
+    last_release_at: "2026-12-15T14:30:00.000Z",
+    last_release_env: "production",
+    last_release_status: "verified"
+  }), "16 Dec 2026, 12:30 am, Production, Verified");
+  assert.equal(hd.lastReleaseLabel({}), "None");
+  assert.equal(hd.serviceRollup({ open_tickets: 1, open_work_items: 0, active_handoffs: 2, pending_approvals: 1, overdue_maintenance: 0 }), "1 open ticket, 0 open work items, 2 active bot handoffs, 1 pending approval, 0 overdue maintenance items");
+  assert.equal(hd.expiryPhrase("2026-12-20T14:00:00.000Z", 14, now), "21 Dec 2026, 12:00 am (due soon)");
+  assert.equal(hd.expiryPhrase("2026-12-01T00:00:00.000Z", 14, now).includes("(expired)"), true);
+  assert.equal(hd.healthClass("degraded"), "b-degraded");
+  assert.equal(hd.healthClass("nope"), "b-unknown");
+  assert.equal(hd.statusLabel("waiting_review"), "Waiting review");
+  assert.equal(hd.statusLabel("rolled_back"), "Rolled back");
+});
+
+test("health check, work item, release and maintenance arguments", () => {
+  const health = hd.validateHealth({
+    healthStatus: "degraded",
+    httpStatus: "503",
+    responseMs: "1200",
+    sslExpiresAt: "2026-12-20T09:30",
+    notes: "Staging is slow."
+  });
+  assert.equal(health.ok, true);
+  assert.equal(health.sslExpiresAt, "2026-12-19T23:30:00.000Z");
+  assert.deepEqual(hd.recordHealthArgs("svc-1", health), {
+    p_service_id: "svc-1",
+    p_health_status: "degraded",
+    p_http_status: 503,
+    p_response_ms: 1200,
+    p_ssl_expires_at: "2026-12-19T23:30:00.000Z",
+    p_domain_expires_at: null,
+    p_notes: "Staging is slow."
+  });
+  assert.equal(hd.validateHealth({ healthStatus: "fine", notes: "x".repeat(2001) }).ok, false);
+  assert.equal(hd.validateHealth({ healthStatus: "down", httpStatus: "99" }).ok, false);
+
+  const created = hd.validateWorkItem({
+    serviceId: "svc-1",
+    kind: "bug",
+    title: " Fix the sign in email ",
+    description: "The email never arrives.",
+    priority: "high",
+    assignedTo: "staff-agent",
+    dueAt: "2026-12-22T09:00",
+    ticketId: "t1",
+    checklist: [{ id: "c1", text: "Confirm the reset email", done: false }]
+  });
+  assert.equal(created.ok, true);
+  assert.equal(created.dueAt, "2026-12-21T23:00:00.000Z");
+  assert.deepEqual(hd.createWorkItemArgs(created), {
+    p_service_id: "svc-1",
+    p_kind: "bug",
+    p_title: "Fix the sign in email",
+    p_description: "The email never arrives.",
+    p_priority: "high",
+    p_assigned_to: "staff-agent",
+    p_due_at: "2026-12-21T23:00:00.000Z",
+    p_checklist: [{ id: "c1", text: "Confirm the reset email", done: false }],
+    p_ticket_id: "t1"
+  });
+  assert.equal(hd.validateWorkItem({ serviceId: "", kind: "bug", title: "", priority: "normal" }).ok, false);
+  assert.equal(hd.validateWorkItem({ serviceId: "svc-1", kind: "task", title: "x", priority: "normal" }).ok, false);
+  assert.equal(hd.validateWorkItem({ serviceId: "svc-1", kind: "bug", title: "x".repeat(301), priority: "normal" }).ok, false);
+  const updated = hd.updateWorkItemArgs({
+    id: "w1",
+    status: "in_progress",
+    clearAssignee: true,
+    checklist: [{ id: "c1", text: "Confirm the reset email", done: true }]
+  });
+  assert.equal(updated.p_clear_assignee, true);
+  assert.equal(updated.p_status, "in_progress");
+  assert.equal(updated.p_checklist[0].done, true);
+  assert.deepEqual(hd.listWorkItemsArgs({ serviceId: "svc-1", status: "backlog", kind: "bug", assignedTo: "staff-agent" }), {
+    p_service_id: "svc-1",
+    p_status: "backlog",
+    p_assigned_to: "staff-agent",
+    p_kind: "bug"
+  });
+  assert.deepEqual(hd.filterWorkItems([
+    { id: "w1", service_id: "svc-1", status: "backlog", kind: "bug", assigned_to: "staff-agent" },
+    { id: "w2", service_id: "svc-2", status: "done", kind: "feature", assigned_to: "staff-owner" }
+  ], { serviceId: "svc-1", kind: "bug" }).map((row) => row.id), ["w1"]);
+
+  const original = [{ id: "c1", text: "Confirm the reset email", done: false }];
+  const added = hd.addChecklistItem(original, " Check staging ");
+  assert.equal(original.length, 1);
+  assert.equal(added.ok, true);
+  assert.equal(added.items[1].done, false);
+  assert.equal(added.items[1].text, "Check staging");
+  const toggled = hd.toggleChecklistItem(added.items, "c1");
+  assert.equal(added.items[0].done, false);
+  assert.equal(toggled[0].done, true);
+  assert.equal(hd.addChecklistItem([], "  ").ok, false);
+  assert.equal(hd.validateComment("  ").ok, false);
+  assert.equal(hd.validateComment("x".repeat(4001)).ok, false);
+  assert.deepEqual(hd.addCommentArgs("w1", "Checked on staging."), { p_work_item_id: "w1", p_body: "Checked on staging." });
+
+  const release = hd.validateRelease({
+    serviceId: "svc-1",
+    environment: "production",
+    status: "deployed",
+    prUrl: "https://github.com/raf-sketch/help-desk-site/pull/12",
+    commitSha: "abc123",
+    deployUrl: "https://arkehelp.com",
+    releaseNotes: "Sign in copy.",
+    rollbackNote: "Redeploy the previous build.",
+    verificationChecklist: [{ id: "v1", text: "Open the sign in page", done: false }]
+  });
+  assert.equal(release.ok, true);
+  assert.equal(hd.createReleaseArgs(release).p_pr_url, "https://github.com/raf-sketch/help-desk-site/pull/12");
+  assert.equal(hd.validateRelease({ serviceId: "svc-1", environment: "production", status: "planned", prUrl: "http://example.com" }).ok, false);
+  assert.equal(hd.validateRelease({ serviceId: "svc-1", environment: "local", status: "planned" }).ok, false);
+  assert.equal(hd.updateReleaseArgs({ id: "r1", status: "verified", rollbackNote: "Kept." }).p_status, "verified");
+  assert.deepEqual(hd.listReleasesArgs({ serviceId: "svc-1", environment: "staging" }), { p_service_id: "svc-1", p_environment: "staging" });
+
+  const template = hd.validateMaintenance({
+    serviceId: "svc-1",
+    title: "Weekly SSL check",
+    cadence: "weekly",
+    ownerBot: "Server Desk",
+    nextDueAt: "2026-12-22T09:00",
+    checklist: [{ id: "m1", text: "Read the certificate date", done: false }],
+    enabled: true
+  });
+  assert.equal(template.ok, true);
+  assert.equal(hd.upsertMaintenanceArgs(template).p_owner_bot, "Server Desk");
+  assert.equal(hd.upsertMaintenanceArgs(template).p_cadence, "weekly");
+  assert.equal(hd.validateMaintenance({ serviceId: "svc-1", title: "x", cadence: "daily", ownerBot: "Server Desk", nextDueAt: "2026-12-22T09:00" }).ok, false);
+  assert.equal(hd.validateMaintenance({ serviceId: "svc-1", title: "x", cadence: "monthly", ownerBot: "Not A Bot", nextDueAt: "2026-12-22T09:00" }).ok, false);
+  assert.equal(hd.maintenanceResultLabel(1), "Created 1 maintenance work item.");
+  assert.equal(hd.maintenanceResultLabel(2), "Created 2 maintenance work items.");
+  assert.equal(hd.maintenanceResultLabel(0), "Created 0 maintenance work items.");
+});
+
+test("private attachments reject the wrong type, size and path", () => {
+  const ok = hd.validateAttachment({ name: "notes.txt", type: "text/plain", size: 12 }, { workItemId: "w1" });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.path, "work-items/w1/notes.txt");
+  assert.equal(ok.ticketId, null);
+  assert.deepEqual(hd.registerAttachmentArgs(ok), {
+    p_storage_path: "work-items/w1/notes.txt",
+    p_file_name: "notes.txt",
+    p_mime_type: "text/plain",
+    p_size_bytes: 12,
+    p_ticket_id: null,
+    p_work_item_id: "w1"
+  });
+  assert.equal(hd.validateAttachment({ name: "shot.png", type: "image/png", size: hd.ATTACHMENT_MAX }, { ticketId: "t1" }).path, "tickets/t1/shot.png");
+  assert.equal(hd.validateAttachment({ name: "notes.zip", type: "application/zip", size: 12 }, { ticketId: "t1" }).error, "This file type is not allowed.");
+  assert.equal(hd.validateAttachment({ name: "big.txt", type: "text/plain", size: hd.ATTACHMENT_MAX + 1 }, { ticketId: "t1" }).error, "File must be 10 MB or smaller.");
+  assert.equal(hd.validateAttachment({ name: "empty.txt", type: "text/plain", size: 0 }, { ticketId: "t1" }).ok, false);
+  assert.equal(hd.validateAttachment({ name: "..", type: "text/plain", size: 4 }, { ticketId: "t1" }).ok, false);
+  assert.equal(hd.validateAttachment({ name: "notes.txt", type: "text/plain", size: 4 }, { ticketId: "../t1" }).ok, false);
+  assert.equal(hd.validateAttachment({ name: "notes.txt", type: "text/plain", size: 4 }, { ticketId: "t1", workItemId: "w1" }).ok, false);
+  assert.equal(hd.validateAttachment({ name: "my notes.txt", type: "text/csv", size: 4 }, { workItemId: "w1" }).fileName, "my-notes.txt");
+  assert.deepEqual(hd.listAttachmentsArgs({ ticketId: "t1" }), { p_ticket_id: "t1", p_work_item_id: null });
+  assert.equal(hd.httpsUrl("http://example.com/file"), "");
+  assert.equal(hd.httpsUrl("https://example.com/file"), "https://example.com/file");
+});
+
+test("work item handoffs keep result links, progress and chaining", () => {
+  const check = hd.validateHandoff({ bot: "Repo Desk", ask: "Open a pull request for the sign in copy." });
+  assert.equal(check.ok, true);
+  const step = hd.validateStep("2");
+  assert.equal(step.ok, true);
+  assert.equal(hd.validateStep("0").ok, false);
+  assert.equal(hd.validateStep("21").ok, false);
+  assert.deepEqual(hd.createWorkItemHandoffArgs({
+    workItemId: "w1",
+    bot: check.bot,
+    ask: check.ask,
+    priority: true,
+    destructive: false,
+    parentHandoffId: "h1",
+    stepOrder: step.value
+  }), {
+    p_work_item_id: "w1",
+    p_bot: "Repo Desk",
+    p_ask: "Open a pull request for the sign in copy.",
+    p_priority: true,
+    p_destructive: false,
+    p_parent_handoff_id: "h1",
+    p_step_order: 2
+  });
+  const view = hd.handoffItems([{
+    id: "h-work",
+    work_item_id: "w1",
+    work_item_title: "Refresh the sign in copy",
+    service_id: "svc-1",
+    service_name: "Aliquot",
+    bot: "Repo Desk",
+    status: "in_progress",
+    ask: "Open a pull request.",
+    progress_note: "Branch is ready.",
+    parent_handoff_id: "h1",
+    step_order: 2,
+    result_links: {
+      pr_url: "https://github.com/raf-sketch/help-desk-site/pull/12",
+      deploy_url: "https://arkehelp.com",
+      lovable_url: "https://lovable.dev/projects/abc",
+      cloudflare_url: "https://dash.cloudflare.com/example",
+      evidence_paths: ["https://example.com/evidence.txt", "http://evil.example/nope"],
+      bad: "http://evil.example/secret"
+    }
+  }])[0];
+  assert.equal(view.workItemId, "w1");
+  assert.equal(view.progressNote, "Branch is ready.");
+  assert.equal(view.parentHandoffId, "h1");
+  assert.equal(view.stepOrder, 2);
+  assert.equal(hd.handoffTargetLabel(view), "Work item: Refresh the sign in copy");
+  assert.deepEqual(hd.resultLinkItems(view.resultLinks).map((link) => link.label), ["Pull request", "Deploy", "Lovable", "Cloudflare", "Evidence"]);
+  assert.equal(hd.resultLinkItems(view.resultLinks).some((link) => link.href.indexOf("http://") === 0), false);
+  assert.equal(hd.handoffTargetLabel({ ticketNumber: "HD-ALI-001" }), "Ticket: HD-ALI-001");
+  assert.equal(hd.handoffItems([{ id: "h", progress_note: null, bot_note: null }])[0].progressNote, "");
+  const load = hd.workloadRows([{
+    staff_id: "staff-owner",
+    email: "owner@example.com",
+    role: "owner",
+    open_tickets: "2",
+    overdue_tickets: 1,
+    open_work_items: 3,
+    overdue_work_items: 0
+  }]);
+  assert.deepEqual(load, [{
+    staffId: "staff-owner",
+    email: "owner@example.com",
+    role: "owner",
+    openTickets: 2,
+    overdueTickets: 1,
+    openWorkItems: 3,
+    overdueWorkItems: 0
+  }]);
+  const copy = [
+    hd.serviceRollup({}),
+    hd.maintenanceResultLabel(2),
+    hd.validateAttachment({ name: "x", type: "text/plain", size: 1 }, {}).error,
+    "Needs attention"
+  ].join(" ");
+  assert.equal(copy.includes("\u2014"), false);
+  assert.equal(copy.includes("\u2013"), false);
 });

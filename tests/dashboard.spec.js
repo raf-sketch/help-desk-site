@@ -5,6 +5,7 @@ const { test, expect } = require("@playwright/test");
 
 const mockJs = fs.readFileSync(path.join(__dirname, "supabase-mock.js"), "utf8");
 const shotDir = path.join(__dirname, "..", "docs", "screenshots", "1217-hd-1");
+const phaseDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-1");
 
 function dashboardState(over) {
   const staff = [
@@ -165,7 +166,7 @@ function dashboardState(over) {
   }, over || {});
 }
 
-async function openDashboard(page, over, path, expectApp) {
+async function openDashboard(page, over, path, expectApp, options) {
   const hits = [];
   page.on("request", (req) => {
     if (req.url().includes("supabase.co")) hits.push(req.url());
@@ -192,12 +193,115 @@ async function openDashboard(page, over, path, expectApp) {
   });
   await page.goto(path || "/admin/");
   if (expectApp !== false) await expect(page.locator("#app")).toBeVisible();
+  const linkedTicket = typeof path === "string" && path.indexOf("ticket=") >= 0;
+  if (expectApp !== false && !(options && options.home) && !linkedTicket) {
+    const ticketsNav = page.locator("nav").getByRole("button", { name: /^Tickets/ });
+    if (!(await ticketsNav.isVisible())) await page.locator("#menu").click();
+    await ticketsNav.click();
+    await expect(page.locator("#v-tickets")).toBeVisible();
+  }
   return hits;
 }
 
 async function shot(page, name) {
   fs.mkdirSync(shotDir, { recursive: true });
   await page.screenshot({ path: path.join(shotDir, name) });
+}
+
+async function shotPhase(page, name) {
+  fs.mkdirSync(phaseDir, { recursive: true });
+  const previous = page.viewportSize();
+  await page.setViewportSize({ width: (previous && previous.width) || 1280, height: 2400 });
+  await page.screenshot({ path: path.join(phaseDir, name) });
+  if (previous) await page.setViewportSize(previous);
+}
+
+function phaseServices() {
+  return [
+    {
+      id: "svc-arke",
+      code: "ARKEHELP",
+      name: "Arke Online Support",
+      service_type: "arke_product",
+      live_url: "https://arkehelp.com",
+      staging_url: "https://staging.arkehelp.com",
+      repo_url: "https://github.com/raf-sketch/help-desk-site",
+      supabase_project_ref: "otzizwvltiiaaimjnwzd",
+      dns_host: "arkehelp.com",
+      owner_bot: "Help Desk",
+      health_status: "healthy",
+      last_health_check_at: "2026-12-16T01:00:00.000Z",
+      ssl_expires_at: "2027-06-01T00:00:00.000Z",
+      domain_expires_at: "2027-06-01T00:00:00.000Z",
+      notes: "Staff dashboard and contact form.",
+      active: true,
+      open_tickets: 0,
+      open_work_items: 0,
+      active_handoffs: 0,
+      pending_approvals: 0,
+      overdue_maintenance: 0,
+      last_release_at: "2026-12-15T14:30:00.000Z",
+      last_release_status: "verified",
+      last_release_env: "production",
+      needs_attention: false
+    },
+    {
+      id: "svc-aliquot",
+      code: "ALIQUOT",
+      name: "Aliquot",
+      service_type: "client_platform",
+      live_url: "https://aliquotcompound.com",
+      dns_host: "aliquotcompound.com",
+      owner_bot: "Aliquot Ops",
+      health_status: "degraded",
+      last_health_check_at: "2026-12-16T01:00:00.000Z",
+      ssl_expires_at: "2026-12-20T14:00:00.000Z",
+      domain_expires_at: "2027-06-01T00:00:00.000Z",
+      notes: "Client platform.",
+      active: true,
+      open_tickets: 2,
+      open_work_items: 1,
+      active_handoffs: 1,
+      pending_approvals: 1,
+      overdue_maintenance: 0,
+      last_release_at: "2026-12-14T02:00:00.000Z",
+      last_release_status: "deployed",
+      last_release_env: "staging",
+      needs_attention: true
+    },
+    {
+      id: "svc-peptide",
+      code: "PEPTIDEDOC",
+      name: "Peptide Doctor",
+      service_type: "lead_site",
+      live_url: "https://peptidedoctorau.com",
+      owner_bot: "Lead Pages",
+      health_status: "down",
+      active: true,
+      open_tickets: 0,
+      open_work_items: 0,
+      active_handoffs: 0,
+      pending_approvals: 0,
+      overdue_maintenance: 0,
+      needs_attention: true
+    },
+    {
+      id: "svc-dns",
+      code: "INFRA_DNS",
+      name: "DNS and domains (IONOS, Name.com, Cloudflare, GoDaddy)",
+      service_type: "shared_infra",
+      owner_bot: "Server Desk",
+      health_status: "unknown",
+      dns_host: "ns1.example.net",
+      active: true,
+      open_tickets: 0,
+      open_work_items: 0,
+      active_handoffs: 0,
+      pending_approvals: 0,
+      overdue_maintenance: 2,
+      needs_attention: true
+    }
+  ];
 }
 
 async function fireLive(page) {
@@ -509,6 +613,7 @@ test("a viewer sees no write buttons", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Send to bot" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send email reply" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send as chat reply" })).toHaveCount(0);
+  await expect(page.locator("#tupload")).toBeHidden();
   expect(hits).toEqual([]);
 });
 
@@ -608,6 +713,295 @@ test("the admin content security policy lists the pinned script and the lock-dow
   await expect(page.locator("html")).toHaveCSS("display", "block");
   const firstScript = await page.locator("head script").first().getAttribute("src");
   expect(firstScript).toBe("frame-guard.js");
+});
+
+test("services overview groups tiles and filters needs attention", async ({ page }) => {
+  await openDashboard(page, { services: phaseServices() }, null, true, { home: true });
+  await expect(page.locator("nav").getByRole("button", { name: /^Services/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#v-tickets")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Arke products" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Client platforms" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lead and promo sites" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Shared infrastructure" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Arke Online Support" })).toBeVisible();
+  await expect(page.getByText("Owner bot: Help Desk")).toBeVisible();
+  await expect(page.getByText("Open tickets").first()).toBeVisible();
+  await shotPhase(page, "services-overview.png");
+  await page.locator("#fneed").check();
+  await expect(page.getByRole("button", { name: "Arke Online Support" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Peptide Doctor" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "DNS and domains" })).toBeVisible();
+  await page.locator("#fsvctype").selectOption("lead_site");
+  await expect(page.getByRole("heading", { name: "Lead and promo sites" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Client platforms" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Peptide Doctor" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toHaveCount(0);
+  const matched = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_list_services" && call.args.p_service_type === "lead_site" && call.args.p_needs_attention === true).length);
+  expect(matched).toBeGreaterThan(0);
+});
+
+test("service drill-down shows metadata, a health check and scoped tickets", async ({ page }) => {
+  await openDashboard(page, { services: phaseServices() }, null, true, { home: true });
+  await page.getByRole("button", { name: "Aliquot", exact: true }).click();
+  await expect(page.locator("#svctitle")).toHaveText("Aliquot");
+  await expect(page.locator("#svcmeta")).toContainText("https://aliquotcompound.com");
+  await expect(page.locator("#svcmeta")).toContainText("21 Dec 2026, 12:00 am");
+  await expect(page.locator("#svcmeta")).toContainText("Aliquot Ops");
+  await expect(page.locator("#svcsub")).toContainText("2 open tickets");
+  await expect(page.locator("#spanel")).toContainText("HD-ALI-001");
+  await expect(page.locator("#healthform")).toBeVisible();
+  await shotPhase(page, "service-drilldown.png");
+  await page.locator("#hvstatus").selectOption("down");
+  await page.locator("#hvhttp").fill("503");
+  await page.locator("#hvnotes").fill("Home page did not load.");
+  await page.getByRole("button", { name: "Save health check" }).click();
+  await expect(page.locator("#hvmsg")).toHaveText("Health check saved.");
+  await expect(page.locator("#svcbadges")).toContainText("Down");
+  await page.locator("#stab-work").click();
+  await expect(page.locator("#spanel")).toContainText("No work items for this service.");
+  await page.locator("#stab-handoffs").click();
+  await expect(page.locator("#spanel")).toContainText("HD-ALI-001");
+  const args = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_record_service_health").map((call) => call.args));
+  expect(args[0]).toMatchObject({ p_service_id: "svc-aliquot", p_health_status: "down", p_http_status: 503, p_notes: "Home page did not load." });
+});
+
+test("create a work item, toggle its checklist, comment and upload a file", async ({ page }) => {
+  await openDashboard(page, { services: phaseServices(), workItems: [], comments: [], attachments: [] });
+  await page.locator("nav").getByRole("button", { name: "Work items" }).click();
+  await page.locator("#wservice").selectOption("svc-aliquot");
+  await page.locator("#wkind").selectOption("bug");
+  await page.locator("#wpriority").selectOption("high");
+  await page.locator("#wassign").selectOption("staff-agent");
+  await page.locator("#wticket").selectOption("t1");
+  await page.locator("#wtitle").fill("Fix the sign in email");
+  await page.locator("#wdesc").fill("The email never arrives.");
+  await page.locator("#wchecktext").fill("Confirm the reset email");
+  await page.getByRole("button", { name: "Add checklist step" }).click();
+  await page.getByRole("button", { name: "Create work item" }).click();
+  await expect(page.locator("#wmsg")).toHaveText("Work item created.");
+  await expect(page.locator("#wrows")).toContainText("Fix the sign in email");
+  await shotPhase(page, "work-items.png");
+  await page.getByRole("checkbox", { name: "Confirm the reset email" }).check();
+  await expect(page.locator("#wmsg")).toHaveText("Checklist updated.");
+  const updated = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_update_work_item").map((call) => call.args));
+  expect(updated[0].p_checklist[0].done).toBe(true);
+  await page.locator("#wcomment").fill("Checked on staging.");
+  await page.getByRole("button", { name: "Add comment" }).click();
+  await expect(page.locator("#wcomments")).toContainText("Checked on staging.");
+  await page.locator("#wfile").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await page.locator("#wup").click();
+  await expect(page.locator("#wfmsg")).toHaveText("File uploaded.");
+  await expect(page.locator("#wfiles")).toContainText("notes.txt");
+  await page.getByRole("button", { name: "Download notes.txt" }).click();
+  await expect(page.locator("#wfiles a")).toHaveAttribute("href", /^https:\/\/example\.test\/signed\//);
+  const stored = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "storage.upload" || call.name === "staff_register_attachment" || call.name === "storage.createSignedUrl").map((call) => ({ name: call.name, args: call.args })));
+  expect(stored[0].args.path).toMatch(/^work-items\/w-new-1\/notes\.txt$/);
+  expect(stored[0].args.bucket).toBe("work-attachments");
+  expect(stored[1].args.p_mime_type).toBe("text/plain");
+  expect(stored[1].args.p_size_bytes).toBe(5);
+  expect(stored[2].args.bucket).toBe("work-attachments");
+  await page.locator("#wfile").setInputFiles({ name: "notes.zip", mimeType: "application/zip", buffer: Buffer.from("nope") });
+  await page.locator("#wup").click();
+  await expect(page.locator("#wfmsg")).toHaveText("This file type is not allowed.");
+});
+
+test("add a release log entry", async ({ page }) => {
+  await openDashboard(page, { services: phaseServices(), releases: [] });
+  await page.locator("nav").getByRole("button", { name: "Releases" }).click();
+  await page.locator("#rservice").selectOption("svc-arke");
+  await page.locator("#renv").selectOption("production");
+  await page.locator("#rstatus").selectOption("deployed");
+  await page.locator("#rpr").fill("https://github.com/raf-sketch/help-desk-site/pull/12");
+  await page.locator("#rsha").fill("abc123def");
+  await page.locator("#rdeploy").fill("https://arkehelp.com");
+  await page.locator("#rnotes").fill("Sign in copy is live.");
+  await page.locator("#rrollback").fill("Redeploy the previous build.");
+  await page.locator("#rchecktext").fill("Open the sign in page");
+  await page.getByRole("button", { name: "Add verification step" }).click();
+  await page.locator("#rsave").click();
+  await expect(page.locator("#rmsg")).toHaveText("Release saved.");
+  await expect(page.locator("#rrows")).toContainText("Arke Online Support");
+  await expect(page.locator("#rrows")).toContainText("abc123def");
+  await shotPhase(page, "releases.png");
+  const args = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_create_release").map((call) => call.args));
+  expect(args[0].p_environment).toBe("production");
+  expect(args[0].p_pr_url).toBe("https://github.com/raf-sketch/help-desk-site/pull/12");
+  expect(args[0].p_deploy_url).toBe("https://arkehelp.com");
+  expect(args[0].p_verification_checklist[0].text).toBe("Open the sign in page");
+  expect(args[0].p_rollback_note).toBe("Redeploy the previous build.");
+});
+
+test("save a maintenance template and generate due work", async ({ page }) => {
+  await openDashboard(page, { services: phaseServices(), templates: [], generateCount: 2 });
+  await page.locator("nav").getByRole("button", { name: "Releases" }).click();
+  await page.locator("#mservice").selectOption("svc-dns");
+  await page.locator("#mtitle").fill("Weekly SSL check");
+  await page.locator("#mcadence").selectOption("weekly");
+  await page.locator("#mbot").selectOption("Server Desk");
+  await page.locator("#mdue").fill("2026-12-22T09:00");
+  await page.locator("#mchecktext").fill("Read the certificate date");
+  await page.getByRole("button", { name: "Add template step" }).click();
+  await page.locator("#msave").click();
+  await expect(page.locator("#mmsg")).toHaveText("Template saved.");
+  await expect(page.locator("#mrows")).toContainText("Weekly SSL check");
+  await expect(page.locator("#mrows")).toContainText("Server Desk");
+  await page.locator("#mgenerate").click();
+  await expect(page.locator("#mgenmsg")).toHaveText("Created 2 maintenance work items.");
+  const saved = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_maintenance_template").map((call) => call.args));
+  expect(saved[0].p_cadence).toBe("weekly");
+  expect(saved[0].p_owner_bot).toBe("Server Desk");
+  expect(saved[0].p_service_id).toBe("svc-dns");
+  const generated = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_generate_due_maintenance").length);
+  expect(generated).toBe(1);
+});
+
+test("workload lists open and overdue counts", async ({ page }) => {
+  await openDashboard(page, {
+    services: phaseServices(),
+    workload: [
+      { staff_id: "staff-owner", email: "owner@example.com", role: "owner", open_tickets: 2, overdue_tickets: 1, open_work_items: 3, overdue_work_items: 0 },
+      { staff_id: "staff-agent", email: "agent@example.com", role: "agent", open_tickets: 1, overdue_tickets: 0, open_work_items: 1, overdue_work_items: 1 }
+    ]
+  });
+  await page.locator("nav").getByRole("button", { name: "Workload" }).click();
+  await expect(page.locator("#loadrows")).toContainText("owner@example.com");
+  await expect(page.locator("#loadrows")).toContainText("agent@example.com");
+  await expect(page.locator("#loadrows")).toContainText("Owner");
+  await expect(page.getByRole("cell", { name: "3", exact: true })).toBeVisible();
+  await shotPhase(page, "workload.png");
+});
+
+test("send a work item to a bot and show result links", async ({ page }) => {
+  const services = phaseServices();
+  const workItems = [{
+    id: "w1",
+    service_id: "svc-aliquot",
+    service_code: "ALIQUOT",
+    service_name: "Aliquot",
+    kind: "change",
+    title: "Refresh the sign in copy",
+    description: "Update the reset instructions.",
+    status: "in_progress",
+    priority: "normal",
+    assigned_to: "staff-owner",
+    assigned_to_email: "owner@example.com",
+    checklist: [],
+    ticket_id: null
+  }];
+  const handoffs = [{
+    id: "h-work",
+    ticket_id: null,
+    work_item_id: "w1",
+    work_item_title: "Refresh the sign in copy",
+    service_id: "svc-aliquot",
+    service_name: "Aliquot",
+    bot: "Repo Desk",
+    status: "proposed",
+    ask: "Open a pull request for the sign in copy.",
+    priority: true,
+    destructive: false,
+    parent_handoff_id: null,
+    step_order: 1,
+    progress_note: "Branch is ready.",
+    result_links: {
+      pr_url: "https://github.com/raf-sketch/help-desk-site/pull/12",
+      deploy_url: "https://arkehelp.com",
+      lovable_url: "https://lovable.dev/projects/abc",
+      cloudflare_url: "https://dash.cloudflare.com/example",
+      evidence_paths: ["https://example.com/evidence.txt"],
+      bad: "http://evil.example/nope"
+    },
+    bot_note: "Waiting on an owner.",
+    is_stale: false,
+    age_minutes: 15,
+    created_at: "2026-12-17T01:00:00.000Z"
+  }, {
+    id: "h-progress",
+    ticket_id: null,
+    work_item_id: "w1",
+    work_item_title: "Refresh the sign in copy",
+    service_id: "svc-aliquot",
+    service_name: "Aliquot",
+    bot: "Cursor Desk",
+    status: "in_progress",
+    ask: "Check the deploy preview.",
+    priority: false,
+    destructive: false,
+    parent_handoff_id: "h-work",
+    step_order: 2,
+    progress_note: "Preview is up.",
+    result_links: { pr_url: "https://github.com/raf-sketch/help-desk-site/pull/12" },
+    bot_note: null,
+    is_stale: false,
+    age_minutes: 5,
+    created_at: "2026-12-17T01:20:00.000Z"
+  }];
+  await openDashboard(page, { services: services, workItems: workItems, handoffs: handoffs });
+  await page.locator("nav").getByRole("button", { name: "Work items" }).click();
+  await page.getByRole("cell", { name: "Refresh the sign in copy" }).click();
+  await expect(page.locator("#whlist")).toContainText("Branch is ready.");
+  await expect(page.locator("#whlist")).toContainText("Work item: Refresh the sign in copy");
+  await expect(page.locator("#whlist a", { hasText: "Pull request" }).first()).toHaveAttribute("href", /^https:\/\//);
+  await expect(page.locator("#whlist a", { hasText: "Cloudflare" })).toHaveAttribute("href", "https://dash.cloudflare.com/example");
+  await expect(page.locator("#whlist")).not.toContainText("evil.example");
+  await page.locator("#whbot").selectOption("BTI");
+  await page.locator("#whask").fill("Chain a follow up check.");
+  await page.locator("#whparent").selectOption("h-work");
+  await page.locator("#whstep").fill("2");
+  await page.locator("#whsend").click();
+  await expect(page.locator("#whmsg")).toHaveText("Handoff queued.");
+  await expect(page.locator("#whlist")).toContainText("Chain a follow up check.");
+  await shotPhase(page, "work-item-handoff.png");
+  const args = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_create_work_item_handoff").map((call) => call.args));
+  expect(args).toEqual([{
+    p_work_item_id: "w1",
+    p_bot: "BTI",
+    p_ask: "Chain a follow up check.",
+    p_priority: false,
+    p_destructive: false,
+    p_parent_handoff_id: "h-work",
+    p_step_order: 2
+  }]);
+  await page.locator("nav").getByRole("button", { name: "Approvals" }).click();
+  await expect(page.locator("#queue")).toContainText("Work item: Refresh the sign in copy");
+  await expect(page.locator("#queue")).toContainText("Branch is ready.");
+  await expect(page.locator("#queue a", { hasText: "Lovable" })).toHaveAttribute("href", "https://lovable.dev/projects/abc");
+  await expect(page.getByRole("button", { name: "Approve" })).toBeVisible();
+  await page.locator("nav").getByRole("button", { name: "With a bot" }).click();
+  await expect(page.locator("#queue")).toContainText("Preview is up.");
+  await expect(page.locator("#queue")).toContainText("Step 2");
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+});
+
+test("a non owner does not see work item approval buttons", async ({ page }) => {
+  await openDashboard(page, {
+    email: "agent@example.com",
+    userId: "auth-agent",
+    services: phaseServices(),
+    handoffs: [{
+      id: "h-work",
+      ticket_id: null,
+      work_item_id: "w1",
+      work_item_title: "Refresh the sign in copy",
+      service_name: "Aliquot",
+      bot: "Repo Desk",
+      status: "proposed",
+      ask: "Open a pull request for the sign in copy.",
+      progress_note: "Branch is ready.",
+      result_links: { pr_url: "https://github.com/raf-sketch/help-desk-site/pull/12" },
+      destructive: false,
+      priority: false,
+      is_stale: false,
+      age_minutes: 4,
+      created_at: "2026-12-17T01:00:00.000Z"
+    }]
+  });
+  await page.locator("nav").getByRole("button", { name: "Approvals" }).click();
+  await expect(page.locator("#queue")).toContainText("Branch is ready.");
+  await expect(page.locator("#queue")).toContainText("Work item: Refresh the sign in copy");
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reject" })).toHaveCount(0);
 });
 
 test("the admin page stays hidden when another origin frames it", async ({ page }) => {

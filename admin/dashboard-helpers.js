@@ -1,5 +1,6 @@
 /* Pure helpers for the staff dashboard.
-   Names match the 1217-hd-1 shared contract (17 Dec 2026). */
+   Names match the 1217-hd-1 shared contract (17 Dec 2026)
+   and the 1218-hd-1 Phase 1 contract. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -15,13 +16,43 @@
     "Precisely Ops",
     "Bloodwork Ops",
     "Synaps Ops",
-    "Grok Lovable",
-    "Repo Desk",
-    "Cursor Desk",
+    "Third Spring Desk",
+    "Lead Pages",
+    "BTI",
+    "Cass And Suzie",
+    "Blocksure",
+    "SupporterHub",
+    "Arke Bot",
+    "Arke Industries",
+    "HR Desk",
+    "SEO Desk",
     "Site Security",
     "Server Desk",
-    "Lead Pages",
-    "Third Spring Desk"
+    "Grok Lovable",
+    "Cursor Desk",
+    "Repo Desk"
+  ];
+  var SERVICE_TYPES = ["arke_product", "client_platform", "lead_site", "shared_infra"];
+  var SERVICE_TYPE_LABELS = {
+    arke_product: "Arke products",
+    client_platform: "Client platforms",
+    lead_site: "Lead and promo sites",
+    shared_infra: "Shared infrastructure"
+  };
+  var HEALTH_STATUSES = ["healthy", "degraded", "down", "unknown"];
+  var WORK_KINDS = ["feature", "bug", "change", "maintenance", "project"];
+  var WORK_STATUSES = ["backlog", "in_progress", "waiting_review", "blocked", "done", "cancelled"];
+  var WORK_PRIORITIES = ["low", "normal", "high", "urgent"];
+  var RELEASE_ENVS = ["staging", "production"];
+  var RELEASE_STATUSES = ["planned", "deployed", "verified", "rolled_back"];
+  var CADENCES = ["weekly", "fortnightly", "monthly", "quarterly"];
+  var ATTACHMENT_MIMES = ["image/png", "image/jpeg", "image/webp", "application/pdf", "text/plain", "text/csv", "application/json"];
+  var ATTACHMENT_MAX = 10485760;
+  var RESULT_LINK_FIELDS = [
+    { key: "pr_url", label: "Pull request" },
+    { key: "deploy_url", label: "Deploy" },
+    { key: "lovable_url", label: "Lovable" },
+    { key: "cloudflare_url", label: "Cloudflare" }
   ];
   var HANDOFF_STATUSES = ["queued", "sent", "in_progress", "proposed", "approved", "rejected", "done", "cancelled", "failed"];
   var WITH_BOT = ["queued", "sent", "in_progress"];
@@ -192,8 +223,535 @@
   function statusLabel(status) {
     var s = String(status || "").toLowerCase();
     if (s === "in_progress") return "In progress";
+    if (s === "waiting_review") return "Waiting review";
+    if (s === "rolled_back") return "Rolled back";
     if (!s) return "Update";
     return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function serviceTypeLabel(type) {
+    return SERVICE_TYPE_LABELS[type] || "Other";
+  }
+
+  function healthClass(status) {
+    var s = String(status || "unknown").toLowerCase();
+    if (HEALTH_STATUSES.indexOf(s) < 0) s = "unknown";
+    return "b-" + s;
+  }
+
+  function asCount(value) {
+    if (value == null || value === "") return 0;
+    var n = Number(value);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function countPhrase(count, singular, plural) {
+    var n = asCount(count);
+    return String(n) + " " + (n === 1 ? singular : plural);
+  }
+
+  function serviceNeedsAttention(row, now) {
+    var n, sslAt, domainAt;
+    if (!row) return false;
+    if (row.needs_attention === true) return true;
+    if (row.needs_attention === false) return false;
+    if (row.health_status === "degraded" || row.health_status === "down") return true;
+    if (asCount(row.pending_approvals) > 0) return true;
+    if (asCount(row.overdue_maintenance) > 0) return true;
+    n = typeof now === "number" ? now : Date.now();
+    sslAt = row.ssl_expires_at ? new Date(row.ssl_expires_at).getTime() : NaN;
+    domainAt = row.domain_expires_at ? new Date(row.domain_expires_at).getTime() : NaN;
+    if (!isNaN(sslAt) && sslAt < n + 14 * DAY) return true;
+    if (!isNaN(domainAt) && domainAt < n + 30 * DAY) return true;
+    return false;
+  }
+
+  function filterServices(rows, opts) {
+    var o = opts || {};
+    return (rows || []).filter(function (row) {
+      if (row.active === false) return false;
+      if (o.serviceType && row.service_type !== o.serviceType) return false;
+      if (o.needsAttention && !serviceNeedsAttention(row, o.now)) return false;
+      return true;
+    });
+  }
+
+  function groupServices(rows) {
+    var buckets = {};
+    SERVICE_TYPES.forEach(function (key) { buckets[key] = []; });
+    (rows || []).forEach(function (row) {
+      if (buckets[row.service_type]) buckets[row.service_type].push(row);
+    });
+    return SERVICE_TYPES.filter(function (key) { return buckets[key].length; }).map(function (key) {
+      return { type: key, label: SERVICE_TYPE_LABELS[key], services: buckets[key] };
+    });
+  }
+
+  function lastReleaseLabel(row) {
+    var parts;
+    if (!row || !row.last_release_at) return "None";
+    parts = [formatBrisbane(row.last_release_at)];
+    if (row.last_release_env) parts.push(statusLabel(row.last_release_env));
+    if (row.last_release_status) parts.push(statusLabel(row.last_release_status));
+    return parts.join(", ");
+  }
+
+  function serviceRollup(row) {
+    var src = row || {};
+    return [
+      countPhrase(src.open_tickets, "open ticket", "open tickets"),
+      countPhrase(src.open_work_items, "open work item", "open work items"),
+      countPhrase(src.active_handoffs, "active bot handoff", "active bot handoffs"),
+      countPhrase(src.pending_approvals, "pending approval", "pending approvals"),
+      countPhrase(src.overdue_maintenance, "overdue maintenance item", "overdue maintenance items")
+    ].join(", ");
+  }
+
+  function expiryPhrase(value, soonDays, now) {
+    var formatted, at, current, windowMs;
+    formatted = formatBrisbane(value);
+    if (formatted === "-") return "-";
+    at = new Date(value).getTime();
+    current = typeof now === "number" ? now : Date.now();
+    windowMs = (soonDays || 0) * DAY;
+    if (at < current) return formatted + " (expired)";
+    if (windowMs && at < current + windowMs) return formatted + " (due soon)";
+    return formatted;
+  }
+
+  function httpsUrl(value) {
+    var v = String(value == null ? "" : value).trim();
+    if (!v || v.indexOf("https://") !== 0 || /\s/.test(v)) return "";
+    return v;
+  }
+
+  function optionalHttps(value, label) {
+    var raw = String(value == null ? "" : value).trim();
+    if (!raw) return { ok: true, value: null, error: "" };
+    if (!httpsUrl(raw)) return { ok: false, value: null, error: (label || "Link") + " must start with https://." };
+    return { ok: true, value: raw, error: "" };
+  }
+
+  function brisbaneInputToIso(value) {
+    var raw, match, parsed, utc;
+    if (value == null || value === "") return null;
+    raw = String(value).trim();
+    if (!raw) return null;
+    if (/[zZ]$/.test(raw) || /[+-]\d{2}:\d{2}$/.test(raw)) {
+      parsed = new Date(raw);
+      return isNaN(parsed.getTime()) ? null : parsed.toISOString();
+    }
+    match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(raw);
+    if (!match) return null;
+    utc = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]) - 10, Number(match[5]));
+    return new Date(utc).toISOString();
+  }
+
+  function listServicesArgs(serviceType, needsAttention) {
+    return {
+      p_service_type: serviceType || null,
+      p_needs_attention: needsAttention === true
+    };
+  }
+
+  function validateHealth(input) {
+    var src = input || {};
+    var status = String(src.healthStatus || src.health_status || "").trim().toLowerCase();
+    var notes = String(src.notes == null ? "" : src.notes).trim();
+    var httpRaw = src.httpStatus == null ? src.http_status : src.httpStatus;
+    var msRaw = src.responseMs == null ? src.response_ms : src.responseMs;
+    var httpStatus = null;
+    var responseMs = null;
+    var errors = [];
+    if (HEALTH_STATUSES.indexOf(status) < 0) errors.push("Choose a health status.");
+    if (notes.length > 2000) errors.push("Notes must be 2000 characters or fewer.");
+    if (httpRaw != null && String(httpRaw).trim() !== "") {
+      if (!/^\d+$/.test(String(httpRaw).trim())) errors.push("HTTP status must be a whole number.");
+      else {
+        httpStatus = Number(String(httpRaw).trim());
+        if (httpStatus < 100 || httpStatus > 599) errors.push("HTTP status must be between 100 and 599.");
+      }
+    }
+    if (msRaw != null && String(msRaw).trim() !== "") {
+      if (!/^\d+$/.test(String(msRaw).trim())) errors.push("Response time must be a whole number.");
+      else responseMs = Number(String(msRaw).trim());
+    }
+    return {
+      ok: errors.length === 0,
+      errors: errors,
+      healthStatus: status,
+      httpStatus: httpStatus,
+      responseMs: responseMs,
+      notes: notes || null,
+      sslExpiresAt: brisbaneInputToIso(src.sslExpiresAt || src.ssl_expires_at || null),
+      domainExpiresAt: brisbaneInputToIso(src.domainExpiresAt || src.domain_expires_at || null)
+    };
+  }
+
+  function recordHealthArgs(serviceId, check) {
+    var src = check || {};
+    return {
+      p_service_id: serviceId,
+      p_health_status: src.healthStatus,
+      p_http_status: src.httpStatus == null ? null : src.httpStatus,
+      p_response_ms: src.responseMs == null ? null : src.responseMs,
+      p_ssl_expires_at: src.sslExpiresAt || null,
+      p_domain_expires_at: src.domainExpiresAt || null,
+      p_notes: src.notes || null
+    };
+  }
+
+  function listWorkItemsArgs(filters) {
+    var src = filters || {};
+    return {
+      p_service_id: src.serviceId || null,
+      p_status: src.status || null,
+      p_assigned_to: src.assignedTo || null,
+      p_kind: src.kind || null
+    };
+  }
+
+  function filterWorkItems(rows, opts) {
+    var o = opts || {};
+    return (rows || []).filter(function (row) {
+      if (o.serviceId && row.service_id !== o.serviceId) return false;
+      if (o.status && row.status !== o.status) return false;
+      if (o.kind && row.kind !== o.kind) return false;
+      if (o.assignedTo && row.assigned_to !== o.assignedTo) return false;
+      return true;
+    });
+  }
+
+  function validateWorkItem(input) {
+    var src = input || {};
+    var errors = [];
+    var title = String(src.title == null ? "" : src.title).trim();
+    var description = String(src.description == null ? "" : src.description).trim();
+    var kind = String(src.kind || "").trim();
+    var priority = String(src.priority || "normal").trim();
+    var status = src.status == null || src.status === "" ? null : String(src.status).trim();
+    if (!src.serviceId) errors.push("Choose a service.");
+    if (WORK_KINDS.indexOf(kind) < 0) errors.push("Choose a kind.");
+    if (!title) errors.push("Title is required.");
+    else if (title.length > 300) errors.push("Title must be 300 characters or fewer.");
+    if (description.length > 8000) errors.push("Description must be 8000 characters or fewer.");
+    if (WORK_PRIORITIES.indexOf(priority) < 0) errors.push("Choose a priority.");
+    if (status && WORK_STATUSES.indexOf(status) < 0) errors.push("Choose a status.");
+    return {
+      ok: errors.length === 0,
+      errors: errors,
+      serviceId: src.serviceId || null,
+      kind: kind,
+      title: title,
+      description: description || null,
+      priority: priority,
+      status: status,
+      assignedTo: src.assignedTo || null,
+      clearAssignee: src.clearAssignee === true,
+      dueAt: src.dueAt ? brisbaneInputToIso(src.dueAt) : null,
+      clearDueAt: src.clearDueAt === true,
+      ticketId: src.ticketId || null,
+      checklist: Array.isArray(src.checklist) ? src.checklist : []
+    };
+  }
+
+  function createWorkItemArgs(item) {
+    var src = item || {};
+    return {
+      p_service_id: src.serviceId,
+      p_kind: src.kind,
+      p_title: src.title,
+      p_description: src.description || null,
+      p_priority: src.priority || "normal",
+      p_assigned_to: src.assignedTo || null,
+      p_due_at: src.dueAt || null,
+      p_checklist: src.checklist || [],
+      p_ticket_id: src.ticketId || null
+    };
+  }
+
+  function updateWorkItemArgs(item) {
+    var src = item || {};
+    return {
+      p_id: src.id,
+      p_status: src.status || null,
+      p_priority: src.priority || null,
+      p_assigned_to: src.assignedTo || null,
+      p_clear_assignee: src.clearAssignee === true,
+      p_due_at: src.dueAt || null,
+      p_clear_due_at: src.clearDueAt === true,
+      p_title: src.title || null,
+      p_description: src.description == null ? null : src.description,
+      p_checklist: src.checklist == null ? null : src.checklist
+    };
+  }
+
+  function checklistId() {
+    if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+    return "chk-" + Math.random().toString(16).slice(2) + Date.now().toString(16);
+  }
+
+  function addChecklistItem(list, text) {
+    var label = String(text == null ? "" : text).trim();
+    var next = (list || []).map(function (item) {
+      return { id: item.id, text: item.text, done: item.done === true };
+    });
+    if (!label) return { ok: false, error: "Checklist step is required.", items: next };
+    if (label.length > 300) return { ok: false, error: "Checklist step must be 300 characters or fewer.", items: next };
+    next.push({ id: checklistId(), text: label, done: false });
+    return { ok: true, error: "", items: next };
+  }
+
+  function toggleChecklistItem(list, id) {
+    return (list || []).map(function (item) {
+      return { id: item.id, text: item.text, done: item.id === id ? item.done !== true : item.done === true };
+    });
+  }
+
+  function validateComment(text) {
+    var body = String(text == null ? "" : text).trim();
+    if (!body) return { ok: false, error: "Comment is required.", body: "" };
+    if (body.length > 4000) return { ok: false, error: "Comment must be 4000 characters or fewer.", body: body };
+    return { ok: true, error: "", body: body };
+  }
+
+  function addCommentArgs(workItemId, body) {
+    return { p_work_item_id: workItemId, p_body: body };
+  }
+
+  function safeFileName(name) {
+    var base = String(name || "").split(/[/\\]/).pop();
+    base = base.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+/, "").replace(/^\.+/, "");
+    if (!base || base === "." || base === ".." || base.length > 255 || base.indexOf("..") >= 0) return "";
+    return base;
+  }
+
+  function safeTargetId(id) {
+    var v = String(id || "");
+    if (!v || /[\\/]/.test(v) || v.indexOf("..") >= 0 || v.length > 80) return "";
+    return v;
+  }
+
+  function validateAttachment(file, target) {
+    var src = file || {};
+    var where = target || {};
+    var mime = String(src.type || src.mime || "");
+    var size = Number(src.size);
+    var name = safeFileName(src.name);
+    var ticketId = where.ticketId ? safeTargetId(where.ticketId) : "";
+    var workItemId = where.workItemId ? safeTargetId(where.workItemId) : "";
+    var path;
+    if (ATTACHMENT_MIMES.indexOf(mime) < 0) return { ok: false, error: "This file type is not allowed." };
+    if (!size || size < 1 || size > ATTACHMENT_MAX) return { ok: false, error: "File must be 10 MB or smaller." };
+    if (!name) return { ok: false, error: "File name is not valid." };
+    if ((ticketId && workItemId) || (!ticketId && !workItemId)) return { ok: false, error: "Choose a ticket or a work item." };
+    path = (ticketId ? "tickets/" + ticketId + "/" : "work-items/" + workItemId + "/") + name;
+    if (path.indexOf("..") >= 0) return { ok: false, error: "File path is not valid." };
+    return { ok: true, error: "", path: path, fileName: name, mime: mime, size: size, ticketId: ticketId || null, workItemId: workItemId || null };
+  }
+
+  function registerAttachmentArgs(file) {
+    var src = file || {};
+    return {
+      p_storage_path: src.path,
+      p_file_name: src.fileName,
+      p_mime_type: src.mime,
+      p_size_bytes: src.size,
+      p_ticket_id: src.ticketId || null,
+      p_work_item_id: src.workItemId || null
+    };
+  }
+
+  function listAttachmentsArgs(target) {
+    var src = target || {};
+    return { p_ticket_id: src.ticketId || null, p_work_item_id: src.workItemId || null };
+  }
+
+  function workloadRows(data) {
+    return asRows(data).map(function (row) {
+      var src = row || {};
+      return {
+        staffId: src.staff_id,
+        email: src.email || "",
+        role: src.role || "",
+        openTickets: asCount(src.open_tickets),
+        overdueTickets: asCount(src.overdue_tickets),
+        openWorkItems: asCount(src.open_work_items),
+        overdueWorkItems: asCount(src.overdue_work_items)
+      };
+    });
+  }
+
+  function listReleasesArgs(filters) {
+    var src = filters || {};
+    return { p_service_id: src.serviceId || null, p_environment: src.environment || null };
+  }
+
+  function validateRelease(input) {
+    var src = input || {};
+    var errors = [];
+    var environment = String(src.environment || "").trim();
+    var status = String(src.status || "planned").trim();
+    var notes = String(src.releaseNotes == null ? "" : src.releaseNotes).trim();
+    var rollback = String(src.rollbackNote == null ? "" : src.rollbackNote).trim();
+    var sha = String(src.commitSha == null ? "" : src.commitSha).trim();
+    var pr = optionalHttps(src.prUrl, "Pull request link");
+    var deploy = optionalHttps(src.deployUrl, "Deploy link");
+    if (!src.serviceId) errors.push("Choose a service.");
+    if (RELEASE_ENVS.indexOf(environment) < 0) errors.push("Choose an environment.");
+    if (RELEASE_STATUSES.indexOf(status) < 0) errors.push("Choose a status.");
+    if (!pr.ok) errors.push(pr.error);
+    if (!deploy.ok) errors.push(deploy.error);
+    if (notes.length > 8000) errors.push("Release notes must be 8000 characters or fewer.");
+    if (rollback.length > 4000) errors.push("Rollback note must be 4000 characters or fewer.");
+    if (sha.length > 64) errors.push("Commit SHA must be 64 characters or fewer.");
+    return {
+      ok: errors.length === 0,
+      errors: errors,
+      serviceId: src.serviceId || null,
+      environment: environment,
+      status: status,
+      workItemId: src.workItemId || null,
+      prUrl: pr.value,
+      commitSha: sha || null,
+      deployUrl: deploy.value,
+      releaseNotes: notes || null,
+      verificationChecklist: Array.isArray(src.verificationChecklist) ? src.verificationChecklist : [],
+      rollbackNote: rollback || null,
+      deployedAt: src.deployedAt ? brisbaneInputToIso(src.deployedAt) : null
+    };
+  }
+
+  function createReleaseArgs(item) {
+    var src = item || {};
+    return {
+      p_service_id: src.serviceId,
+      p_environment: src.environment,
+      p_status: src.status || "planned",
+      p_work_item_id: src.workItemId || null,
+      p_pr_url: src.prUrl || null,
+      p_commit_sha: src.commitSha || null,
+      p_deploy_url: src.deployUrl || null,
+      p_release_notes: src.releaseNotes || null,
+      p_verification_checklist: src.verificationChecklist || [],
+      p_rollback_note: src.rollbackNote || null,
+      p_deployed_at: src.deployedAt || null
+    };
+  }
+
+  function updateReleaseArgs(item) {
+    var src = item || {};
+    return {
+      p_id: src.id,
+      p_status: src.status || null,
+      p_pr_url: src.prUrl || null,
+      p_commit_sha: src.commitSha || null,
+      p_deploy_url: src.deployUrl || null,
+      p_release_notes: src.releaseNotes || null,
+      p_verification_checklist: src.verificationChecklist == null ? null : src.verificationChecklist,
+      p_rollback_note: src.rollbackNote || null,
+      p_deployed_at: src.deployedAt || null
+    };
+  }
+
+  function validateMaintenance(input) {
+    var src = input || {};
+    var errors = [];
+    var title = String(src.title == null ? "" : src.title).trim();
+    var cadence = String(src.cadence || "").trim();
+    var owner = String(src.ownerBot || "").trim();
+    var due = src.nextDueAt ? brisbaneInputToIso(src.nextDueAt) : null;
+    if (!src.serviceId) errors.push("Choose a service.");
+    if (!title) errors.push("Title is required.");
+    else if (title.length > 300) errors.push("Title must be 300 characters or fewer.");
+    if (CADENCES.indexOf(cadence) < 0) errors.push("Choose a cadence.");
+    if (!owner || HANDOFF_BOTS.indexOf(owner) < 0) errors.push("Choose an owner bot.");
+    if (!due) errors.push("Next due is required.");
+    return {
+      ok: errors.length === 0,
+      errors: errors,
+      id: src.id || null,
+      serviceId: src.serviceId || null,
+      title: title,
+      cadence: cadence,
+      checklist: Array.isArray(src.checklist) ? src.checklist : [],
+      defaultAssignee: src.defaultAssignee || null,
+      ownerBot: owner,
+      nextDueAt: due,
+      enabled: src.enabled !== false
+    };
+  }
+
+  function upsertMaintenanceArgs(item) {
+    var src = item || {};
+    return {
+      p_id: src.id || null,
+      p_service_id: src.serviceId || null,
+      p_title: src.title || null,
+      p_cadence: src.cadence || null,
+      p_checklist: src.checklist || [],
+      p_default_assignee: src.defaultAssignee || null,
+      p_owner_bot: src.ownerBot || null,
+      p_next_due_at: src.nextDueAt || null,
+      p_enabled: src.enabled !== false
+    };
+  }
+
+  function maintenanceResultLabel(count) {
+    var n = Number(count);
+    if (isNaN(n) || n < 0) n = 0;
+    if (n === 1) return "Created 1 maintenance work item.";
+    return "Created " + n + " maintenance work items.";
+  }
+
+  function validateStep(value) {
+    var raw = value == null || value === "" ? "1" : String(value).trim();
+    var n;
+    if (!/^\d+$/.test(raw)) return { ok: false, error: "Step must be between 1 and 20.", value: null };
+    n = Number(raw);
+    if (n < 1 || n > 20) return { ok: false, error: "Step must be between 1 and 20.", value: null };
+    return { ok: true, error: "", value: n };
+  }
+
+  function createWorkItemHandoffArgs(input) {
+    var src = input || {};
+    return {
+      p_work_item_id: src.workItemId,
+      p_bot: src.bot,
+      p_ask: src.ask,
+      p_priority: src.priority === true,
+      p_destructive: src.destructive === true,
+      p_parent_handoff_id: src.parentHandoffId || null,
+      p_step_order: src.stepOrder == null ? 1 : src.stepOrder
+    };
+  }
+
+  function resultLinkItems(links) {
+    var src = links && typeof links === "object" ? links : {};
+    var items = [];
+    RESULT_LINK_FIELDS.forEach(function (field) {
+      var href = httpsUrl(src[field.key]);
+      if (href) items.push({ key: field.key, label: field.label, href: href });
+    });
+    var evidence = [];
+    if (Array.isArray(src.evidence_paths)) {
+      src.evidence_paths.forEach(function (value) {
+        var href = httpsUrl(value);
+        if (href) evidence.push(href);
+      });
+    }
+    evidence.forEach(function (href, index) {
+      items.push({ key: "evidence_paths", label: evidence.length === 1 ? "Evidence" : "Evidence " + (index + 1), href: href });
+    });
+    return items;
+  }
+
+  function handoffTargetLabel(handoff) {
+    if (!handoff) return "";
+    if (handoff.workItemId) return "Work item: " + (handoff.workItemTitle || "Work item");
+    if (handoff.ticketNumber) return "Ticket: " + handoff.ticketNumber;
+    if (handoff.ticketId) return "Ticket";
+    return "";
   }
 
   function ownerBotFor(ticket, siteBots) {
@@ -254,7 +812,15 @@
       decidedAt: src.decided_at || null,
       decisionNote: src.decision_note || "",
       stale: src.is_stale === true,
-      ageMinutes: src.age_minutes == null || src.age_minutes === "" ? null : Number(src.age_minutes)
+      ageMinutes: src.age_minutes == null || src.age_minutes === "" ? null : Number(src.age_minutes),
+      workItemId: src.work_item_id || null,
+      workItemTitle: src.work_item_title || "",
+      serviceId: src.service_id || null,
+      serviceName: src.service_name || "",
+      resultLinks: src.result_links && typeof src.result_links === "object" ? src.result_links : {},
+      parentHandoffId: src.parent_handoff_id || null,
+      stepOrder: src.step_order == null || src.step_order === "" ? null : Number(src.step_order),
+      progressNote: src.progress_note || ""
     };
   }
 
@@ -414,6 +980,57 @@
     requeueHandoffArgs: requeueHandoffArgs,
     chatReplyArgs: chatReplyArgs,
     emailReplyArgs: emailReplyArgs,
-    invokeMessage: invokeMessage
+    invokeMessage: invokeMessage,
+    SERVICE_TYPES: SERVICE_TYPES,
+    SERVICE_TYPE_LABELS: SERVICE_TYPE_LABELS,
+    HEALTH_STATUSES: HEALTH_STATUSES,
+    WORK_KINDS: WORK_KINDS,
+    WORK_STATUSES: WORK_STATUSES,
+    WORK_PRIORITIES: WORK_PRIORITIES,
+    RELEASE_ENVS: RELEASE_ENVS,
+    RELEASE_STATUSES: RELEASE_STATUSES,
+    CADENCES: CADENCES,
+    ATTACHMENT_MIMES: ATTACHMENT_MIMES,
+    ATTACHMENT_MAX: ATTACHMENT_MAX,
+    serviceTypeLabel: serviceTypeLabel,
+    healthClass: healthClass,
+    asCount: asCount,
+    countPhrase: countPhrase,
+    serviceNeedsAttention: serviceNeedsAttention,
+    filterServices: filterServices,
+    groupServices: groupServices,
+    lastReleaseLabel: lastReleaseLabel,
+    serviceRollup: serviceRollup,
+    expiryPhrase: expiryPhrase,
+    httpsUrl: httpsUrl,
+    optionalHttps: optionalHttps,
+    brisbaneInputToIso: brisbaneInputToIso,
+    listServicesArgs: listServicesArgs,
+    validateHealth: validateHealth,
+    recordHealthArgs: recordHealthArgs,
+    listWorkItemsArgs: listWorkItemsArgs,
+    filterWorkItems: filterWorkItems,
+    validateWorkItem: validateWorkItem,
+    createWorkItemArgs: createWorkItemArgs,
+    updateWorkItemArgs: updateWorkItemArgs,
+    addChecklistItem: addChecklistItem,
+    toggleChecklistItem: toggleChecklistItem,
+    validateComment: validateComment,
+    addCommentArgs: addCommentArgs,
+    validateAttachment: validateAttachment,
+    registerAttachmentArgs: registerAttachmentArgs,
+    listAttachmentsArgs: listAttachmentsArgs,
+    workloadRows: workloadRows,
+    listReleasesArgs: listReleasesArgs,
+    validateRelease: validateRelease,
+    createReleaseArgs: createReleaseArgs,
+    updateReleaseArgs: updateReleaseArgs,
+    validateMaintenance: validateMaintenance,
+    upsertMaintenanceArgs: upsertMaintenanceArgs,
+    maintenanceResultLabel: maintenanceResultLabel,
+    validateStep: validateStep,
+    createWorkItemHandoffArgs: createWorkItemHandoffArgs,
+    resultLinkItems: resultLinkItems,
+    handoffTargetLabel: handoffTargetLabel
   };
 });
