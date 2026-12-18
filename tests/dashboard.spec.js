@@ -2343,7 +2343,15 @@ function missionV2() {
     ["INFRA_GHPAGES", "GitHub Pages", "Repo Desk", "healthy"],
     ["INFRA_RESEND", "Resend", "Server Desk", "healthy"],
     ["INFRA_SUPABASE", "Supabase", "Server Desk", "healthy"],
-    ["INFRA_LOVABLE", "Lovable", "Grok Lovable", "healthy"]
+    ["INFRA_LOVABLE", "Lovable", "Grok Lovable", "healthy"],
+    ["HOLISTICSCRIPTS", "Holistic Scripts", "Holistic Scripts", "healthy"],
+    ["AUSSIEANGLER", "Aussie Angler", "Aussie Angler Desk", "healthy"],
+    ["DMED", "DoctorMatch ED", "DoctorMatch Leads", "healthy"],
+    ["DMWEIGHT", "DoctorMatch Weight", "DoctorMatch Leads", "healthy"],
+    ["DMHAIR", "DoctorMatch Hair", "DoctorMatch Leads", "healthy"],
+    ["DMLIBIDO", "DoctorMatch Libido", "DoctorMatch Leads", "healthy"],
+    ["MYOSPOTS", "MYOSPOTS Demo", "MYOSPOTS", "healthy"],
+    ["ORIENTFREIGHT", "Orient Freight", "Orient Freight Desk", "healthy"]
   ];
   const services = catalog.map((row, index) => {
     const paused = row[3] === "paused";
@@ -2638,10 +2646,27 @@ test("mission control v2 switches brain, wallboard and fleet flow", async ({ pag
   await expect(page.locator("#mc-panel-brain")).toBeHidden();
   await expect.poll(() => page.evaluate(() => location.search)).toContain("view=wallboard");
   await expect.poll(() => page.evaluate(() => location.search)).toContain("tab=mission");
-  for (const name of ["Arke", "Lead Pages", "Health & Medical", "Fligno & Platforms", "Infrastructure"]) {
+  await expect(page.locator("#mc-tab-wallboard")).toHaveText("Service Wallboard");
+  for (const name of ["Arke", "Lead Pages", "Health & Medical", "Fligno & Platforms", "Infrastructure", "Musk Fleet"]) {
     await expect(page.locator("#mc-wall-groups").getByRole("heading", { name: name, exact: true })).toBeVisible();
   }
-  await expect(page.locator(".mc-tile")).toHaveCount(27);
+  await expect(page.locator(".mc-tile")).toHaveCount(35);
+  const muskServices = [
+    ["svc:svc-holisticscripts", "Holistic Scripts", "HOLISTICSCRIPTS", "Holistic Scripts"],
+    ["svc:svc-aussieangler", "Aussie Angler", "AUSSIEANGLER", "Aussie Angler Desk"],
+    ["svc:svc-dmed", "DoctorMatch ED", "DMED", "DoctorMatch Leads"],
+    ["svc:svc-dmweight", "DoctorMatch Weight", "DMWEIGHT", "DoctorMatch Leads"],
+    ["svc:svc-dmhair", "DoctorMatch Hair", "DMHAIR", "DoctorMatch Leads"],
+    ["svc:svc-dmlibido", "DoctorMatch Libido", "DMLIBIDO", "DoctorMatch Leads"],
+    ["svc:svc-myospots", "MYOSPOTS Demo", "MYOSPOTS", "MYOSPOTS"],
+    ["svc:svc-orientfreight", "Orient Freight", "ORIENTFREIGHT", "Orient Freight Desk"]
+  ];
+  for (const [id, name, code, owner] of muskServices) {
+    const tile = page.locator(`[data-service-id='${id}']`);
+    await expect(tile).toContainText(name);
+    await expect(tile).toContainText(code);
+    await expect(tile).toContainText(owner);
+  }
   await expect(page.locator("#mc-wall-groups")).toContainText("1 down");
   await expect(page.locator("[data-service-id='svc:svc-arkehelp'] .mc-spark")).toBeVisible();
   await expect(page.locator("[data-service-id='svc:svc-arkehelp']")).toContainText("ms");
@@ -2660,7 +2685,7 @@ test("mission control v2 switches brain, wallboard and fleet flow", async ({ pag
   await expect(page.locator(".mc-tile")).toHaveCount(1);
   await expect(page.locator(".mc-tile")).toContainText("Paused");
   await page.locator("#mc-wall-q").fill("");
-  await expect(page.locator(".mc-tile")).toHaveCount(27);
+  await expect(page.locator(".mc-tile")).toHaveCount(35);
   await expect(page.locator("#mc-feed-list img")).toHaveCount(0);
   expect(await page.evaluate(() => window.__mcxss)).toBeUndefined();
   await shotMissionV2(page, "mission-wallboard-desktop.png");
@@ -2674,6 +2699,32 @@ test("mission control v2 switches brain, wallboard and fleet flow", async ({ pag
   }
   await expect(page.locator("[data-flow-id='flow:tickets']")).toBeVisible();
   await expect(page.locator("[data-flow-id='flow:ledger']")).toBeVisible();
+  await expect(page.locator("#mc-panel-flow [data-flow-id='bot:Musk']")).toBeVisible();
+  await expect(page.locator("#mc-panel-flow [data-flow-id='group:musk']")).toContainText("Musk Fleet");
+  const muskBots = [
+    "Musk",
+    "Holistic Scripts",
+    "Aussie Angler Desk",
+    "SEO & AEO Desk",
+    "Bti 2",
+    "DoctorMatch Leads",
+    "dr eggbot",
+    "MYOSPOTS",
+    "Team Messenger",
+    "Deck & Video Studio",
+    "Lovable Dev",
+    "AEO Tracker",
+    "Orient Freight Desk",
+    "SWE",
+    "Reuben Desk"
+  ];
+  const flowLabels = await page.locator("#mc-panel-flow .mc-node-label").allTextContents();
+  for (const name of muskBots) expect(flowLabels).toContain(name);
+  const present = await page.evaluate((names) => {
+    const brain = document.getElementById("mc-canvas").__brain;
+    return names.every((name) => brain.hasNode("bot:" + name));
+  }, muskBots);
+  expect(present).toBe(true);
   await expect(page.locator("[data-flow-id='group:health'] .mc-healthdot")).toHaveClass(/is-down/);
   await expect.poll(() => page.locator("#mc-panel-flow .mc-ribbon").count()).toBeGreaterThan(3);
   await expect(page.locator("#mc-motion")).toHaveText("Resume motion");
@@ -2692,8 +2743,35 @@ test("mission control v2 switches brain, wallboard and fleet flow", async ({ pag
   await expect(page.locator("#mc-inspector-body")).toContainText("Aliquot");
   const red = await page.locator("#mc-panel-flow .mc-ribbon").evaluateAll((nodes) => nodes.some((node) => node.getAttribute("stroke") === "#EF4444"));
   expect(red).toBe(true);
+  await page.locator("[data-flow-id='bot:Musk']").click();
+  await expect(page.locator("#mc-inspector-body").getByRole("heading", { name: "Musk", exact: true })).toBeVisible();
+  await page.locator("[data-flow-id='group:musk']").click();
+  await expect(page.locator("#mc-inspector-body").getByRole("heading", { name: "Musk Fleet", exact: true })).toBeVisible();
+  await expect(page.locator("#mc-inspector-body")).toContainText("Holistic Scripts");
+  await expect(page.locator("#mc-inspector-body")).toContainText("Orient Freight");
   await pauseMission(page);
   await shotMissionV2(page, "mission-flow-desktop.png");
+
+  await expect.poll(() => page.locator("#mbot option").count()).toBe(35);
+  await expect.poll(() => page.locator("#whbot option").count()).toBe(35);
+  const ownerBots = await page.locator("#mbot option").evaluateAll((nodes) => nodes.map((node) => node.value));
+  const handoffBots = await page.locator("#whbot option").evaluateAll((nodes) => nodes.map((node) => node.value));
+  for (const name of muskBots) {
+    expect(ownerBots).toContain(name);
+    expect(handoffBots).toContain(name);
+  }
+  expect(new Set(ownerBots).size).toBe(ownerBots.length);
+  await showNav(page, /^Services/);
+  await page.getByRole("button", { name: "New service" }).click();
+  await expect(page.locator("#svcbot")).toBeVisible();
+  const serviceBots = await page.locator("#svcbot option").evaluateAll((nodes) => nodes.map((node) => node.value).filter(Boolean));
+  for (const name of muskBots) expect(serviceBots).toContain(name);
+  await page.locator("#svceditclose").click();
+  await showNav(page, /^Tickets/);
+  await page.getByRole("cell", { name: "HD-ALI-001" }).click();
+  await expect(page.locator("#dsub")).toHaveText("Cannot sign in");
+  const ticketBots = await page.locator("#hbot option").evaluateAll((nodes) => nodes.map((node) => node.value));
+  for (const name of muskBots) expect(ticketBots).toContain(name);
   expect(errors).toEqual([]);
 });
 
@@ -2701,7 +2779,9 @@ test("mission view deep links keep ticket and tab routes", async ({ page }) => {
   await openDashboard(page, { mission: missionV2(), services: phaseServices() }, "/admin/?tab=mission&view=wallboard", true, { home: true });
   await expect(page.locator("#mc-panel-wallboard")).toBeVisible();
   await expect(page.locator("#mc-panel-brain")).toBeHidden();
-  await expect(page.locator(".mc-tile")).toHaveCount(27);
+  await expect(page.locator("#mc-tab-wallboard")).toHaveText("Service Wallboard");
+  await expect(page.locator(".mc-tile")).toHaveCount(35);
+  await expect(page.locator("#mc-wall-groups").getByRole("heading", { name: "Musk Fleet", exact: true })).toBeVisible();
   await page.goto("/admin/?tab=mission&view=flow");
   await expect(page.locator("#app")).toBeVisible();
   await expect(page.locator("#mc-panel-flow")).toBeVisible();
@@ -2730,13 +2810,33 @@ test.describe("mission control v2 at 390px", () => {
     expect(canvas.width).toBeGreaterThan(100);
     expect(canvas.width).toBeLessThanOrEqual(390);
     await expectNoOverflow(page);
+    const muskBots = ["Musk", "Holistic Scripts", "Aussie Angler Desk", "SEO & AEO Desk", "Bti 2", "DoctorMatch Leads", "dr eggbot", "MYOSPOTS", "Team Messenger", "Deck & Video Studio", "Lovable Dev", "AEO Tracker", "Orient Freight Desk", "SWE", "Reuben Desk"];
+    const brainHas = await page.evaluate((names) => {
+      const brain = document.getElementById("mc-canvas").__brain;
+      return names.every((name) => brain.hasNode("bot:" + name));
+    }, muskBots);
+    expect(brainHas).toBe(true);
     await page.locator("#mc-tab-wallboard").click();
-    await expect(page.locator(".mc-tile").first()).toBeVisible();
+    await expect(page.locator("#mc-tab-wallboard")).toHaveText("Service Wallboard");
+    await expect(page.locator(".mc-tile")).toHaveCount(35);
+    await expect(page.locator("#mc-wall-groups").getByRole("heading", { name: "Musk Fleet", exact: true })).toBeVisible();
+    await expect(page.locator("[data-service-id='svc:svc-holisticscripts']")).toContainText("HOLISTICSCRIPTS");
+    await expect(page.locator("[data-service-id='svc:svc-orientfreight']")).toContainText("Orient Freight");
     await expectNoOverflow(page);
     await page.locator("#mc-tab-flow").click();
     await expect(page.locator("#mc-panel-flow")).toBeVisible();
+    await expect(page.locator("#mc-panel-flow [data-flow-id='bot:Musk']")).toBeVisible();
+    await expect(page.locator("#mc-panel-flow [data-flow-id='group:musk']")).toContainText("Musk Fleet");
+    const flowLabels = await page.locator("#mc-panel-flow .mc-node-label").allTextContents();
+    for (const name of muskBots) expect(flowLabels).toContain(name);
     await expect.poll(() => page.locator("#mc-panel-flow .mc-ribbon").count()).toBeGreaterThan(0);
     await expectNoOverflow(page);
+    const ownerBots = await page.locator("#mbot option").evaluateAll((nodes) => nodes.map((node) => node.value));
+    const handoffBots = await page.locator("#whbot option").evaluateAll((nodes) => nodes.map((node) => node.value));
+    for (const name of muskBots) {
+      expect(ownerBots).toContain(name);
+      expect(handoffBots).toContain(name);
+    }
     await page.locator("#mc-tab-wallboard").click();
     await page.locator("#v-mission").scrollIntoViewIfNeeded();
     await pauseMission(page);

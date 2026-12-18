@@ -31,7 +31,22 @@
     "Server Desk",
     "Grok Lovable",
     "Cursor Desk",
-    "Repo Desk"
+    "Repo Desk",
+    "Musk",
+    "Holistic Scripts",
+    "Aussie Angler Desk",
+    "SEO & AEO Desk",
+    "Bti 2",
+    "DoctorMatch Leads",
+    "dr eggbot",
+    "MYOSPOTS",
+    "Team Messenger",
+    "Deck & Video Studio",
+    "Lovable Dev",
+    "AEO Tracker",
+    "Orient Freight Desk",
+    "SWE",
+    "Reuben Desk"
   ];
   var SERVICE_TYPES = ["arke_product", "client_platform", "lead_site", "shared_infra"];
   var SERVICE_CODE = /^[A-Z0-9_]{2,40}$/;
