@@ -2,22 +2,27 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FAQ | Arke Online Support</title>
 <style>
 :root{--bg:#f3f7f8;--card:#fff;--ink:#14262e;--mute:#4c606a;--accent:#0f6a7e;--accent-d:#0b5263;--accent-l:#e3f1f4;--line:#d3dfe3;--r:12px}
 *{box-sizing:border-box}
-body{margin:0;font:1rem/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:1rem/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);overflow-wrap:break-word}
 a{color:var(--accent)}
 :focus-visible{outline:3px solid #f5a524;outline-offset:2px}
 .top{background:var(--card);border-bottom:1px solid var(--line)}
-.top div{max-width:720px;margin:0 auto;padding:.9rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:1rem}
-.brand{font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:.55rem;color:var(--ink);text-decoration:none}
-.dot{width:.9rem;height:.9rem;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-l)}
-main{max-width:720px;margin:0 auto;padding:1.5rem 1rem 3rem}
+.bar{max-width:720px;margin:0 auto;padding:.5rem max(1rem,env(safe-area-inset-right)) .5rem max(1rem,env(safe-area-inset-left));display:flex;align-items:center;justify-content:space-between;gap:.5rem .75rem;flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:.55rem;color:var(--ink);text-decoration:none;min-height:44px;min-width:0;max-width:100%}
+.dot{width:.9rem;height:.9rem;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-l);flex:0 0 auto}
+.nav{display:flex;align-items:center;justify-content:flex-end;gap:.35rem;margin-left:auto;flex-wrap:wrap}
+.top a.l{font-size:.95rem;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 .75rem;white-space:nowrap;text-decoration:none;border-radius:999px}
+.top a.staff{background:var(--accent);color:#fff;font-weight:600;padding:0 .9rem}
+.top a.staff:hover{background:var(--accent-d)}
+main{max-width:720px;margin:0 auto;padding:1.5rem max(1rem,env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left))}
 h1{font-size:clamp(1.6rem,5vw,2.1rem);line-height:1.2;letter-spacing:-.02em;margin:.5rem 0 .4rem}
 .lead{color:var(--mute);margin:0 0 1.25rem}
-#q{width:100%;padding:.75rem .9rem;border:1px solid #8aa0a9;border-radius:999px;font:inherit;min-height:46px;background:#fff;color:var(--ink)}
+#q{width:100%;max-width:100%;padding:.75rem .9rem;border:1px solid #8aa0a9;border-radius:999px;font:inherit;font-size:16px;min-height:46px;background:#fff;color:var(--ink)}
 #q:focus{border-color:var(--accent);outline:3px solid #f5a524;outline-offset:0}
 h2{margin:2rem 0 .6rem;font-size:1.15rem;letter-spacing:-.01em}
 .prod{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
@@ -33,13 +38,15 @@ details p{margin:0;padding:.8rem 1rem 1rem;color:var(--mute)}
 .none{color:var(--mute);margin-top:1.5rem}
 .help{margin-top:2rem;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1.25rem}
 .help h2{margin-top:0}
-.btn{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font-weight:600;padding:.75rem 1.4rem;border-radius:999px;min-height:46px}
+.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:#fff;text-decoration:none;font-weight:600;padding:.75rem 1.4rem;border-radius:999px;min-height:46px}
 .btn:hover{background:var(--accent-d)}
-footer{text-align:center;color:var(--mute);padding:0 1rem 2rem;font-size:.9rem}
+footer{text-align:center;color:var(--mute);padding:0 max(1rem,env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left));font-size:.9rem}
+.fnav{display:flex;justify-content:center;flex-wrap:wrap;gap:.25rem .5rem;margin:.15rem 0 0}
+.fnav a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 .7rem}
 </style>
 </head>
 <body>
-<div class="top"><div><a class="brand" href="/"><span class="dot" aria-hidden="true"></span>Arke Online Support</a><a href="/">Contact form</a></div></div>
+<div class="top"><div class="bar"><a class="brand" href="/"><span class="dot" aria-hidden="true"></span>Arke Online Support</a><nav class="nav" aria-label="Site"><a class="l" href="/">Contact form</a><a class="l staff" href="/admin/?signin=google">Staff sign in</a></nav></div></div>
 <main>
 <h1>Frequently asked questions</h1>
 <p class="lead">Quick answers for Arke Online Support.</p>
@@ -76,7 +83,7 @@ footer{text-align:center;color:var(--mute);padding:0 1rem 2rem;font-size:.9rem}
 <a class="btn" href="/#contact">Contact us</a>
 </div>
 </main>
-<footer><p>We reply within one business day (Brisbane time). <a href="/privacy">Privacy</a></p></footer>
+<footer><p>We reply within one business day (Brisbane time).</p><nav class="fnav" aria-label="Footer"><a href="/privacy">Privacy</a><a href="/admin/?signin=google">Staff sign in</a></nav></footer>
 <script>
 (function(){
 var q=document.getElementById("q"),secs=document.querySelectorAll("#list section"),none=document.getElementById("none");
