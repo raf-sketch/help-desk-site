@@ -6,6 +6,7 @@ const { test, expect } = require("@playwright/test");
 const mockJs = fs.readFileSync(path.join(__dirname, "supabase-mock.js"), "utf8");
 const shotDir = path.join(__dirname, "..", "docs", "screenshots", "1217-hd-1");
 const phaseDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-1");
+const phase3Dir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-3");
 
 function dashboardState(over) {
   const staff = [
@@ -206,6 +207,16 @@ async function openDashboard(page, over, path, expectApp, options) {
 async function shot(page, name) {
   fs.mkdirSync(shotDir, { recursive: true });
   await page.screenshot({ path: path.join(shotDir, name) });
+}
+
+async function shotPhase3(page, name, options) {
+  fs.mkdirSync(phase3Dir, { recursive: true });
+  await page.screenshot({ path: path.join(phase3Dir, name), fullPage: !(options && options.viewport) });
+}
+
+async function expectNoOverflow(page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
 }
 
 async function shotPhase(page, name) {
@@ -510,7 +521,7 @@ test("approvals reject requires a reason and destructive approve confirms", asyn
     await dialog.dismiss();
   });
   await page.getByRole("button", { name: "Approve" }).click();
-  expect(confirmed).toBe("This does not authorise the action. Raf still confirms destructive work in the bot's own chat.");
+  expect(confirmed).toBe("This does not authorise the action; Raf confirms in the bot chat");
   const afterDismiss = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_decide_handoff" && call.args.p_decision === "approved").length);
   expect(afterDismiss).toBe(0);
   page.once("dialog", (dialog) => dialog.accept());
@@ -796,7 +807,12 @@ test("create a work item, toggle its checklist, comment and upload a file", asyn
   await page.getByRole("button", { name: "Download notes.txt" }).click();
   await expect(page.locator("#wfiles a")).toHaveAttribute("href", /^https:\/\/example\.test\/signed\//);
   const stored = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "storage.upload" || call.name === "staff_register_attachment" || call.name === "storage.createSignedUrl").map((call) => ({ name: call.name, args: call.args })));
-  expect(stored[0].args.path).toMatch(/^work-items\/w-new-1\/notes\.txt$/);
+  expect(stored[0].args.path).toMatch(/^work-items\/w-new-1\/\d+-[A-Za-z0-9]+-notes\.txt$/);
+  expect(stored[1].args.p_file_name).toBe("notes.txt");
+  expect(stored[1].args.p_storage_path).toBe(stored[0].args.path);
+  expect(stored[2].args.options).toEqual({ download: "notes.txt" });
+  await page.getByRole("button", { name: "Download notes.txt" }).click();
+  await expect(page.locator("#wfiles a")).toHaveCount(1);
   expect(stored[0].args.bucket).toBe("work-attachments");
   expect(stored[1].args.p_mime_type).toBe("text/plain");
   expect(stored[1].args.p_size_bytes).toBe(5);
@@ -1021,4 +1037,371 @@ test("the admin page stays hidden when another origin frames it", async ({ page 
     parent.closeAllConnections();
     await new Promise((resolve) => parent.close(resolve));
   }
+});
+
+function phaseProject() {
+  return {
+    id: "prj-1",
+    service_id: "svc-aliquot",
+    service_code: "ALIQUOT",
+    service_name: "Aliquot",
+    name: "Sign in refresh",
+    summary: "Refresh the sign in journey.",
+    status: "active",
+    owner_id: "staff-owner",
+    owner_name: "owner@example.com",
+    target_date: "2026-12-31",
+    total_items: 4,
+    done_items: 1,
+    open_items: 2,
+    blocked_items: 1,
+    overdue_items: 1,
+    percent_complete: 25,
+    created_at: "2026-12-18T01:00:00.000Z",
+    updated_at: "2026-12-18T01:00:00.000Z"
+  };
+}
+
+test("projects list, service drill-down and add work item to a project", async ({ page }) => {
+  const project = phaseProject();
+  await openDashboard(page, { services: phaseServices(), projects: [project], workItems: [] }, null, true, { home: true });
+  await page.locator("nav").getByRole("button", { name: "Projects" }).click();
+  await expect(page.locator("#prows")).toContainText("Sign in refresh");
+  await expect(page.locator("#prows")).toContainText("25% complete");
+  await expect(page.locator("#prows")).toContainText("2 open, 1 blocked, 1 overdue");
+  await expect(page.locator("#prows")).toContainText("owner@example.com");
+  await expect(page.locator("#prows")).toContainText("2026-12-31");
+  await expect(page.locator("#prows [role=progressbar]")).toHaveAttribute("aria-valuenow", "25");
+  await shotPhase3(page, "projects.png");
+  await page.locator("nav").getByRole("button", { name: /^Services/ }).click();
+  await page.getByRole("button", { name: "Aliquot", exact: true }).click();
+  await page.locator("#stab-projects").click();
+  await expect(page.locator("#spanel")).toContainText("Sign in refresh");
+  await expect(page.locator("#spanel")).toContainText("25% complete");
+  await page.locator("#spanel").getByRole("button", { name: "Add work item to project" }).click();
+  await expect(page.locator("#v-work")).toBeVisible();
+  await expect(page.locator("#wproject")).toHaveValue("prj-1");
+  await expect(page.locator("#wservice")).toHaveValue("svc-aliquot");
+  await page.locator("#wkind").selectOption("bug");
+  await page.locator("#wtitle").fill("Reset copy for the project");
+  await page.getByRole("button", { name: "Create work item" }).click();
+  await expect(page.locator("#wmsg")).toHaveText("Work item created.");
+  const created = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_create_work_item").map((call) => call.args));
+  expect(created[0].p_project_id).toBe("prj-1");
+  expect(created[0].p_service_id).toBe("svc-aliquot");
+  expect(created[0].p_title).toBe("Reset copy for the project");
+});
+
+test("tickets and work items search and paginate on the server", async ({ page }) => {
+  const tickets = [];
+  for (let i = 1; i <= 55; i++) {
+    const n = String(i).padStart(3, "0");
+    tickets.push({
+      id: "p" + i,
+      number: "HD-P-" + n,
+      site_name: "Aliquot",
+      site_tag: "ALIQUOT",
+      site_code: "ALIQUOT",
+      type: "login",
+      status: "new",
+      subject: i === 55 ? "Zebra needle" : "Batch subject " + n,
+      updated_at: new Date(Date.UTC(2026, 11, 18, 0, 0, 55 - i)).toISOString(),
+      created_at: "2026-12-18T00:00:00.000Z",
+      channel: "email",
+      assigned_to: null,
+      requester_email: "alex@example.com",
+      routed_to: i === 1 ? "Aliquot Ops" : null,
+      routed_at: i === 1 ? "2026-12-18T01:00:00.000Z" : null,
+      routing_failed: i === 1
+    });
+  }
+  const workItems = [];
+  for (let i = 1; i <= 51; i++) {
+    workItems.push({
+      id: "ww" + i,
+      service_id: "svc-aliquot",
+      service_name: "Aliquot",
+      title: i === 51 ? "Last queued task" : "Task " + i,
+      description: i === 51 ? "unique quartz phrase" : "Ordinary description",
+      kind: "bug",
+      status: "backlog",
+      priority: "normal",
+      project_name: "Sign in refresh"
+    });
+  }
+  await openDashboard(page, { services: phaseServices(), tickets: tickets, workItems: workItems });
+  await expect(page.locator("#count")).toHaveText("Showing 1-50 of 55");
+  await expect(page.getByRole("cell", { name: "HD-P-001" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "HD-P-055" })).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "HD-P-001" }).locator("xpath=ancestor::tr")).toContainText("Routing failed");
+  await page.getByRole("cell", { name: "HD-P-001" }).click();
+  await expect(page.locator("#drouted")).toHaveText("Aliquot Ops");
+  await expect(page.locator("#droutedat")).toContainText("2026");
+  await page.locator("#dclose").click();
+  await page.locator("#tnext").click();
+  await expect(page.locator("#count")).toHaveText("Showing 51-55 of 55");
+  await expect(page.getByRole("cell", { name: "HD-P-055" })).toBeVisible();
+  await page.locator("#fq").fill("Zebra needle");
+  await expect(page.locator("#count")).toHaveText("Showing 1-1 of 1");
+  await expect(page.getByRole("cell", { name: "HD-P-055" })).toBeVisible();
+  const search = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_search_tickets" && call.args.p_query === "Zebra needle").map((call) => call.args));
+  expect(search[0].p_limit).toBe(50);
+  expect(search[0].p_offset).toBe(0);
+
+  await page.locator("nav").getByRole("button", { name: "Work items" }).click();
+  await expect(page.locator("#wcount")).toHaveText("Showing 1-50 of 51");
+  await expect(page.locator("#wrows")).toContainText("Task 1");
+  await expect(page.locator("#wrows")).not.toContainText("Last queued task");
+  await page.locator("#wnext").click();
+  await expect(page.locator("#wcount")).toHaveText("Showing 51-51 of 51");
+  await expect(page.locator("#wrows")).toContainText("Last queued task");
+  await page.locator("#wq").fill("unique quartz phrase");
+  await expect(page.locator("#wcount")).toHaveText("Showing 1-1 of 1");
+  const workSearch = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_search_work_items" && call.args.p_query === "unique quartz phrase").map((call) => call.args));
+  expect(workSearch[0].p_limit).toBe(50);
+  expect(workSearch[0].p_project_id).toBe(null);
+});
+
+test("service health history and expiry badges", async ({ page }) => {
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const services = phaseServices();
+  const aliquot = services.find((row) => row.id === "svc-aliquot");
+  aliquot.ssl_expires_at = new Date(now + 3 * day).toISOString();
+  aliquot.domain_expires_at = new Date(now + 20 * day).toISOString();
+  await openDashboard(page, {
+    services: services,
+    healthChecks: [{
+      id: "hc-1",
+      service_id: "svc-aliquot",
+      health_status: "degraded",
+      http_status: 503,
+      response_ms: 1800,
+      notes: "Home page was slow.",
+      checked_by_name: "owner@example.com",
+      checked_at: "2026-12-17T01:00:00.000Z"
+    }, {
+      id: "hc-old",
+      service_id: "svc-arke",
+      health_status: "healthy",
+      http_status: 200,
+      response_ms: 80,
+      notes: "Other service.",
+      checked_at: "2026-12-17T02:00:00.000Z"
+    }]
+  }, null, true, { home: true });
+  await page.getByRole("button", { name: "Aliquot", exact: true }).click();
+  await expect(page.locator("#svcbadges")).toContainText("SSL:");
+  await expect(page.locator("#svcbadges .b-expiry-red")).toContainText("SSL:");
+  await expect(page.locator("#svcbadges .b-amber")).toContainText("Domain:");
+  await expect(page.locator("#healthhistory")).toContainText("Home page was slow.");
+  await expect(page.locator("#healthhistory")).toContainText("503");
+  await expect(page.locator("#healthhistory")).toContainText("1800 ms");
+  await expect(page.locator("#healthhistory")).toContainText("Degraded");
+  await expect(page.locator("#healthhistory")).not.toContainText("Other service.");
+  const args = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_list_service_health_checks").map((call) => call.args));
+  expect(args[0]).toEqual({ p_service_id: "svc-aliquot", p_limit: 20 });
+  await shotPhase3(page, "service-health-history.png");
+});
+
+test("handoff events, close warning and destructive approval copy", async ({ page }) => {
+  await openDashboard(page, {
+    handoffEvents: [{
+      id: "ev-1",
+      handoff_id: "h1",
+      ticket_id: "t2",
+      bot: "Bloodwork Ops",
+      event_type: "proposed",
+      actor_type: "bot",
+      actor_label: "Bloodwork Ops",
+      note: "Internal handoff note",
+      created_at: "2026-12-16T01:06:00.000Z"
+    }, {
+      id: "ev-w",
+      handoff_id: "h-work",
+      work_item_id: "w1",
+      bot: "Repo Desk",
+      event_type: "in_progress",
+      actor_type: "staff",
+      actor_label: "owner@example.com",
+      note: "Internal work note",
+      created_at: "2026-12-17T01:05:00.000Z"
+    }],
+    services: phaseServices(),
+    workItems: [{
+      id: "w1",
+      service_id: "svc-aliquot",
+      service_name: "Aliquot",
+      title: "Refresh the sign in copy",
+      status: "in_progress",
+      kind: "change",
+      priority: "normal",
+      open_handoffs: 2,
+      checklist: []
+    }]
+  });
+  await page.evaluate(() => {
+    const ticket = window.__hdMock.tickets.find((row) => row.id === "t2");
+    ticket.open_handoffs = 2;
+  });
+  await page.locator("#fclear").click();
+  await page.getByRole("cell", { name: "HD-BLD-014" }).click();
+  await expect(page.locator("#hevents")).toContainText("Proposed");
+  await expect(page.locator("#hevents")).toContainText("Internal handoff note");
+  await expect(page.locator("#hevents")).toContainText("Bloodwork Ops");
+  let warning = "";
+  page.once("dialog", async (dialog) => {
+    warning = dialog.message();
+    await dialog.dismiss();
+  });
+  await page.locator("#dstatus").selectOption("closed");
+  expect(warning).toBe("This ticket still has open handoffs. Close it anyway?");
+  const statusCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_set_ticket_status").length);
+  expect(statusCalls).toBe(0);
+  await page.locator("#dclose").click();
+
+  await page.locator("nav").getByRole("button", { name: "Work items" }).click();
+  await page.getByRole("cell", { name: "Refresh the sign in copy" }).click();
+  await expect(page.locator("#wevents")).toContainText("Internal work note");
+  await expect(page.locator("#wevents")).toContainText("In progress");
+  await page.locator("#wstatus").selectOption("done");
+  let workWarning = "";
+  page.once("dialog", async (dialog) => {
+    workWarning = dialog.message();
+    await dialog.dismiss();
+  });
+  await page.getByRole("button", { name: "Save work item" }).click();
+  expect(workWarning).toBe("This work item still has open handoffs. Close it anyway?");
+  await expect(page.locator("#wmsg")).toHaveText("Status was not changed.");
+
+  await page.evaluate(() => { window.__hdMock.rpcError = { staff_create_handoff: "target_closed" }; });
+  await page.locator("nav").getByRole("button", { name: /^Tickets/ }).click();
+  await page.getByRole("cell", { name: "HD-ALI-001" }).click();
+  await page.locator("#hneeds").fill("Reset the sign in email.");
+  await page.getByRole("button", { name: "Send to bot" }).click();
+  await expect(page.locator("#hmsg")).toContainText("That ticket or work item is already closed.");
+  await expect(page.locator("#hmsg").getByRole("button", { name: "Retry" })).toBeVisible();
+  await page.evaluate(() => { delete window.__hdMock.rpcError; });
+  await page.locator("#hmsg").getByRole("button", { name: "Retry" }).click();
+  await expect(page.locator("#hmsg")).toHaveText("Handoff queued.");
+});
+
+test("staff alerts and soft disable stay on the update rpc", async ({ page }) => {
+  await openDashboard(page);
+  await page.locator("nav").getByRole("button", { name: "Staff" }).click();
+  await page.getByRole("checkbox", { name: "Notify agent@example.com about new tickets" }).check();
+  await expect(page.locator("#umsg")).toHaveText("New ticket alerts on.");
+  await page.getByRole("button", { name: "Disable agent@example.com" }).click();
+  await expect(page.locator("#umsg")).toHaveText("Staff member disabled.");
+  await expect(page.getByRole("button", { name: "Re-enable agent@example.com" })).toBeVisible();
+  const updates = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_update_staff_member").map((call) => call.args));
+  expect(updates).toEqual([
+    { p_staff_id: "staff-agent", p_notify_on_new_ticket: true },
+    { p_staff_id: "staff-agent", p_active: false }
+  ]);
+  const removed = await page.evaluate(() => (window.__hdMock.calls || []).filter((call) => call.op === "delete").length);
+  expect(removed).toBe(0);
+  await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
+});
+
+test("operations status is owner only and can generate due maintenance", async ({ page }) => {
+  await openDashboard(page, { services: phaseServices(), generateCount: 2 }, null, true, { home: true });
+  await expect(page.locator("#ops-card")).toBeVisible();
+  await expect(page.locator("#ops-card")).toContainText("Alerts timer: Off");
+  await expect(page.locator("#ops-card")).toContainText("Health check timer: Off");
+  await expect(page.locator("#ops-card")).toContainText("Handoff webhook: Off");
+  await expect(page.locator("#ops-card")).toContainText("2 due maintenance items");
+  await page.getByRole("button", { name: "Generate due maintenance items now" }).click();
+  await expect(page.locator("#ops-msg")).toHaveText("Created 2 maintenance work items.");
+  const generated = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_generate_due_maintenance").length);
+  expect(generated).toBe(1);
+});
+
+test("agents and viewers do not see operations status", async ({ page }) => {
+  await openDashboard(page, { email: "agent@example.com", userId: "auth-agent", services: phaseServices() }, null, true, { home: true });
+  await expect(page.locator("#v-services")).toBeVisible();
+  await expect(page.locator("#ops-card")).toBeHidden();
+  const agentCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_ops_status").length);
+  expect(agentCalls).toBe(0);
+  await page.goto("about:blank");
+  await openDashboard(page, { email: "viewer@example.com", userId: "auth-viewer", services: phaseServices() }, null, true, { home: true });
+  await expect(page.locator("#ops-card")).toBeHidden();
+});
+
+test("a viewer auto-refreshes, hides internal notes, and can retry stale counts", async ({ page }) => {
+  await openDashboard(page, {
+    email: "viewer@example.com",
+    userId: "auth-viewer",
+    failRpc: { staff_dashboard_counts: "forbidden" },
+    handoffEvents: [{
+      id: "ev-1",
+      handoff_id: "h1",
+      ticket_id: "t2",
+      bot: "Bloodwork Ops",
+      event_type: "proposed",
+      actor_type: "bot",
+      actor_label: "Bloodwork Ops",
+      note: "Internal handoff note",
+      created_at: "2026-12-16T01:06:00.000Z"
+    }]
+  });
+  await expect(page.locator("#livestate")).toHaveText("Auto-refreshing");
+  await expect(page.locator("#stalebanner")).toContainText("Counts may be out of date");
+  await page.getByRole("cell", { name: "HD-BLD-014" }).click();
+  await expect(page.locator("#handoffs")).toContainText("Proposed");
+  await expect(page.locator("#handoffs")).not.toContainText("Waiting on an owner to approve.");
+  await expect(page.locator("#handoffs")).not.toContainText("Bot note:");
+  await expect(page.locator("#hevents")).toContainText("Proposed");
+  await expect(page.locator("#hevents")).not.toContainText("Internal handoff note");
+  await expect(page.locator("#hform")).toBeHidden();
+  await page.locator("#dclose").click();
+  await page.evaluate(() => { delete window.__hdMock.failRpc; });
+  await page.locator("#staleretry").click();
+  await expect(page.locator("#count-new b")).toHaveText("4");
+  await expect(page.locator("#stalebanner")).toBeHidden();
+});
+
+test.describe("phase 2 at 390px", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("services, approvals, work items and projects do not overflow", async ({ page }) => {
+    await openDashboard(page, {
+      services: phaseServices(),
+      projects: [phaseProject()],
+      workItems: [{
+        id: "w1",
+        service_id: "svc-aliquot",
+        service_name: "Aliquot",
+        title: "Refresh the sign in copy",
+        status: "in_progress",
+        kind: "change",
+        priority: "normal",
+        checklist: []
+      }]
+    }, null, true, { home: true });
+    await expect(page.locator("#v-services")).toBeVisible();
+    await expectNoOverflow(page);
+    await page.locator("#menu").click();
+    await page.locator("nav").getByRole("button", { name: "Approvals" }).click();
+    await expect(page.locator("#qtitle")).toHaveText("Approvals");
+    await expectNoOverflow(page);
+    await page.locator("#menu").click();
+    await page.locator("nav").getByRole("button", { name: /^Tickets/ }).click();
+    await page.getByRole("cell", { name: "HD-BLD-014" }).click();
+    await expect(page.locator("#dpending")).toBeVisible();
+    await expect(page.locator("#dpending").getByRole("button", { name: "Approve" })).toBeVisible();
+    const pendingBox = await page.locator("#dpending").boundingBox();
+    const bodyBox = await page.locator("#dbody").boundingBox();
+    expect(pendingBox.y).toBeLessThan(bodyBox.y);
+    await expectNoOverflow(page);
+    await shotPhase3(page, "mobile-approvals-390.png", { viewport: true });
+    await page.locator("#dclose").click();
+    await page.locator("#menu").click();
+    await page.locator("nav").getByRole("button", { name: "Work items" }).click();
+    await expect(page.locator("#wrows")).toContainText("Refresh the sign in copy");
+    await expectNoOverflow(page);
+    await page.locator("#menu").click();
+    await page.locator("nav").getByRole("button", { name: "Projects" }).click();
+    await expect(page.locator("#prows")).toContainText("Sign in refresh");
+    await expectNoOverflow(page);
+  });
 });

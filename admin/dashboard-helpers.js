@@ -1,6 +1,6 @@
 /* Pure helpers for the staff dashboard.
-   Names match the 1217-hd-1 shared contract (17 Dec 2026)
-   and the 1218-hd-1 Phase 1 contract. */
+   Names match the 1217-hd-1 shared contract (17 Dec 2026),
+   the 1218-hd-1 Phase 1 contract, and the 1218-hd-3 Phase 2 contract. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -61,7 +61,22 @@
   var REALTIME_TABLES = ["tickets", "messages", "ticket_assignments", "ticket_handoffs"];
   var WAKE_NOTE = "A website cannot wake a bot and Help Desk relays queued requests.";
   var DESTRUCTIVE_NOTE = "Destructive actions still need Raf's own yes in the bot's chat.";
-  var DESTRUCTIVE_CONFIRM = "This does not authorise the action. Raf still confirms destructive work in the bot's own chat.";
+  var DESTRUCTIVE_CONFIRM = "This does not authorise the action; Raf confirms in the bot chat";
+  var HANDOFF_CLOSE_TICKET = "This ticket still has open handoffs. Close it anyway?";
+  var HANDOFF_CLOSE_WORK = "This work item still has open handoffs. Close it anyway?";
+  var STALE_COUNTS = "Counts may be out of date";
+  var LIVE_LABEL = "Live";
+  var VIEWER_LIVE_LABEL = "Auto-refreshing";
+  var PROJECT_STATUSES = ["planned", "active", "on_hold", "done", "cancelled"];
+  var RPC_ERRORS = {
+    forbidden: "You do not have permission to do that.",
+    not_proposed: "This handoff is not waiting for a decision.",
+    invalid_assignee: "Choose an active staff member.",
+    invalid_transition: "That status change is not allowed.",
+    target_closed: "That ticket or work item is already closed.",
+    last_owner: "You need to keep at least one active owner.",
+    cannot_deactivate_self: "You cannot disable your own access."
+  };
   var COUNT_FIELDS = [
     { id: "count-new", label: "New", key: "new" },
     { id: "count-assigned", label: "Assigned", key: "assigned" },
@@ -155,7 +170,7 @@
       if (o.assignedToMe && !isAssignedToMe(ticket, o.me)) return false;
       if (!matchesAge(ticket, o.age, now)) return false;
       if (q) {
-        var hay = [ticket.number, ticket.requester_email, ticket.requester_name, ticket.subject, ticket.site_name, ticket.site_text].join(" ").toLowerCase();
+        var hay = [ticket.number, ticket.requester_email, ticket.customer_email, ticket.requester_name, ticket.subject, ticket.site_name, ticket.site_text, ticket.site_code].join(" ").toLowerCase();
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
@@ -225,6 +240,7 @@
     if (s === "in_progress") return "In progress";
     if (s === "waiting_review") return "Waiting review";
     if (s === "rolled_back") return "Rolled back";
+    if (s === "on_hold") return "On hold";
     if (!s) return "Update";
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
@@ -451,13 +467,14 @@
       dueAt: src.dueAt ? brisbaneInputToIso(src.dueAt) : null,
       clearDueAt: src.clearDueAt === true,
       ticketId: src.ticketId || null,
+      projectId: src.projectId || null,
       checklist: Array.isArray(src.checklist) ? src.checklist : []
     };
   }
 
   function createWorkItemArgs(item) {
     var src = item || {};
-    return {
+    var args = {
       p_service_id: src.serviceId,
       p_kind: src.kind,
       p_title: src.title,
@@ -468,11 +485,13 @@
       p_checklist: src.checklist || [],
       p_ticket_id: src.ticketId || null
     };
+    if (src.projectId) args.p_project_id = src.projectId;
+    return args;
   }
 
   function updateWorkItemArgs(item) {
     var src = item || {};
-    return {
+    var args = {
       p_id: src.id,
       p_status: src.status || null,
       p_priority: src.priority || null,
@@ -484,6 +503,9 @@
       p_description: src.description == null ? null : src.description,
       p_checklist: src.checklist == null ? null : src.checklist
     };
+    if (src.projectId) args.p_project_id = src.projectId;
+    if (src.clearProject) args.p_clear_project = true;
+    return args;
   }
 
   function checklistId() {
@@ -929,6 +951,264 @@
     return typeof message === "string" && message ? message : "Could not send the reply.";
   }
 
+  function blankText(value) {
+    var v = value == null ? "" : String(value).trim();
+    return v ? v : null;
+  }
+
+  function clampLimit(value, fallback) {
+    var n = Number(value);
+    if (value == null || value === "" || !isFinite(n)) n = fallback == null ? 50 : fallback;
+    n = Math.floor(n);
+    if (n < 1) return 1;
+    if (n > 100) return 100;
+    return n;
+  }
+
+  function clampOffset(value) {
+    var n = Number(value);
+    if (!isFinite(n) || n < 0) return 0;
+    return Math.floor(n);
+  }
+
+  function pageWindow(total, limit, offset) {
+    var lim = clampLimit(limit, 50);
+    var off = clampOffset(offset);
+    var count = asCount(total);
+    if (count < 1) {
+      return { from: 0, to: 0, total: 0, limit: lim, offset: off, label: "Showing 0 of 0", hasPrev: false, hasNext: false };
+    }
+    if (off >= count) {
+      return { from: 0, to: 0, total: count, limit: lim, offset: off, label: "Showing 0 of " + count, hasPrev: true, hasNext: false };
+    }
+    return {
+      from: off + 1,
+      to: Math.min(off + lim, count),
+      total: count,
+      limit: lim,
+      offset: off,
+      label: "Showing " + (off + 1) + "-" + Math.min(off + lim, count) + " of " + count,
+      hasPrev: off > 0,
+      hasNext: off + lim < count
+    };
+  }
+
+  function searchTicketsArgs(filters) {
+    var src = filters || {};
+    var page = pageWindow(0, src.limit == null ? 50 : src.limit, src.offset);
+    return {
+      p_query: blankText(src.query),
+      p_status: blankText(src.status),
+      p_site_id: blankText(src.siteId),
+      p_assigned_to: blankText(src.assignedTo),
+      p_overdue_only: src.overdueOnly === true,
+      p_limit: page.limit,
+      p_offset: page.offset
+    };
+  }
+
+  function searchWorkItemsArgs(filters) {
+    var src = filters || {};
+    var page = pageWindow(0, src.limit == null ? 50 : src.limit, src.offset);
+    return {
+      p_query: blankText(src.query),
+      p_service_id: blankText(src.serviceId),
+      p_project_id: blankText(src.projectId),
+      p_status: blankText(src.status),
+      p_assigned_to: blankText(src.assignedTo),
+      p_kind: blankText(src.kind),
+      p_limit: page.limit,
+      p_offset: page.offset
+    };
+  }
+
+  function expiryBadge(value, now) {
+    var at, current, remaining;
+    if (value == null || value === "") return null;
+    at = value instanceof Date ? value.getTime() : new Date(value).getTime();
+    if (isNaN(at)) return null;
+    current = typeof now === "number" ? now : Date.now();
+    if (at < current) return { tone: "red", label: "Expired", days: 0 };
+    remaining = at - current;
+    if (remaining < 7 * DAY) {
+      return { tone: "red", label: remaining < DAY ? "Under 1 day" : Math.floor(remaining / DAY) + (Math.floor(remaining / DAY) === 1 ? " day" : " days"), days: Math.floor(remaining / DAY) };
+    }
+    if (remaining < 30 * DAY) {
+      return { tone: "amber", label: Math.floor(remaining / DAY) + " days", days: Math.floor(remaining / DAY) };
+    }
+    return { tone: "ok", label: Math.floor(remaining / DAY) + " days", days: Math.floor(remaining / DAY) };
+  }
+
+  function randomToken() {
+    var i, buf, parts;
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      buf = new Uint8Array(4);
+      crypto.getRandomValues(buf);
+      parts = [];
+      for (i = 0; i < buf.length; i++) parts.push(("0" + buf[i].toString(16)).slice(-2));
+      return parts.join("");
+    }
+    return Math.random().toString(16).slice(2, 10);
+  }
+
+  function uniqueAttachmentPath(file, now, token) {
+    var src = file || {};
+    var name = src.fileName || safeFileName(src.name);
+    var ticketId = src.ticketId ? safeTargetId(src.ticketId) : "";
+    var workItemId = src.workItemId ? safeTargetId(src.workItemId) : "";
+    var rand = String(token || randomToken()).replace(/[^A-Za-z0-9]+/g, "");
+    var stamp = now == null ? Date.now() : now;
+    if (!name || !rand) return "";
+    if ((ticketId && workItemId) || (!ticketId && !workItemId)) return "";
+    return (ticketId ? "tickets/" + ticketId + "/" : "work-items/" + workItemId + "/") + stamp + "-" + rand + "-" + name;
+  }
+
+  function rpcErrorMessage(error) {
+    var blob, lower, keys, i;
+    if (!error) return "";
+    if (typeof error === "string") blob = error;
+    else blob = [error.code, error.message, error.details, error.hint].filter(Boolean).join(" ");
+    lower = String(blob).toLowerCase();
+    keys = Object.keys(RPC_ERRORS);
+    for (i = 0; i < keys.length; i++) {
+      if (lower.indexOf(keys[i]) >= 0) return RPC_ERRORS[keys[i]];
+    }
+    return "";
+  }
+
+  function formatProjectProgress(row) {
+    var pct = asCount(row && row.percent_complete);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    return String(pct) + "% complete";
+  }
+
+  function formatProjectCounts(row) {
+    var src = row || {};
+    return [
+      countPhrase(src.open_items, "open", "open"),
+      countPhrase(src.blocked_items, "blocked", "blocked"),
+      countPhrase(src.overdue_items, "overdue", "overdue")
+    ].join(", ");
+  }
+
+  function needsCloseWarning(kind, status, openHandoffs) {
+    var s;
+    if (asCount(openHandoffs) < 1) return false;
+    s = String(status || "");
+    if (kind === "work") return s === "done" || s === "cancelled";
+    return s === "closed" || s === "cancelled";
+  }
+
+  function liveLabel(role) {
+    return role === "viewer" ? VIEWER_LIVE_LABEL : LIVE_LABEL;
+  }
+
+  function canSeeInternalNotes(role) {
+    return role === "owner" || role === "agent";
+  }
+
+  function validateProject(input) {
+    var src = input || {};
+    var errors = [];
+    var name = String(src.name == null ? "" : src.name).trim();
+    var summary = String(src.summary == null ? "" : src.summary).trim();
+    var status = String(src.status || "planned").trim();
+    var target = src.targetDate == null ? "" : String(src.targetDate).trim();
+    if (!name || name.length > 160) errors.push("Name must be between 1 and 160 characters.");
+    if (summary.length > 4000) errors.push("Summary must be 4000 characters or fewer.");
+    if (PROJECT_STATUSES.indexOf(status) < 0) errors.push("Choose a status.");
+    if (target && !/^\d{4}-\d{2}-\d{2}$/.test(target)) errors.push("Target date must be a date.");
+    return {
+      ok: errors.length === 0,
+      errors: errors,
+      id: src.id || null,
+      name: name,
+      serviceId: src.serviceId || null,
+      clearService: src.clearService === true,
+      summary: summary || null,
+      status: status,
+      ownerId: src.ownerId || null,
+      clearOwner: src.clearOwner === true,
+      targetDate: target || null,
+      clearTargetDate: src.clearTargetDate === true
+    };
+  }
+
+  function createProjectArgs(item) {
+    var src = item || {};
+    return {
+      p_name: src.name,
+      p_service_id: src.serviceId || null,
+      p_summary: src.summary || null,
+      p_status: src.status || "planned",
+      p_owner_id: src.ownerId || null,
+      p_target_date: src.targetDate || null
+    };
+  }
+
+  function updateProjectArgs(item) {
+    var src = item || {};
+    return {
+      p_id: src.id,
+      p_name: src.name || null,
+      p_service_id: src.serviceId || null,
+      p_clear_service: src.clearService === true,
+      p_summary: src.summary || null,
+      p_status: src.status || null,
+      p_owner_id: src.ownerId || null,
+      p_clear_owner: src.clearOwner === true,
+      p_target_date: src.targetDate || null,
+      p_clear_target_date: src.clearTargetDate === true
+    };
+  }
+
+  function listProjectsArgs(serviceId, status) {
+    return { p_service_id: serviceId || null, p_status: status || null };
+  }
+
+  function listHealthChecksArgs(serviceId, limit) {
+    return { p_service_id: serviceId, p_limit: clampLimit(limit == null ? 20 : limit, 20) };
+  }
+
+  function listHandoffEventsArgs(target) {
+    var src = target || {};
+    return {
+      p_ticket_id: src.ticketId || null,
+      p_work_item_id: src.workItemId || null,
+      p_handoff_id: src.handoffId || null
+    };
+  }
+
+  function updateStaffArgs(input) {
+    var src = input || {};
+    var args = { p_staff_id: src.staffId };
+    if (src.role) args.p_role = src.role;
+    if (src.active != null) args.p_active = src.active === true;
+    if (src.notifyOnNewTicket != null) args.p_notify_on_new_ticket = src.notifyOnNewTicket === true;
+    return args;
+  }
+
+  function handoffEventItems(data, role) {
+    return asRows(data).map(function (row) {
+      var src = row || {};
+      var note = src.note || "";
+      if (!canSeeInternalNotes(role)) note = "";
+      return {
+        id: src.id,
+        handoffId: src.handoff_id || null,
+        ticketId: src.ticket_id || null,
+        workItemId: src.work_item_id || null,
+        bot: src.bot || "",
+        eventType: src.event_type || "",
+        actorType: src.actor_type || "",
+        actorLabel: src.actor_label || "",
+        note: note,
+        at: src.created_at || null
+      };
+    });
+  }
+
   return {
     HOUR: HOUR,
     DAY: DAY,
@@ -941,6 +1221,13 @@
     WAKE_NOTE: WAKE_NOTE,
     DESTRUCTIVE_NOTE: DESTRUCTIVE_NOTE,
     DESTRUCTIVE_CONFIRM: DESTRUCTIVE_CONFIRM,
+    HANDOFF_CLOSE_TICKET: HANDOFF_CLOSE_TICKET,
+    HANDOFF_CLOSE_WORK: HANDOFF_CLOSE_WORK,
+    STALE_COUNTS: STALE_COUNTS,
+    LIVE_LABEL: LIVE_LABEL,
+    VIEWER_LIVE_LABEL: VIEWER_LIVE_LABEL,
+    PROJECT_STATUSES: PROJECT_STATUSES,
+    RPC_ERRORS: RPC_ERRORS,
     WITH_BOT: WITH_BOT,
     formatBrisbane: formatBrisbane,
     isChat: isChat,
@@ -1031,6 +1318,27 @@
     validateStep: validateStep,
     createWorkItemHandoffArgs: createWorkItemHandoffArgs,
     resultLinkItems: resultLinkItems,
-    handoffTargetLabel: handoffTargetLabel
+    handoffTargetLabel: handoffTargetLabel,
+    clampLimit: clampLimit,
+    clampOffset: clampOffset,
+    pageWindow: pageWindow,
+    searchTicketsArgs: searchTicketsArgs,
+    searchWorkItemsArgs: searchWorkItemsArgs,
+    expiryBadge: expiryBadge,
+    uniqueAttachmentPath: uniqueAttachmentPath,
+    rpcErrorMessage: rpcErrorMessage,
+    formatProjectProgress: formatProjectProgress,
+    formatProjectCounts: formatProjectCounts,
+    needsCloseWarning: needsCloseWarning,
+    liveLabel: liveLabel,
+    canSeeInternalNotes: canSeeInternalNotes,
+    validateProject: validateProject,
+    createProjectArgs: createProjectArgs,
+    updateProjectArgs: updateProjectArgs,
+    listProjectsArgs: listProjectsArgs,
+    listHealthChecksArgs: listHealthChecksArgs,
+    listHandoffEventsArgs: listHandoffEventsArgs,
+    updateStaffArgs: updateStaffArgs,
+    handoffEventItems: handoffEventItems
   };
 });

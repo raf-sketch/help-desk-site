@@ -544,3 +544,149 @@ test("work item handoffs keep result links, progress and chaining", () => {
   assert.equal(copy.includes("\u2014"), false);
   assert.equal(copy.includes("\u2013"), false);
 });
+
+test("expiry badges are amber under 30 days, red under 7 days, and expired", () => {
+  const now = Date.parse("2026-12-18T00:00:00.000Z");
+  const expired = hd.expiryBadge("2026-12-17T23:00:00.000Z", now);
+  assert.equal(expired.tone, "red");
+  assert.equal(expired.label, "Expired");
+  const six = hd.expiryBadge(new Date(now + 6 * hd.DAY).toISOString(), now);
+  assert.equal(six.tone, "red");
+  assert.equal(six.days, 6);
+  const justUnderSeven = hd.expiryBadge(new Date(now + 7 * hd.DAY - 1).toISOString(), now);
+  assert.equal(justUnderSeven.tone, "red");
+  const seven = hd.expiryBadge(new Date(now + 7 * hd.DAY).toISOString(), now);
+  assert.equal(seven.tone, "amber");
+  assert.equal(seven.days, 7);
+  const twentyNine = hd.expiryBadge(new Date(now + 29 * hd.DAY).toISOString(), now);
+  assert.equal(twentyNine.tone, "amber");
+  const thirty = hd.expiryBadge(new Date(now + 30 * hd.DAY).toISOString(), now);
+  assert.equal(thirty.tone, "ok");
+  assert.equal(thirty.days, 30);
+  assert.equal(hd.expiryBadge(null, now), null);
+  assert.equal(hd.expiryBadge("nope", now), null);
+  const labels = [expired.label, six.label, seven.label, thirty.label].join(" ");
+  assert.equal(labels.includes("\u2014"), false);
+  assert.equal(labels.includes("\u2013"), false);
+});
+
+test("attachment storage paths use a unique prefix and keep the clean file name", () => {
+  const first = hd.uniqueAttachmentPath({ fileName: "notes.txt", workItemId: "w1" }, 1700000000000, "ab12cd34");
+  const second = hd.uniqueAttachmentPath({ fileName: "notes.txt", workItemId: "w1" }, 1700000000001, "ef56ab78");
+  assert.equal(first, "work-items/w1/1700000000000-ab12cd34-notes.txt");
+  assert.equal(second, "work-items/w1/1700000000001-ef56ab78-notes.txt");
+  assert.notEqual(first, second);
+  assert.equal(hd.uniqueAttachmentPath({ fileName: "shot.png", ticketId: "t1" }, 42, "aa11"), "tickets/t1/42-aa11-shot.png");
+  assert.equal(hd.uniqueAttachmentPath({ name: "my notes.txt", workItemId: "w1" }, 42, "aa11"), "work-items/w1/42-aa11-my-notes.txt");
+  assert.equal(hd.uniqueAttachmentPath({ fileName: "notes.txt" }, 42, "aa11"), "");
+  assert.equal(hd.uniqueAttachmentPath({ fileName: "notes.txt", ticketId: "t1", workItemId: "w1" }, 42, "aa11"), "");
+  const registered = hd.registerAttachmentArgs({
+    path: first,
+    fileName: "notes.txt",
+    mime: "text/plain",
+    size: 12,
+    workItemId: "w1"
+  });
+  assert.equal(registered.p_storage_path, first);
+  assert.equal(registered.p_file_name, "notes.txt");
+});
+
+test("rpc error codes map to plain Australian English", () => {
+  assert.equal(hd.rpcErrorMessage({ message: "forbidden", code: "42501" }), "You do not have permission to do that.");
+  assert.equal(hd.rpcErrorMessage({ message: "not_proposed" }), "This handoff is not waiting for a decision.");
+  assert.equal(hd.rpcErrorMessage({ code: "22023", message: "invalid_assignee" }), "Choose an active staff member.");
+  assert.equal(hd.rpcErrorMessage("invalid_transition"), "That status change is not allowed.");
+  assert.equal(hd.rpcErrorMessage({ message: "target_closed" }), "That ticket or work item is already closed.");
+  assert.equal(hd.rpcErrorMessage({ message: "last_owner" }), "You need to keep at least one active owner.");
+  assert.equal(hd.rpcErrorMessage({ message: "cannot_deactivate_self" }), "You cannot disable your own access.");
+  assert.equal(hd.rpcErrorMessage({ message: "something else" }), "");
+  assert.equal(hd.rpcErrorMessage(null), "");
+  const copy = Object.keys(hd.RPC_ERRORS).map((key) => hd.RPC_ERRORS[key]).join(" ");
+  assert.equal(copy.includes("\u2014"), false);
+  assert.equal(copy.includes("\u2013"), false);
+});
+
+test("project progress formatting and project arguments", () => {
+  assert.equal(hd.formatProjectProgress({ percent_complete: 25 }), "25% complete");
+  assert.equal(hd.formatProjectProgress({ percent_complete: "0" }), "0% complete");
+  assert.equal(hd.formatProjectProgress(null), "0% complete");
+  assert.equal(hd.formatProjectCounts({ open_items: 2, blocked_items: 1, overdue_items: 0 }), "2 open, 1 blocked, 0 overdue");
+  assert.equal(hd.statusLabel("on_hold"), "On hold");
+  const project = hd.validateProject({
+    name: " Sign in refresh ",
+    serviceId: "svc-1",
+    summary: "Refresh the journey.",
+    status: "active",
+    ownerId: "staff-owner",
+    targetDate: "2026-12-31"
+  });
+  assert.equal(project.ok, true);
+  assert.equal(project.name, "Sign in refresh");
+  assert.deepEqual(hd.createProjectArgs(project), {
+    p_name: "Sign in refresh",
+    p_service_id: "svc-1",
+    p_summary: "Refresh the journey.",
+    p_status: "active",
+    p_owner_id: "staff-owner",
+    p_target_date: "2026-12-31"
+  });
+  assert.equal(hd.validateProject({ name: "", status: "active" }).ok, false);
+  assert.equal(hd.validateProject({ name: "x", status: "later" }).ok, false);
+  assert.equal(hd.updateProjectArgs({ id: "p1", name: "Renamed", clearOwner: true, clearTargetDate: true }).p_clear_owner, true);
+  assert.deepEqual(hd.listProjectsArgs("svc-1", "active"), { p_service_id: "svc-1", p_status: "active" });
+  assert.equal(hd.createWorkItemArgs({ serviceId: "svc-1", kind: "bug", title: "Fix it", projectId: "p1" }).p_project_id, "p1");
+  assert.equal("p_project_id" in hd.createWorkItemArgs({ serviceId: "svc-1", kind: "bug", title: "Fix it" }), false);
+  assert.equal(hd.updateWorkItemArgs({ id: "w1", projectId: "p1" }).p_project_id, "p1");
+  assert.equal(hd.updateWorkItemArgs({ id: "w1", clearProject: true }).p_clear_project, true);
+});
+
+test("search pagination clamps the window and builds rpc arguments", () => {
+  assert.deepEqual(hd.pageWindow(120, 50, 0), {
+    from: 1, to: 50, total: 120, limit: 50, offset: 0, label: "Showing 1-50 of 120", hasPrev: false, hasNext: true
+  });
+  assert.deepEqual(hd.pageWindow(55, 50, 50), {
+    from: 51, to: 55, total: 55, limit: 50, offset: 50, label: "Showing 51-55 of 55", hasPrev: true, hasNext: false
+  });
+  assert.equal(hd.pageWindow(0, 50, 0).label, "Showing 0 of 0");
+  assert.equal(hd.pageWindow(10, 500, -4).limit, 100);
+  assert.equal(hd.pageWindow(10, 500, -4).offset, 0);
+  assert.equal(hd.clampLimit(0, 50), 1);
+  assert.deepEqual(hd.searchTicketsArgs({ query: " sign ", status: "", siteId: "", assignedTo: "staff-owner", overdueOnly: true, limit: 50, offset: 50 }), {
+    p_query: "sign",
+    p_status: null,
+    p_site_id: null,
+    p_assigned_to: "staff-owner",
+    p_overdue_only: true,
+    p_limit: 50,
+    p_offset: 50
+  });
+  assert.deepEqual(hd.searchWorkItemsArgs({ query: "email", serviceId: "svc-1", projectId: "p1", status: "backlog", kind: "bug", limit: 25, offset: 0 }), {
+    p_query: "email",
+    p_service_id: "svc-1",
+    p_project_id: "p1",
+    p_status: "backlog",
+    p_assigned_to: null,
+    p_kind: "bug",
+    p_limit: 25,
+    p_offset: 0
+  });
+  assert.equal(hd.liveLabel("viewer"), "Auto-refreshing");
+  assert.equal(hd.liveLabel("owner"), "Live");
+  assert.equal(hd.canSeeInternalNotes("viewer"), false);
+  assert.equal(hd.canSeeInternalNotes("agent"), true);
+  assert.equal(hd.needsCloseWarning("ticket", "closed", 2), true);
+  assert.equal(hd.needsCloseWarning("ticket", "open", 2), false);
+  assert.equal(hd.needsCloseWarning("work", "done", 1), true);
+  assert.equal(hd.needsCloseWarning("work", "done", 0), false);
+  assert.equal(hd.HANDOFF_CLOSE_TICKET.includes("\u2014"), false);
+  assert.equal(hd.DESTRUCTIVE_CONFIRM, "This does not authorise the action; Raf confirms in the bot chat");
+  assert.equal(hd.handoffEventItems([{ id: "e1", event_type: "proposed", note: "Secret", bot: "Aliquot Ops", created_at: "2026-12-18T00:00:00.000Z" }], "viewer")[0].note, "");
+  assert.equal(hd.handoffEventItems([{ id: "e1", event_type: "proposed", note: "Secret" }], "owner")[0].note, "Secret");
+  assert.deepEqual(hd.listHealthChecksArgs("svc-1", 20), { p_service_id: "svc-1", p_limit: 20 });
+  assert.equal(hd.listHealthChecksArgs("svc-1", 500).p_limit, 100);
+  assert.deepEqual(hd.updateStaffArgs({ staffId: "staff-agent", notifyOnNewTicket: true, active: false }), {
+    p_staff_id: "staff-agent",
+    p_active: false,
+    p_notify_on_new_ticket: true
+  });
+});
