@@ -1,0 +1,254 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mg = require("../admin/mission-graph.js");
+
+const NOW = Date.parse("2026-12-18T02:00:00.000Z");
+
+function service(over) {
+  return Object.assign({
+    id: "svc-help",
+    code: "ARKEHELP",
+    name: "Arke Online Support",
+    health_status: "healthy",
+    last_http_status: 200,
+    last_latency_ms: 120,
+    last_checked_at: "2026-12-18T01:00:00.000Z",
+    monitoring_paused: false,
+    sentry_project_slug: "arke-help",
+    owner_bot: "Help Desk",
+    domain_expiry_date: "2027-06-01",
+    ssl_expiry_date: "2027-06-01",
+    open_tickets: 1,
+    open_work_items: 2
+  }, over);
+}
+
+function movement(over) {
+  return Object.assign({
+    id: "mv-1",
+    source_key: "ledger:1",
+    source_type: "handoff",
+    from_bot: "ELON",
+    to_bot: "Help Desk",
+    service_code: null,
+    label: "Route the outage",
+    status: "open",
+    priority: false,
+    occurred_at: "2026-12-18T01:30:00.000Z"
+  }, over);
+}
+
+function model(extra) {
+  return mg.buildMissionModel(Object.assign({
+    services: [
+      service(),
+      service({
+        id: "svc-ali",
+        code: "ALIQUOT",
+        name: "Aliquot",
+        health_status: "down",
+        last_http_status: 503,
+        last_latency_ms: 2400,
+        owner_bot: "Aliquot Ops",
+        sentry_project_slug: null,
+        open_tickets: 3,
+        open_work_items: 1
+      }),
+      service({
+        id: "svc-pause",
+        code: "PAUSE",
+        name: "Quiet cron <img src=x onerror=alert(1)>",
+        health_status: "healthy",
+        monitoring_paused: true,
+        owner_bot: "Server Desk",
+        sentry_project_slug: null,
+        open_tickets: 0,
+        open_work_items: 0
+      })
+    ],
+    movements: [
+      movement(),
+      movement({
+        id: "mv-2",
+        source_key: "uptime:1",
+        source_type: "uptime",
+        from_bot: "Uptime Monitor",
+        to_bot: null,
+        service_code: "ALIQUOT",
+        label: "Aliquot is down <img src=x onerror=window.__mcxss=1>",
+        status: "down",
+        occurred_at: "2026-12-18T01:10:00.000Z"
+      }),
+      movement({
+        id: "mv-3",
+        source_type: "handoff",
+        from_bot: "Help Desk",
+        to_bot: "ELON",
+        service_code: "ARKEHELP",
+        label: "Reply to alex@example.com about token=abcd",
+        status: "accepted",
+        occurred_at: "2026-12-18T01:00:00.000Z"
+      }),
+      movement({
+        id: "mv-old",
+        from_bot: "SEO Desk",
+        to_bot: "Fligno Desk",
+        label: "Old note",
+        status: "done",
+        occurred_at: "2026-12-16T01:00:00.000Z"
+      })
+    ],
+    summary: {
+      healthy: 1,
+      degraded: 0,
+      down: 1,
+      paused: 1,
+      no_url: 0,
+      active_bots_24h: 3,
+      movements_24h: 3,
+      open_tickets: 4,
+      open_work_items: 3,
+      overdue_work_items: 2,
+      generated_at: "2026-12-18T01:40:00.000Z"
+    }
+  }, extra || {}), NOW);
+}
+
+test("bot and service nodes are extracted with role colours and health", () => {
+  const graph = model();
+  const elon = graph.nodes.find((node) => node.id === "bot:ELON");
+  const help = graph.nodes.find((node) => node.id === "bot:Help Desk");
+  const repo = graph.nodes.find((node) => node.id === "bot:Repo Desk");
+  const sentry = graph.nodes.find((node) => node.id === "bot:Sentry");
+  const aliquot = graph.nodes.find((node) => node.id === "svc:svc-ali");
+  const paused = graph.nodes.find((node) => node.code === "PAUSE");
+  assert.equal(mg.botRole("ELON"), "hub");
+  assert.equal(mg.botRole("Repo Desk"), "code");
+  assert.equal(mg.botRole("Site Security"), "security");
+  assert.equal(mg.botRole("Help Desk"), "ops");
+  assert.equal(elon.colour, "#F26A1B");
+  assert.equal(repo.colour, "#8B5CF6");
+  assert.equal(sentry.colour, "#F59E0B");
+  assert.equal(help.colour, "#14B8A6");
+  assert.ok(elon.radius > 18);
+  assert.ok(elon.movementCount >= 1);
+  assert.equal(aliquot.health, "down");
+  assert.equal(aliquot.colour, "#EF4444");
+  assert.equal(aliquot.httpStatus, 503);
+  assert.equal(aliquot.ownerBot, "Aliquot Ops");
+  assert.equal(paused.paused, true);
+  assert.equal(paused.colour, "#64748B");
+  assert.equal(paused.label, "Quiet cron");
+  assert.equal(graph.nodes.filter((node) => node.kind === "bot" && node.label === "ELON").length, 1);
+  assert.ok(graph.kpis.find((item) => item.label === "Overdue work items").value === 2);
+  assert.equal(graph.summary.generated_at, "2026-12-18T01:40:00.000Z");
+});
+
+test("edges are deduped for both directions and repeated service links", () => {
+  const graph = model();
+  const pair = graph.edges.filter((edge) => {
+    const ids = [edge.fromId, edge.toId].sort();
+    return ids[0] === "bot:ELON" && ids[1] === "bot:Help Desk";
+  });
+  assert.equal(pair.length, 1);
+  const helpService = graph.edges.filter((edge) => edge.toId === "svc:svc-help" && edge.fromId === "bot:Help Desk");
+  assert.equal(helpService.length, 1);
+  const aliquotLinks = graph.edges.filter((edge) => edge.fromId === "bot:Aliquot Ops" && edge.toId === "svc:svc-ali");
+  assert.equal(aliquotLinks.length, 1);
+});
+
+test("all five filters keep the right neighbourhood", () => {
+  const graph = model();
+  function visible(filter, kind) {
+    return mg.applyFilter(graph, filter, NOW).nodes.filter((node) => node.visible && (!kind || node.kind === kind));
+  }
+  assert.equal(mg.applyFilter(graph, "all", NOW).nodes.filter((node) => node.visible).length, graph.nodes.length);
+  assert.equal(visible("bots", "service").length, 0);
+  assert.ok(visible("bots", "bot").length > 0);
+  assert.equal(mg.applyFilter(graph, "bots", NOW).edges.filter((edge) => edge.visible && edge.kind === "service").length, 0);
+  const services = visible("services");
+  assert.ok(services.some((node) => node.id === "svc:svc-ali"));
+  assert.ok(services.some((node) => node.id === "bot:Help Desk"));
+  assert.equal(services.some((node) => node.id === "bot:SEO Desk"), false);
+  const active = visible("active24h");
+  assert.ok(active.some((node) => node.id === "bot:ELON"));
+  assert.ok(active.some((node) => node.id === "svc:svc-ali"));
+  assert.equal(active.some((node) => node.id === "bot:SEO Desk"), false);
+  assert.equal(active.some((node) => node.id === "bot:Fligno Desk"), false);
+  const alerts = visible("alerts");
+  assert.ok(alerts.some((node) => node.id === "svc:svc-ali"));
+  assert.ok(alerts.some((node) => node.id === "bot:Aliquot Ops"));
+  assert.ok(alerts.some((node) => node.id === "bot:Uptime Monitor"));
+  assert.equal(alerts.some((node) => node.id === "svc:svc-pause"), false);
+  assert.equal(mg.applyFilter(graph, "nope", NOW).filter, "all");
+});
+
+test("movement packets queue, dedupe, cap and replay in order", () => {
+  const graph = model();
+  const first = mg.movementPacket(graph.movements.find((row) => row.id === "mv-1"), graph);
+  const second = mg.movementPacket(graph.movements.find((row) => row.id === "mv-2"), graph);
+  const old = mg.movementPacket(graph.movements.find((row) => row.id === "mv-old"), graph);
+  assert.equal(first.fromId, "bot:ELON");
+  assert.equal(first.toId, "bot:Help Desk");
+  assert.equal(second.toId, "svc:svc-ali");
+  assert.equal(second.fromLabel, "Uptime Monitor");
+  let queue = mg.enqueuePackets([], first, 2);
+  queue = mg.enqueuePackets(queue, first, 2);
+  assert.equal(queue.length, 1);
+  queue = mg.enqueuePackets(queue, second, 2);
+  queue = mg.enqueuePackets(queue, old, 2);
+  assert.deepEqual(queue.map((packet) => packet.movementId), ["mv-2", "mv-old"]);
+  const replay = mg.replayPackets(graph, NOW);
+  assert.deepEqual(replay.map((packet) => packet.movementId), ["mv-3", "mv-2", "mv-1"]);
+  assert.equal(replay.some((packet) => packet.movementId === "mv-old"), false);
+});
+
+test("labels strip markup and redact email, phone and secrets", () => {
+  const graph = model();
+  const nasty = graph.movements.find((row) => row.id === "mv-2");
+  const mail = graph.movements.find((row) => row.id === "mv-3");
+  assert.equal(nasty.label.includes("<"), false);
+  assert.equal(nasty.label.includes("onerror"), false);
+  assert.equal(nasty.label.includes("__mcxss"), false);
+  assert.equal(mail.label.includes("alex@example.com"), false);
+  assert.ok(mail.label.includes("[email]"));
+  assert.ok(mail.label.includes("[secret]"));
+  const phone = mg.sanitiseText("Call 0412 345 678 now");
+  assert.equal(phone.includes("0412"), false);
+  assert.ok(phone.includes("[number]"));
+  assert.equal(mg.sanitiseText("sk_live_abcDEF123456").includes("sk_live"), false);
+  const feed = graph.feed.find((row) => row.id === "mv-2");
+  assert.equal(feed.route, "Uptime Monitor -> ALIQUOT");
+  assert.equal(feed.time, "11:10 AEST");
+  assert.equal(mg.formatClock("2026-12-18T02:00:00.000Z"), "12:00 AEST");
+  assert.equal(mg.formatExpiry("2027-06-01"), "01 Jun 2027");
+});
+
+test("deep links, motion preference and live service patches", () => {
+  assert.equal(mg.viewFromSearch("?tab=services"), "services");
+  assert.equal(mg.viewFromSearch("?ticket=t1&tab=work"), "work");
+  assert.equal(mg.viewFromSearch("?tab=mission"), "mission");
+  assert.equal(mg.viewFromSearch("?tab=../admin"), "");
+  assert.equal(mg.viewFromSearch(""), "");
+  assert.equal(mg.initialMotion(true), false);
+  assert.equal(mg.initialMotion(false), true);
+  const graph = model();
+  const merged = mg.mergeMovement(graph, movement({
+    id: "mv-new",
+    from_bot: "Cursor Desk",
+    to_bot: "Grok Lovable",
+    label: "Ship the patch",
+    status: "accepted",
+    occurred_at: "2026-12-18T01:50:00.000Z"
+  }), NOW);
+  assert.equal(merged.summary.movements_24h, 4);
+  assert.ok(merged.summary.active_bots_24h >= 4);
+  assert.equal(merged.feed[0].route, "Cursor Desk -> Grok Lovable");
+  const patched = mg.patchService(graph, { id: "svc-help", health_status: "degraded", last_http_status: 503 }, NOW);
+  const help = patched.nodes.find((node) => node.id === "svc:svc-help");
+  assert.equal(help.health, "degraded");
+  assert.equal(help.httpStatus, 503);
+  assert.equal(patched.summary.healthy, 0);
+  assert.equal(patched.summary.degraded, 1);
+  assert.equal(mg.POLL_MS, 20000);
+});

@@ -584,6 +584,44 @@
       else if (slug) target.sentry_project_slug = slug;
       return result(target.id);
     }
+    if (name === "staff_get_mission_control") {
+      if (m.mission) return result(m.mission);
+      var missionServices = (m.services || []).map(function (row) {
+        return {
+          id: row.id,
+          code: row.code,
+          name: row.name,
+          health_status: row.health_status || "unknown",
+          last_http_status: row.last_http_status == null ? null : row.last_http_status,
+          last_latency_ms: row.last_latency_ms == null ? null : row.last_latency_ms,
+          last_checked_at: row.last_health_check_at || null,
+          monitoring_paused: row.monitoring_paused === true,
+          sentry_project_slug: row.sentry_project_slug || null,
+          owner_bot: row.owner_bot || null,
+          domain_expiry_date: row.domain_expires_at || null,
+          ssl_expiry_date: row.ssl_expires_at || null,
+          open_tickets: row.open_tickets || 0,
+          open_work_items: row.open_work_items || 0
+        };
+      });
+      return result({
+        services: missionServices,
+        movements: [],
+        summary: {
+          healthy: 0,
+          degraded: 0,
+          down: 0,
+          paused: 0,
+          no_url: 0,
+          active_bots_24h: 0,
+          movements_24h: 0,
+          open_tickets: 0,
+          open_work_items: 0,
+          overdue_work_items: 0,
+          generated_at: "2026-12-18T01:00:00.000Z"
+        }
+      });
+    }
     if (name === "staff_ops_status") {
       if (currentRole(m) !== "owner") return result(null, { message: "forbidden", code: "42501" });
       return result(m.opsStatus || {
