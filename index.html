@@ -3,78 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Arke Online Support</title>
+<title>Contact us | Arke Help</title>
 <meta name="description" content="Contact Arke Online Support.">
-<style>
-:root{--bg:#f3f7f8;--card:#fff;--ink:#14262e;--mute:#4c606a;--accent:#0f6a7e;--accent-d:#0b5263;--accent-l:#e3f1f4;--line:#d3dfe3;--ok:#14633a;--ok-bg:#e8f6ee;--warn-bg:#fff6e5;--warn-line:#e9c36b;--warn-ink:#6a4300;--bad:#a12626;--bad-bg:#fdeeee;--r:12px}
-*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;font:1rem/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);overflow-wrap:break-word}
-a{color:var(--accent)}
-:focus-visible{outline:3px solid #f5a524;outline-offset:2px}
-.top{background:var(--card);border-bottom:1px solid var(--line)}
-.bar{max-width:720px;margin:0 auto;padding:.5rem max(1rem,env(safe-area-inset-right)) .5rem max(1rem,env(safe-area-inset-left));display:flex;align-items:center;justify-content:space-between;gap:.5rem .75rem;flex-wrap:wrap}
-.brand{font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:.55rem;color:var(--ink);text-decoration:none;min-height:44px;min-width:0;max-width:100%}
-.dot{width:.9rem;height:.9rem;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-l);flex:0 0 auto}
-.nav{display:flex;align-items:center;justify-content:flex-end;gap:.35rem;margin-left:auto;flex-wrap:wrap}
-.top a.l{font-size:.95rem;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 .75rem;white-space:nowrap;text-decoration:none;border-radius:999px}
-.top a.staff{background:var(--accent);color:#fff;font-weight:600;padding:0 .9rem}
-.top a.staff:hover{background:var(--accent-d)}
-main{max-width:720px;margin:0 auto;padding:1.5rem max(1rem,env(safe-area-inset-right)) calc(6rem + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left))}
-h1{font-size:clamp(1.6rem,5vw,2.1rem);line-height:1.2;letter-spacing:-.02em;margin:.5rem 0 .4rem}
-.lead{color:var(--mute);margin:0 0 1.5rem}
-form#cform,.ok{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1.25rem;box-shadow:0 1px 2px rgba(20,38,46,.05)}
-.grid{display:grid;gap:0 1rem;grid-template-columns:1fr}
-@media(min-width:620px){.grid{grid-template-columns:1fr 1fr}.full{grid-column:1/-1}form#cform{padding:1.75rem}}
-.f{margin:0 0 1rem}
-label{display:block;font-weight:600;font-size:.95rem;margin:0 0 .3rem}
-.opt{font-weight:400;color:var(--mute)}
-select,input,textarea{width:100%;max-width:100%;padding:.7rem .8rem;border:1px solid #8aa0a9;border-radius:8px;font:inherit;font-size:16px;color:var(--ink);background:#fff;min-height:44px}
-textarea{resize:vertical;min-height:140px}
-select:focus,input:focus,textarea:focus{border-color:var(--accent);outline:3px solid #f5a524;outline-offset:0}
-.invalid{border-color:var(--bad)!important;background:var(--bad-bg)}
-.fe{color:var(--bad);font-size:.88rem;margin:.3rem 0 0}
-.fe[hidden]{display:none}
-.count{font-size:.82rem;color:var(--mute);text-align:right;margin:.2rem 0 0}
-.warn{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-ink);border-radius:8px;padding:.7rem .85rem;font-size:.92rem;margin:0 0 1rem}
-button{font:inherit;cursor:pointer}
-.btn{background:var(--accent);color:#fff;border:0;padding:.8rem 1.4rem;border-radius:999px;font-weight:600;min-height:46px;width:100%}
-@media(min-width:620px){.btn.w{width:auto;min-width:200px}}
-.btn:hover{background:var(--accent-d)}
-.btn[disabled]{opacity:.65;cursor:wait}
-.note{color:var(--mute);font-size:.88rem}
-.err{background:var(--bad-bg);border:1px solid #e3a3a3;color:var(--bad);border-radius:8px;padding:.7rem .85rem;font-size:.92rem;margin:1rem 0 0}
-.err[hidden]{display:none}
-.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
-.ok{border-color:#8bcf9f;background:var(--ok-bg);text-align:center;padding:2rem 1.25rem}
-.ok[hidden],form[hidden]{display:none}
-.tick{width:3rem;height:3rem;border-radius:50%;background:var(--ok);color:#fff;display:inline-grid;place-items:center;font-size:1.6rem;margin-bottom:.5rem}
-.code{display:inline-block;font:700 1.5rem/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;background:#fff;border:2px dashed var(--ok);color:var(--ok);padding:.6rem 1rem;border-radius:10px;margin:.5rem 0 1rem;user-select:all}
-.ok h2{margin:.2rem 0;font-size:1.35rem}
-.ok .btn{width:auto;background:#fff;color:var(--accent);border:1px solid var(--accent);margin-top:.5rem}
-footer{text-align:center;color:var(--mute);padding:0 max(1rem,env(safe-area-inset-right)) calc(7rem + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left));font-size:.9rem}
-.fnav{display:flex;justify-content:center;flex-wrap:wrap;gap:.25rem .5rem;margin:.15rem 0 0}
-.fnav a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 .7rem}
-#chat-btn{position:fixed;right:max(1rem,env(safe-area-inset-right));bottom:max(1rem,env(safe-area-inset-bottom));border-radius:999px;padding:.85rem 1.3rem;width:auto;max-width:calc(100% - 2rem);box-shadow:0 6px 18px rgba(11,82,99,.35);z-index:50;display:flex;gap:.5rem;align-items:center;min-height:46px}
-#chat{position:fixed;right:max(.75rem,env(safe-area-inset-right));bottom:calc(5rem + env(safe-area-inset-bottom));width:min(380px,calc(100% - 1.5rem - env(safe-area-inset-left) - env(safe-area-inset-right)));max-height:calc(100vh - 7rem);max-height:calc(100dvh - 7rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 36px rgba(20,38,46,.28);z-index:50;overflow:hidden}
-#chat[hidden]{display:none}
-#chat .hd{background:var(--accent);color:#fff;padding:.55rem .75rem .55rem 1rem;display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex:0 0 auto}
-#chat .hd button{background:none;border:0;color:#fff;font-size:1.5rem;line-height:1;min-width:44px;min-height:44px;margin:0;flex:0 0 auto}
-#chat .bd{padding:.9rem 1rem 1rem;overflow:auto;min-height:0;flex:1 1 auto}
-#chat .f{margin-bottom:.7rem}
-#chat .warn{font-size:.85rem;padding:.55rem .7rem;margin-bottom:.8rem}
-#chat textarea{min-height:44px;font-size:16px}
-#chat-log{height:240px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:.5rem;margin-bottom:.6rem;background:var(--bg)}
-.m{max-width:85%;padding:.45rem .7rem;border-radius:14px;margin:.3rem 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem}
-.m.you{background:var(--accent);color:#fff;margin-left:auto;border-bottom-right-radius:4px}
-.m.support{background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
-@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
-</style>
+<link rel="stylesheet" href="/assets/arke.css">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
-<div class="top"><div class="bar"><a class="brand" href="/"><span class="dot" aria-hidden="true"></span>Arke Online Support</a><nav class="nav" aria-label="Site"><a class="l" href="/faq">FAQ</a><a class="l staff" href="/admin/?signin=google">Staff sign in</a></nav></div></div>
+<header class="top"><div class="bar"><a class="brand" href="/"><svg class="mark" viewBox="0 0 36 36" width="32" height="32" aria-hidden="true" focusable="false"><path fill="none" stroke="#0A0F1E" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="butt" d="M6.2 32 18 4.2 29.8 32"/><rect x="6.4" y="16.6" width="23.2" height="4.6" rx=".6" fill="#F26A1B"/></svg><span>Arke Help</span></a><nav class="nav" aria-label="Site"><a class="l" href="/" aria-current="page">Support</a><a class="l" href="/faq">FAQ</a><a class="l" href="/privacy">Privacy</a><a class="l staff" href="/admin/?signin=google">Staff sign in</a></nav></div></header>
 <main>
+<p class="eyebrow">Support</p>
 <h1 id="contact">Contact us</h1>
 <p class="lead">Send us a request and we will get back to you.</p>
 
@@ -116,12 +53,13 @@ footer{text-align:center;color:var(--mute);padding:0 max(1rem,env(safe-area-inse
 </form>
 </main>
 <footer>
+<div class="footbrand"><svg class="mark" viewBox="0 0 36 36" width="26" height="26" aria-hidden="true" focusable="false"><path fill="none" stroke="#0A0F1E" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="butt" d="M6.2 32 18 4.2 29.8 32"/><rect x="6.4" y="16.6" width="23.2" height="4.6" rx=".6" fill="#F26A1B"/></svg><span>Arke Help</span></div>
 <p>We reply within one business day (Brisbane time).</p>
-<nav class="fnav" aria-label="Footer"><a href="/privacy">Privacy</a><a href="/admin/?signin=google">Staff sign in</a></nav>
+<nav class="fnav" aria-label="Footer"><a href="/faq">FAQ</a><a href="/privacy">Privacy</a><a href="/admin/?signin=google">Staff sign in</a></nav>
 </footer>
-<button type="button" id="chat-btn" class="btn" aria-expanded="false" aria-controls="chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Chat with us</button>
-<section id="chat" hidden aria-label="Chat with Arke Online Support">
-<div class="hd"><strong>Arke Online Support</strong><button type="button" id="chat-x" aria-label="Close chat">&times;</button></div>
+<button type="button" id="chat-btn" class="btn" aria-expanded="false" aria-controls="chat"><span class="chat-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>Chat with us</button>
+<section id="chat" hidden aria-label="Chat with Arke Help">
+<div class="hd"><strong>Arke Help</strong><button type="button" id="chat-x" aria-label="Close chat">&times;</button></div>
 <div class="bd">
 <p class="note" style="margin:0 0 .6rem">Chat with us, we reply shortly (usually within one business day).</p>
 <div class="warn"><strong>Do not share passwords, PINs or health details.</strong> We will never ask for them. Personal details typed here are automatically removed.</div>
