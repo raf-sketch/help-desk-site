@@ -547,9 +547,19 @@
         auth: {
           getSession: function () {
             var m = window.__hdMock;
+            if (m && (m.signedOut || m.session === null)) {
+              return Promise.resolve({ data: { session: null }, error: null });
+            }
             return Promise.resolve({ data: { session: { user: { id: m.userId, email: m.email } } }, error: null });
           },
-          signInWithOAuth: function () { return Promise.resolve({ data: {}, error: null }); },
+          signInWithOAuth: function (options) {
+            var m = window.__hdMock || {};
+            var redirectTo = options && options.options ? options.options.redirectTo : "";
+            m.oauthCalls = m.oauthCalls || [];
+            m.oauthCalls.push({ provider: options && options.provider, redirectTo: redirectTo || "" });
+            if (m.oauthError) return Promise.resolve({ data: {}, error: { message: String(m.oauthError) } });
+            return Promise.resolve({ data: {}, error: null });
+          },
           signOut: function () { return Promise.resolve({ error: null }); },
           onAuthStateChange: function () { return { data: { subscription: { unsubscribe: function () {} } } }; }
         },

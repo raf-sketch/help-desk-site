@@ -1189,6 +1189,48 @@
     return args;
   }
 
+  var GOOGLE_SIGNIN_ERROR = "Could not start Google sign in. Please try again.";
+
+  function queryBody(value, mark) {
+    var raw = value == null ? "" : String(value);
+    if (raw.charAt(0) === mark) raw = raw.slice(1);
+    return raw;
+  }
+
+  function paramsHaveAuthError(params) {
+    return params.has("error") || params.has("error_description");
+  }
+
+  /* ?signin=google from the public site. Strip it immediately and start Google once. */
+  function googleSignInIntent(input) {
+    var src = input || {};
+    var params = new URLSearchParams(queryBody(src.search, "?"));
+    var hash = src.hash == null ? "" : String(src.hash);
+    var kept = new URLSearchParams();
+    var strip = false;
+    params.forEach(function (value, key) {
+      if (key === "signin" && value === "google") {
+        strip = true;
+        return;
+      }
+      kept.append(key, value);
+    });
+    var next = kept.toString();
+    var authError = paramsHaveAuthError(params) || paramsHaveAuthError(new URLSearchParams(queryBody(hash, "#")));
+    return {
+      search: next ? "?" + next : "",
+      hash: hash,
+      strip: strip,
+      authError: authError,
+      startOAuth: strip && !authError && !src.hasSession && !src.alreadyStarted
+    };
+  }
+
+  function googleSignInHref(pathname, search, hash) {
+    var intent = googleSignInIntent({ search: search, hash: hash, hasSession: false, alreadyStarted: false });
+    return (pathname || "") + intent.search + (intent.hash || "");
+  }
+
   function handoffEventItems(data, role) {
     return asRows(data).map(function (row) {
       var src = row || {};
@@ -1339,6 +1381,9 @@
     listHealthChecksArgs: listHealthChecksArgs,
     listHandoffEventsArgs: listHandoffEventsArgs,
     updateStaffArgs: updateStaffArgs,
-    handoffEventItems: handoffEventItems
+    handoffEventItems: handoffEventItems,
+    GOOGLE_SIGNIN_ERROR: GOOGLE_SIGNIN_ERROR,
+    googleSignInIntent: googleSignInIntent,
+    googleSignInHref: googleSignInHref
   };
 });

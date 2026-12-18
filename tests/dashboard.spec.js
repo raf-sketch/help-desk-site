@@ -6,6 +6,7 @@ const { test, expect } = require("@playwright/test");
 const mockJs = fs.readFileSync(path.join(__dirname, "supabase-mock.js"), "utf8");
 const shotDir = path.join(__dirname, "..", "docs", "screenshots", "1217-hd-1");
 const phaseDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-1");
+const publicDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-6");
 const phase3Dir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-3");
 
 function dashboardState(over) {
@@ -217,6 +218,16 @@ async function shotPhase3(page, name, options) {
 async function expectNoOverflow(page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+}
+
+async function expectViewportFits(page) {
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(fits).toBe(true);
+}
+
+async function shotPublic(page, name) {
+  fs.mkdirSync(publicDir, { recursive: true });
+  await page.screenshot({ path: path.join(publicDir, name) });
 }
 
 async function shotPhase(page, name) {
@@ -1404,4 +1415,124 @@ test.describe("phase 2 at 390px", () => {
     await expect(page.locator("#prows")).toContainText("Sign in refresh");
     await expectNoOverflow(page);
   });
+});
+
+test.describe("public staff sign-in at 390px", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("home, faq and privacy show staff sign in without horizontal overflow", async ({ page }) => {
+    await page.goto("/");
+    const header = page.locator(".top").getByRole("link", { name: "Staff sign in" });
+    const footer = page.locator("footer").getByRole("link", { name: "Staff sign in" });
+    await expect(header).toHaveAttribute("href", "/admin/?signin=google");
+    await expect(footer).toHaveAttribute("href", "/admin/?signin=google");
+    await expect(page.locator("#site")).toHaveAttribute("placeholder", "Enter the website or service name");
+    await expect(page.locator("#c-site")).toHaveAttribute("placeholder", "Enter the website or service name");
+    const placeholders = await page.evaluate(() => [document.querySelector("#site").getAttribute("placeholder"), document.querySelector("#c-site").getAttribute("placeholder")]);
+    placeholders.forEach((value) => {
+      expect(value).not.toContain("Aliquot");
+      expect(value).not.toContain("preciselyskin.com");
+    });
+    const scriptSrcs = await page.locator("script[src]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("src") || ""));
+    scriptSrcs.forEach((src) => expect(src).not.toContain("supabase"));
+    await expectViewportFits(page);
+
+    const brand = await page.locator(".brand").boundingBox();
+    const link = await header.boundingBox();
+    const overlaps = link.x < brand.x + brand.width && link.x + link.width > brand.x && link.y < brand.y + brand.height && link.y + link.height > brand.y;
+    expect(overlaps).toBe(false);
+    expect(link.x).toBeGreaterThanOrEqual(0);
+    expect(link.x + link.width).toBeLessThanOrEqual(390);
+    expect(link.height).toBeGreaterThanOrEqual(44);
+
+    for (const selector of ["#site", "#role", "#type", "#msg", "#email", "#c-site", "#c-email", "#c-msg"]) {
+      const size = await page.locator(selector).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      expect(size).toBeGreaterThanOrEqual(16);
+    }
+    for (const selector of ["#site", "#role", "#type", "#msg", "#email"]) {
+      const height = await page.locator(selector).evaluate((el) => el.getBoundingClientRect().height);
+      expect(height).toBeGreaterThanOrEqual(44);
+    }
+    expect(await page.locator("#send").evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expect(await page.locator("#chat-btn").evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    await shotPublic(page, "public-home-390.png");
+
+    await page.locator("#chat-btn").click();
+    await expect(page.locator("#chat")).toBeVisible();
+    await expect(page.locator("#chat-x")).toHaveAttribute("aria-label", "Close chat");
+    await expectViewportFits(page);
+    const chat = await page.locator("#chat").boundingBox();
+    expect(chat.x).toBeGreaterThanOrEqual(0);
+    expect(chat.x + chat.width).toBeLessThanOrEqual(390);
+    expect(chat.y).toBeGreaterThanOrEqual(0);
+    expect(chat.y + chat.height).toBeLessThanOrEqual(844);
+    expect(await page.locator("#chat-x").evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expect(await page.locator("#chat-start").evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    for (const selector of ["#c-site", "#c-email", "#c-msg"]) {
+      const height = await page.locator(selector).evaluate((el) => el.getBoundingClientRect().height);
+      expect(height).toBeGreaterThanOrEqual(44);
+    }
+    await shotPublic(page, "public-chat-390.png");
+
+    await page.goto("/faq/");
+    await expect(page.locator(".top").getByRole("link", { name: "Staff sign in" })).toHaveAttribute("href", "/admin/?signin=google");
+    await expect(page.locator("footer").getByRole("link", { name: "Staff sign in" })).toHaveAttribute("href", "/admin/?signin=google");
+    const faqScripts = await page.locator("script[src]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("src") || ""));
+    faqScripts.forEach((src) => expect(src).not.toContain("supabase"));
+    await expectViewportFits(page);
+    expect(await page.locator("#q").evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+    expect(await page.locator("#q").evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expect(await page.locator("a.btn").evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expect(await page.locator(".top").getByRole("link", { name: "Staff sign in" }).evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    await shotPublic(page, "public-faq-390.png");
+
+    await page.goto("/privacy/");
+    await expect(page.locator(".top").getByRole("link", { name: "Staff sign in" })).toHaveAttribute("href", "/admin/?signin=google");
+    await expect(page.locator("footer").getByRole("link", { name: "Staff sign in" })).toHaveAttribute("href", "/admin/?signin=google");
+    const privacyScripts = await page.locator("script[src]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("src") || ""));
+    privacyScripts.forEach((src) => expect(src).not.toContain("supabase"));
+    await expectViewportFits(page);
+    expect(await page.locator(".top").getByRole("link", { name: "Staff sign in" }).evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expect(await page.locator("footer").getByRole("link", { name: "Staff sign in" }).evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    await shotPublic(page, "public-privacy-390.png");
+  });
+});
+
+test("signed out ?signin=google strips the query and starts Google once", async ({ page }) => {
+  await openDashboard(page, { signedOut: true }, "/admin/?signin=google&from=home#kept", false);
+  await expect(page.locator("#login")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window.__hdMock.oauthCalls || []).length)).toBe(1);
+  const loc = await page.evaluate(() => ({ search: location.search, hash: location.hash }));
+  expect(loc.search).not.toContain("signin");
+  expect(loc.search).toContain("from=home");
+  expect(loc.hash).toBe("#kept");
+  expect(await page.evaluate(() => window.__hdMock.oauthCalls)).toEqual([
+    { provider: "google", redirectTo: "https://arkehelp.com/admin/" }
+  ]);
+  await expect(page.locator("#app")).toBeHidden();
+});
+
+test("signed in ?signin=google opens the dashboard without Google oauth", async ({ page }) => {
+  await openDashboard(page, {}, "/admin/?signin=google", true, { home: true });
+  await expect(page.locator("#app")).toBeVisible();
+  expect(await page.evaluate(() => location.search)).toBe("");
+  expect(await page.evaluate(() => (window.__hdMock.oauthCalls || []).length)).toBe(0);
+});
+
+test("?signin=google with an oauth error does not start another redirect", async ({ page }) => {
+  await openDashboard(page, { signedOut: true }, "/admin/?signin=google&error=access_denied", false);
+  await expect(page.locator("#login")).toBeVisible();
+  const search = await page.evaluate(() => location.search);
+  expect(search).not.toContain("signin");
+  expect(search).toContain("error=access_denied");
+  expect(await page.evaluate(() => (window.__hdMock.oauthCalls || []).length)).toBe(0);
+  await expect(page.locator("#loginerr")).toBeHidden();
+});
+
+test("a failed Google start shows the sign-in error once", async ({ page }) => {
+  await openDashboard(page, { signedOut: true, oauthError: "provider failed" }, "/admin/?signin=google", false);
+  await expect(page.locator("#login")).toBeVisible();
+  await expect(page.locator("#loginerr")).toHaveText("Could not start Google sign in. Please try again.");
+  expect(await page.evaluate(() => location.search)).toBe("");
+  expect(await page.evaluate(() => window.__hdMock.oauthCalls.length)).toBe(1);
 });

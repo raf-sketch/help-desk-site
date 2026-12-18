@@ -690,3 +690,84 @@ test("search pagination clamps the window and builds rpc arguments", () => {
     p_notify_on_new_ticket: true
   });
 });
+
+test("google sign-in intent strips signin=google and blocks repeat or error loops", () => {
+  const first = hd.googleSignInIntent({ search: "?signin=google", hash: "", hasSession: false, alreadyStarted: false });
+  assert.equal(first.strip, true);
+  assert.equal(first.search, "");
+  assert.equal(first.hash, "");
+  assert.equal(first.authError, false);
+  assert.equal(first.startOAuth, true);
+  assert.equal(hd.googleSignInHref("/admin/", "?signin=google", ""), "/admin/");
+
+  const repeat = hd.googleSignInIntent({ search: "?signin=google", hash: "", hasSession: false, alreadyStarted: true });
+  assert.equal(repeat.strip, true);
+  assert.equal(repeat.startOAuth, false);
+
+  const session = hd.googleSignInIntent({
+    search: "?foo=1&signin=google&bar=two+words",
+    hash: "#ticket",
+    hasSession: true,
+    alreadyStarted: false
+  });
+  assert.equal(session.startOAuth, false);
+  assert.equal(session.strip, true);
+  assert.equal(session.authError, false);
+  assert.equal(session.search, "?foo=1&bar=two+words");
+  assert.equal(session.hash, "#ticket");
+  assert.equal(hd.googleSignInHref("/admin/", "?foo=1&signin=google&bar=two+words", "#ticket"), "/admin/?foo=1&bar=two+words#ticket");
+
+  const denied = hd.googleSignInIntent({ search: "?signin=google&error=access_denied", hash: "", hasSession: false, alreadyStarted: false });
+  assert.equal(denied.startOAuth, false);
+  assert.equal(denied.authError, true);
+  assert.equal(denied.strip, true);
+  assert.equal(denied.search, "?error=access_denied");
+  assert.equal(hd.googleSignInHref("/admin/", "?signin=google&error=access_denied", ""), "/admin/?error=access_denied");
+
+  const described = hd.googleSignInIntent({
+    search: "?signin=google",
+    hash: "#error_description=User+denied",
+    hasSession: false,
+    alreadyStarted: false
+  });
+  assert.equal(described.startOAuth, false);
+  assert.equal(described.authError, true);
+  assert.equal(described.search, "");
+  assert.equal(described.hash, "#error_description=User+denied");
+
+  const hashError = hd.googleSignInIntent({
+    search: "?signin=google",
+    hash: "#error=access_denied&error_description=no",
+    hasSession: false,
+    alreadyStarted: false
+  });
+  assert.equal(hashError.startOAuth, false);
+  assert.equal(hashError.authError, true);
+  assert.equal(hd.googleSignInHref("/admin/", "?signin=google", "#error=access_denied&error_description=no"), "/admin/#error=access_denied&error_description=no");
+
+  const plain = hd.googleSignInIntent({ search: "?ticket=abc", hash: "", hasSession: false, alreadyStarted: false });
+  assert.equal(plain.strip, false);
+  assert.equal(plain.startOAuth, false);
+  assert.equal(plain.search, "?ticket=abc");
+
+  const other = hd.googleSignInIntent({ search: "?signin=email", hash: "", hasSession: false, alreadyStarted: false });
+  assert.equal(other.strip, false);
+  assert.equal(other.startOAuth, false);
+  assert.equal(other.search, "?signin=email");
+
+  const both = hd.googleSignInIntent({ search: "signin=google&signin=google", hash: "", hasSession: false, alreadyStarted: false });
+  assert.equal(both.strip, true);
+  assert.equal(both.search, "");
+  assert.equal(both.startOAuth, true);
+
+  const missing = hd.googleSignInIntent(null);
+  assert.equal(missing.strip, false);
+  assert.equal(missing.startOAuth, false);
+  assert.equal(missing.authError, false);
+  assert.equal(missing.search, "");
+  assert.equal(hd.googleSignInHref("/admin/", "", ""), "/admin/");
+
+  assert.equal(hd.GOOGLE_SIGNIN_ERROR, "Could not start Google sign in. Please try again.");
+  assert.equal(hd.GOOGLE_SIGNIN_ERROR.includes("\u2014"), false);
+  assert.equal(hd.GOOGLE_SIGNIN_ERROR.includes("\u2013"), false);
+});

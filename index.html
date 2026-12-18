@@ -2,22 +2,25 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Arke Online Support</title>
 <meta name="description" content="Contact Arke Online Support.">
 <style>
 :root{--bg:#f3f7f8;--card:#fff;--ink:#14262e;--mute:#4c606a;--accent:#0f6a7e;--accent-d:#0b5263;--accent-l:#e3f1f4;--line:#d3dfe3;--ok:#14633a;--ok-bg:#e8f6ee;--warn-bg:#fff6e5;--warn-line:#e9c36b;--warn-ink:#6a4300;--bad:#a12626;--bad-bg:#fdeeee;--r:12px}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;font:1rem/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+body{margin:0;font:1rem/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);overflow-wrap:break-word}
 a{color:var(--accent)}
 :focus-visible{outline:3px solid #f5a524;outline-offset:2px}
 .top{background:var(--card);border-bottom:1px solid var(--line)}
-.top div{max-width:720px;margin:0 auto;padding:.9rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:1rem}
-.brand{font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:.55rem;color:var(--ink);text-decoration:none}
-.dot{width:.9rem;height:.9rem;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-l)}
-.top a.l{font-size:.95rem}
-main{max-width:720px;margin:0 auto;padding:1.5rem 1rem 6rem}
+.bar{max-width:720px;margin:0 auto;padding:.5rem max(1rem,env(safe-area-inset-right)) .5rem max(1rem,env(safe-area-inset-left));display:flex;align-items:center;justify-content:space-between;gap:.5rem .75rem;flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:.55rem;color:var(--ink);text-decoration:none;min-height:44px;min-width:0;max-width:100%}
+.dot{width:.9rem;height:.9rem;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-l);flex:0 0 auto}
+.nav{display:flex;align-items:center;justify-content:flex-end;gap:.35rem;margin-left:auto;flex-wrap:wrap}
+.top a.l{font-size:.95rem;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 .75rem;white-space:nowrap;text-decoration:none;border-radius:999px}
+.top a.staff{background:var(--accent);color:#fff;font-weight:600;padding:0 .9rem}
+.top a.staff:hover{background:var(--accent-d)}
+main{max-width:720px;margin:0 auto;padding:1.5rem max(1rem,env(safe-area-inset-right)) calc(6rem + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left))}
 h1{font-size:clamp(1.6rem,5vw,2.1rem);line-height:1.2;letter-spacing:-.02em;margin:.5rem 0 .4rem}
 .lead{color:var(--mute);margin:0 0 1.5rem}
 form#cform,.ok{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1.25rem;box-shadow:0 1px 2px rgba(20,38,46,.05)}
@@ -26,7 +29,7 @@ form#cform,.ok{background:var(--card);border:1px solid var(--line);border-radius
 .f{margin:0 0 1rem}
 label{display:block;font-weight:600;font-size:.95rem;margin:0 0 .3rem}
 .opt{font-weight:400;color:var(--mute)}
-select,input,textarea{width:100%;padding:.7rem .8rem;border:1px solid #8aa0a9;border-radius:8px;font:inherit;color:var(--ink);background:#fff;min-height:44px}
+select,input,textarea{width:100%;max-width:100%;padding:.7rem .8rem;border:1px solid #8aa0a9;border-radius:8px;font:inherit;font-size:16px;color:var(--ink);background:#fff;min-height:44px}
 textarea{resize:vertical;min-height:140px}
 select:focus,input:focus,textarea:focus{border-color:var(--accent);outline:3px solid #f5a524;outline-offset:0}
 .invalid{border-color:var(--bad)!important;background:var(--bad-bg)}
@@ -49,16 +52,18 @@ button{font:inherit;cursor:pointer}
 .code{display:inline-block;font:700 1.5rem/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;background:#fff;border:2px dashed var(--ok);color:var(--ok);padding:.6rem 1rem;border-radius:10px;margin:.5rem 0 1rem;user-select:all}
 .ok h2{margin:.2rem 0;font-size:1.35rem}
 .ok .btn{width:auto;background:#fff;color:var(--accent);border:1px solid var(--accent);margin-top:.5rem}
-footer{text-align:center;color:var(--mute);padding:0 1rem 7rem;font-size:.9rem}
-#chat-btn{position:fixed;right:1rem;bottom:1rem;border-radius:999px;padding:.85rem 1.3rem;width:auto;box-shadow:0 6px 18px rgba(11,82,99,.35);z-index:50;display:flex;gap:.5rem;align-items:center}
-#chat{position:fixed;right:1rem;bottom:5rem;width:min(380px,calc(100vw - 2rem));max-height:calc(100vh - 6.5rem);display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 36px rgba(20,38,46,.28);z-index:50;overflow:auto}
+footer{text-align:center;color:var(--mute);padding:0 max(1rem,env(safe-area-inset-right)) calc(7rem + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left));font-size:.9rem}
+.fnav{display:flex;justify-content:center;flex-wrap:wrap;gap:.25rem .5rem;margin:.15rem 0 0}
+.fnav a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 .7rem}
+#chat-btn{position:fixed;right:max(1rem,env(safe-area-inset-right));bottom:max(1rem,env(safe-area-inset-bottom));border-radius:999px;padding:.85rem 1.3rem;width:auto;max-width:calc(100% - 2rem);box-shadow:0 6px 18px rgba(11,82,99,.35);z-index:50;display:flex;gap:.5rem;align-items:center;min-height:46px}
+#chat{position:fixed;right:max(.75rem,env(safe-area-inset-right));bottom:calc(5rem + env(safe-area-inset-bottom));width:min(380px,calc(100% - 1.5rem - env(safe-area-inset-left) - env(safe-area-inset-right)));max-height:calc(100vh - 7rem);max-height:calc(100dvh - 7rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 36px rgba(20,38,46,.28);z-index:50;overflow:hidden}
 #chat[hidden]{display:none}
-#chat .hd{background:var(--accent);color:#fff;padding:.8rem 1rem;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0}
-#chat .hd button{background:none;border:0;color:#fff;font-size:1.5rem;line-height:1;min-width:44px;min-height:44px;margin:-.5rem -.6rem -.5rem 0}
-#chat .bd{padding:.9rem 1rem 1rem}
+#chat .hd{background:var(--accent);color:#fff;padding:.55rem .75rem .55rem 1rem;display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex:0 0 auto}
+#chat .hd button{background:none;border:0;color:#fff;font-size:1.5rem;line-height:1;min-width:44px;min-height:44px;margin:0;flex:0 0 auto}
+#chat .bd{padding:.9rem 1rem 1rem;overflow:auto;min-height:0;flex:1 1 auto}
 #chat .f{margin-bottom:.7rem}
 #chat .warn{font-size:.85rem;padding:.55rem .7rem;margin-bottom:.8rem}
-#chat textarea{min-height:0}
+#chat textarea{min-height:44px;font-size:16px}
 #chat-log{height:240px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:.5rem;margin-bottom:.6rem;background:var(--bg)}
 .m{max-width:85%;padding:.45rem .7rem;border-radius:14px;margin:.3rem 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem}
 .m.you{background:var(--accent);color:#fff;margin-left:auto;border-bottom-right-radius:4px}
@@ -68,7 +73,7 @@ footer{text-align:center;color:var(--mute);padding:0 1rem 7rem;font-size:.9rem}
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
-<div class="top"><div><a class="brand" href="/"><span class="dot" aria-hidden="true"></span>Arke Online Support</a><a class="l" href="/faq">FAQ</a></div></div>
+<div class="top"><div class="bar"><a class="brand" href="/"><span class="dot" aria-hidden="true"></span>Arke Online Support</a><nav class="nav" aria-label="Site"><a class="l" href="/faq">FAQ</a><a class="l staff" href="/admin/?signin=google">Staff sign in</a></nav></div></div>
 <main>
 <h1 id="contact">Contact us</h1>
 <p class="lead">Send us a request and we will get back to you.</p>
@@ -87,7 +92,7 @@ footer{text-align:center;color:var(--mute);padding:0 1rem 7rem;font-size:.9rem}
 <form id="cform" novalidate>
 <div class="grid">
 <div class="f full"><label for="site">Which website or service is this about?</label>
-<input id="site" name="site" type="text" required minlength="2" maxlength="100" autocomplete="off" placeholder="For example Aliquot or preciselyskin.com" aria-describedby="e-site"><p class="fe" id="e-site" hidden>Please tell us which website or service this is about.</p></div>
+<input id="site" name="site" type="text" required minlength="2" maxlength="100" autocomplete="off" placeholder="Enter the website or service name" aria-describedby="e-site"><p class="fe" id="e-site" hidden>Please tell us which website or service this is about.</p></div>
 <div class="f"><label for="role">Your role</label>
 <select id="role" name="role" required aria-describedby="e-role"><option value="">Select your role</option><option>patient</option><option>practitioner</option><option>pharmacist</option><option>admin</option><option>other</option></select><p class="fe" id="e-role" hidden>Please choose your role.</p></div>
 <div class="f"><label for="type">Issue type</label>
@@ -111,7 +116,8 @@ footer{text-align:center;color:var(--mute);padding:0 1rem 7rem;font-size:.9rem}
 </form>
 </main>
 <footer>
-<p>We reply within one business day (Brisbane time). <a href="/privacy">Privacy</a></p>
+<p>We reply within one business day (Brisbane time).</p>
+<nav class="fnav" aria-label="Footer"><a href="/privacy">Privacy</a><a href="/admin/?signin=google">Staff sign in</a></nav>
 </footer>
 <button type="button" id="chat-btn" class="btn" aria-expanded="false" aria-controls="chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Chat with us</button>
 <section id="chat" hidden aria-label="Chat with Arke Online Support">
@@ -121,7 +127,7 @@ footer{text-align:center;color:var(--mute);padding:0 1rem 7rem;font-size:.9rem}
 <div class="warn"><strong>Do not share passwords, PINs or health details.</strong> We will never ask for them. Personal details typed here are automatically removed.</div>
 <form id="chat-start-form" novalidate>
 <div class="f"><label for="c-site">Which website or service is this about?</label>
-<input id="c-site" type="text" maxlength="100" autocomplete="off" placeholder="For example Aliquot"></div>
+<input id="c-site" type="text" maxlength="100" autocomplete="off" placeholder="Enter the website or service name"></div>
 <div class="f"><label for="c-name">Your name <span class="opt">(optional)</span></label>
 <input id="c-name" type="text" maxlength="80" autocomplete="name"></div>
 <div class="f"><label for="c-email">Email</label>

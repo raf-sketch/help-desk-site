@@ -15,9 +15,17 @@ function toast(m){var t=$("toast");t.textContent=m;t.classList.remove("hide");cl
 function canWrite(){return me&&(me.role==="owner"||me.role==="agent")}
 function cap(s){return s?s.charAt(0).toUpperCase()+s.slice(1):""}
 function badge(status){return el("span",status,"badge b-"+status)}
-$("gbtn").addEventListener("click",function(){
- sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:REDIRECT}});
-});
+var googleAutoStarted=false;
+function clearLoginError(){var b=$("loginerr");if(!b)return;b.textContent="";b.classList.add("hide")}
+function showLoginError(){var b=$("loginerr");if(!b)return;b.textContent=hd.GOOGLE_SIGNIN_ERROR;b.classList.remove("hide")}
+function startGoogleOAuth(){
+ clearLoginError();
+ return sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:REDIRECT}}).then(function(res){
+  if(res&&res.error)showLoginError();
+  return res;
+ },function(){showLoginError()});
+}
+$("gbtn").addEventListener("click",function(){startGoogleOAuth()});
 $("signout").addEventListener("click",function(){
  stopPoll();clearTimeout(refreshTimer);
  if(channel&&sb.removeChannel)sb.removeChannel(channel);
@@ -25,9 +33,17 @@ $("signout").addEventListener("click",function(){
 });
 
 async function boot(){
+ var originalSearch=location.search,originalHash=location.hash;
+ var plan=hd.googleSignInIntent({search:originalSearch,hash:originalHash,hasSession:false,alreadyStarted:googleAutoStarted});
+ if(plan.strip)history.replaceState(null,"",hd.googleSignInHref(location.pathname,originalSearch,originalHash));
  var r=await sb.auth.getSession();
  var s=r.data&&r.data.session;
- if(!s){show("login");return}
+ if(!s){
+  show("login");
+  var start=hd.googleSignInIntent({search:originalSearch,hash:originalHash,hasSession:false,alreadyStarted:googleAutoStarted});
+  if(start.startOAuth){googleAutoStarted=true;await startGoogleOAuth()}
+  return;
+ }
  var email=(s.user.email||"").toLowerCase().trim();
  var q=await sb.from("staff_users").select("id,email,role,active").eq("email",email).eq("active",true).maybeSingle();
  if(q.error||!q.data){show("denied");await sb.auth.signOut();setTimeout(function(){location.replace(REDIRECT)},4000);return}
