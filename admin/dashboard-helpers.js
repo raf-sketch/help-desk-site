@@ -1231,6 +1231,142 @@
     return (pathname || "") + intent.search + (intent.hash || "");
   }
 
+  function isOpenTicket(ticket) {
+    var status = String(ticket && ticket.status || "");
+    return status === "new" || status === "open" || status === "waiting";
+  }
+
+  function isOpenWorkItem(item) {
+    var status = String(item && item.status || "");
+    return status === "backlog" || status === "in_progress" || status === "waiting_review" || status === "blocked";
+  }
+
+  function isClosedProject(project) {
+    var status = String(project && project.status || "");
+    return status === "done" || status === "cancelled";
+  }
+
+  function isOverdueWorkItem(item, now) {
+    var due;
+    if (!isOpenWorkItem(item) || !item.due_at) return false;
+    due = new Date(item.due_at).getTime();
+    if (isNaN(due)) return false;
+    return due < (typeof now === "number" ? now : Date.now());
+  }
+
+  function priorityRank(priority) {
+    var order = { urgent: 0, high: 1, normal: 2, low: 3 };
+    var key = String(priority || "").toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(order, key)) return order[key];
+    return 4;
+  }
+
+  function jobIsOverdue(row, kind, now) {
+    if (kind === "ticket") return isOverdueTicket(row, now);
+    if (kind === "work") return isOverdueWorkItem(row, now);
+    if (kind === "project") return !isClosedProject(row) && asCount(row && row.overdue_items) > 0;
+    return false;
+  }
+
+  function jobRank(row, kind, now) {
+    var closed = false;
+    var overdue = 1;
+    var priority = 4;
+    if (kind === "ticket") closed = !isOpenTicket(row);
+    else if (kind === "work") closed = !isOpenWorkItem(row);
+    else if (kind === "project") closed = isClosedProject(row);
+    if (!closed) {
+      overdue = jobIsOverdue(row, kind, now) ? 0 : 1;
+      if (kind === "work") priority = priorityRank(row && row.priority);
+    } else if (kind === "work") {
+      priority = priorityRank(row && row.priority);
+    }
+    return (closed ? 100 : 0) + overdue * 10 + priority;
+  }
+
+  function jobStamp(row, kind) {
+    if (!row) return "";
+    if (kind === "ticket") return String(row.created_at || row.updated_at || "");
+    if (kind === "project") return String(row.target_date || row.updated_at || row.name || "");
+    return String(row.due_at || row.updated_at || row.created_at || "");
+  }
+
+  function sortMyJobs(rows, kind, now) {
+    var current = typeof now === "number" ? now : Date.now();
+    return (rows || []).slice().sort(function (a, b) {
+      var ra = jobRank(a, kind, current);
+      var rb = jobRank(b, kind, current);
+      var sa, sb, na, nb;
+      if (ra !== rb) return ra - rb;
+      sa = jobStamp(a, kind);
+      sb = jobStamp(b, kind);
+      if (sa < sb) return -1;
+      if (sa > sb) return 1;
+      na = String((a && (a.title || a.number || a.name)) || "");
+      nb = String((b && (b.title || b.number || b.name)) || "");
+      if (na < nb) return -1;
+      if (na > nb) return 1;
+      return 0;
+    });
+  }
+
+  function filterMyJobs(input) {
+    var src = input || {};
+    var personId = src.personId ? String(src.personId) : "";
+    var unassigned = src.unassigned === true;
+    var now = src.now;
+    function match(row, field) {
+      var id = row && row[field] ? String(row[field]) : "";
+      if (unassigned) return !id;
+      if (personId) return id === personId;
+      return true;
+    }
+    return {
+      workItems: sortMyJobs((src.workItems || []).filter(function (row) { return match(row, "assigned_to"); }), "work", now),
+      tickets: sortMyJobs((src.tickets || []).filter(function (row) { return match(row, "assigned_to"); }), "ticket", now),
+      projects: sortMyJobs((src.projects || []).filter(function (row) { return match(row, "owner_id"); }), "project", now)
+    };
+  }
+
+  function myJobsOpenCount(input) {
+    var src = input || {};
+    var staffId = src.staffId ? String(src.staffId) : "";
+    var work, tickets;
+    if (!staffId) return 0;
+    work = (src.workItems || []).filter(function (row) {
+      return row && String(row.assigned_to || "") === staffId && isOpenWorkItem(row);
+    }).length;
+    tickets = (src.tickets || []).filter(function (row) {
+      return row && String(row.assigned_to || "") === staffId && isOpenTicket(row);
+    }).length;
+    return work + tickets;
+  }
+
+  function assigneeQuery(choice, me) {
+    var value = choice == null ? "" : String(choice);
+    if (value === "me") return { assignedTo: me && me.staffId ? me.staffId : null, unassignedOnly: false };
+    if (value === "unassigned") return { assignedTo: null, unassignedOnly: true };
+    if (value) return { assignedTo: value, unassignedOnly: false };
+    return { assignedTo: null, unassignedOnly: false };
+  }
+
+  function myJobsQuery(choice, me) {
+    var value = choice == null ? "" : String(choice);
+    if (value === "unassigned") return { personId: "", unassigned: true };
+    if (!value || value === "me") return { personId: me && me.staffId ? me.staffId : "", unassigned: false };
+    return { personId: value, unassigned: false };
+  }
+
+  function assignedPillText(row, staff) {
+    if (!row || !row.assigned_to) return "Unassigned";
+    return "Assigned: " + assigneeLabel(row, staff);
+  }
+
+  function ownerPillText(row) {
+    if (!row || !row.owner_id) return "No owner";
+    return "Owner: " + (row.owner_name || "Owner");
+  }
+
   function handoffEventItems(data, role) {
     return asRows(data).map(function (row) {
       var src = row || {};
@@ -1384,6 +1520,18 @@
     handoffEventItems: handoffEventItems,
     GOOGLE_SIGNIN_ERROR: GOOGLE_SIGNIN_ERROR,
     googleSignInIntent: googleSignInIntent,
-    googleSignInHref: googleSignInHref
+    googleSignInHref: googleSignInHref,
+    isOpenTicket: isOpenTicket,
+    isOpenWorkItem: isOpenWorkItem,
+    isOverdueWorkItem: isOverdueWorkItem,
+    priorityRank: priorityRank,
+    jobIsOverdue: jobIsOverdue,
+    sortMyJobs: sortMyJobs,
+    filterMyJobs: filterMyJobs,
+    myJobsOpenCount: myJobsOpenCount,
+    assigneeQuery: assigneeQuery,
+    myJobsQuery: myJobsQuery,
+    assignedPillText: assignedPillText,
+    ownerPillText: ownerPillText
   };
 });

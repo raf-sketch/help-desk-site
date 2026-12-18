@@ -58,7 +58,7 @@ async function boot(){
   $("draftbox").classList.add("hide");$("statusbox").classList.add("hide");$("assignbox").classList.add("hide");$("hform").classList.add("hide");
   document.querySelectorAll("[data-write]").forEach(function(node){node.classList.add("hide")});
  }
- loadOverview();loadCounts();loadStaff();loadSites();loadServiceChoices();loadServiceView();loadTickets().then(function(ok){if(ok)openLinkedTicket()});subscribeLive();
+ loadOverview();loadCounts();loadStaff();loadSites();loadServiceChoices();loadServiceView();loadTickets().then(function(ok){if(ok)openLinkedTicket()});subscribeLive();refreshJobsBadge();
 }
 
 /* navigation */
@@ -67,7 +67,7 @@ function markNav(v){
  $("side").classList.remove("open");$("menu").setAttribute("aria-expanded","false");
 }
 function reveal(id){
- ["v-services","v-service","v-tickets","v-queues","v-work","v-releases","v-workload","v-staff","v-projects"].forEach(function(sec){
+ ["v-services","v-service","v-tickets","v-queues","v-work","v-releases","v-workload","v-staff","v-projects","v-jobs"].forEach(function(sec){
   $(sec).classList.toggle("hide",sec!==id);
  });
 }
@@ -82,6 +82,7 @@ function setView(v){
  if(v==="work"){reveal("v-work");loadWorkItems();loadProjects();return}
  if(v==="releases"){reveal("v-releases");loadReleases();loadMaintenance();return}
  if(v==="workload"){reveal("v-workload");loadWorkload();return}
+ if(v==="jobs"){reveal("v-jobs");loadMyJobs();return}
  if(v==="staff"){reveal("v-staff");return}
  reveal("v-tickets");
  $("vtitle").textContent=v==="chats"?"Chats":"Tickets";
@@ -225,21 +226,31 @@ function refreshLive(){
  loadCounts();
  if(queueMode)showQueue(queueMode);
  loadTickets({silent:true}).then(function(){if(openId&&current&&current.id===openId)return refreshOpen(openId)});
+ if(view==="jobs")loadMyJobs();
+ refreshJobsBadge();
 }
 
 function ticketSiteId(value){
  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value||""))?value:null;
 }
+function ticketSearchAssign(){
+ var onList=view==="tickets"||view==="chats";
+ var choice=onList&&$("fassignee")?$("fassignee").value:"";
+ if(choice)return hd.assigneeQuery(choice, me);
+ if($("fme").checked&&me)return {assignedTo:me.staffId, unassignedOnly:false};
+ return {assignedTo:null, unassignedOnly:false};
+}
 async function loadTickets(opts){
  if(!opts||!opts.silent)skeleton();
+ var assignQ=ticketSearchAssign();
  var args=hd.searchTicketsArgs({
   query:$("fq").value,
   status:$("fstatus").value,
   siteId:ticketSiteId($("fsite").value),
-  assignedTo:($("fme").checked&&me)?me.staffId:null,
+  assignedTo:assignQ.assignedTo,
   overdueOnly:countKey==="overdue",
-  limit:$("tpagesize")?$("tpagesize").value:50,
-  offset:ticketOffset
+  limit:assignQ.unassignedOnly?100:($("tpagesize")?$("tpagesize").value:50),
+  offset:assignQ.unassignedOnly?0:ticketOffset
  });
  var r=await sb.rpc("staff_search_tickets", args);
  if(r.error){$("rows").textContent="";markLoad("tickets", false);err("Could not load tickets. Please refresh and try again.");return false}
@@ -247,6 +258,10 @@ async function loadTickets(opts){
  var rows=r.data||[];
  ticketTotal=rows.length?Number(rows[0].total_count)||rows.length:0;
  tickets=rows;
+ if(assignQ.unassignedOnly&&(view==="tickets"||view==="chats")){
+  tickets=tickets.filter(function(t){return !t.assigned_to});
+  ticketTotal=tickets.length;
+ }
  $("n-chats").textContent=String(tickets.filter(hd.isChat).length);
  $("n-tickets").textContent=String(tickets.filter(function(t){return !hd.isChat(t)}).length);
  renderRows();
@@ -292,7 +307,7 @@ function renderRows(){
   if(t.routing_failed===true||t.routing_failed==="true")st.appendChild(el("span","Routing failed","badge b-failed"));
   tr.appendChild(st);
   tr.appendChild(el("td",t.subject||"(hidden for your role)","sub2"));
-  c=el("td",hd.assigneeLabel(t,staff,me));c.dataset.l="Assignee";tr.appendChild(c);
+  tr.appendChild(ticketAssigneeCell(t));
   c=el("td",when(t.updated_at));c.dataset.l="Updated";c.className="note";tr.appendChild(c);
   var go=function(){openTicket(t)};
   tr.addEventListener("click",go);
@@ -302,7 +317,7 @@ function renderRows(){
  var any=list.length>0;
  $("empty").classList.toggle("hide",any);
  if(!any){
-  var filt=$("fq").value||$("fsite").value||$("ftype").value||$("fstatus").value||$("fage").value||$("fme").checked||countKey;
+  var filt=$("fq").value||$("fsite").value||$("ftype").value||$("fstatus").value||$("fage").value||$("fme").checked||($("fassignee")&&$("fassignee").value)||countKey;
   $("empty-t").textContent=filt?"No tickets match":(view==="chats"?"No chats yet":"No tickets yet");
   $("empty-s").textContent=filt?"Try clearing the filters or searching for something else.":"New requests will appear here.";
  }
@@ -315,7 +330,7 @@ function renderRows(){
 $("fage").addEventListener("change",renderRows);
 $("fme").addEventListener("change",function(){ticketOffset=0;loadTickets()});
 $("fq").addEventListener("input",function(){ticketOffset=0;loadTickets({silent:true})});
-$("fclear").addEventListener("click",function(){countKey=null;ticketOffset=0;$("fq").value="";$("fsite").value="";$("ftype").value="";$("fstatus").value="";$("fage").value="";$("fme").checked=false;loadTickets();loadCounts()});
+$("fclear").addEventListener("click",function(){countKey=null;ticketOffset=0;$("fq").value="";$("fsite").value="";$("ftype").value="";$("fstatus").value="";$("fage").value="";$("fme").checked=false;if($("fassignee"))$("fassignee").value="";loadTickets();loadCounts()});
 $("tprev").addEventListener("click",function(){var win=hd.pageWindow(ticketTotal,$("tpagesize").value,ticketOffset); if(!win.hasPrev)return; ticketOffset=Math.max(0,ticketOffset-win.limit); loadTickets({silent:true})});
 $("tnext").addEventListener("click",function(){var win=hd.pageWindow(ticketTotal,$("tpagesize").value,ticketOffset); if(!win.hasNext)return; ticketOffset=ticketOffset+win.limit; loadTickets({silent:true})});
 $("tpagesize").addEventListener("change",function(){ticketOffset=0;loadTickets()});
@@ -661,6 +676,8 @@ $("dassign").addEventListener("change",async function(){
  await loadTickets({silent:true});
  var nt=tickets.filter(function(x){return x.id===id})[0];
  if(nt&&current&&current.id===id){current=nt;paintHead(nt);paintAssignee(nt)}
+ if(view==="jobs")loadMyJobs();
+ refreshJobsBadge();
 });
 $("hneeds").addEventListener("input",function(){$("hcount").textContent=hd.charCountLabel($("hneeds").value.trim().length);$("hmsg").textContent=""});
 $("hbot").addEventListener("change",function(){$("hmsg").textContent=""});
@@ -769,9 +786,12 @@ function fillServiceSelects(){
  });
 }
 function fillPeopleSelects(){
- [["wassign","Unassigned"],["massign","No default assignee"],["wfassign","Anyone"],["powner","No owner"]].forEach(function(pair){
+ [["wassign","Unassigned"],["massign","No default assignee"],["powner","No owner"]].forEach(function(pair){
   fillSelect(pair[0], staff, pair[1], function(u){return u.id}, function(u){return u.email||"Staff"});
  });
+ fillAssigneeFilter("wfassign");
+ fillAssigneeFilter("fassignee");
+ fillJobsPerson();
 }
 function fillTicketSelect(){
  fillSelect("wticket", (tickets||[]).filter(function(t){return !hd.isChat(t)}), "No linked ticket", function(t){return t.id}, function(t){return t.number+(t.subject?" "+t.subject:"")});
@@ -978,24 +998,31 @@ async function renderServiceHandoffs(box){
  renderHandoffs(box, items);
 }
 function workSearchFilters(){
- if(view==="service"&&currentService)return {serviceId:currentService.id, limit:100, offset:0};
+ if(view==="service"&&currentService)return {serviceId:currentService.id, limit:100, offset:0, unassignedOnly:false};
+ var assignQ=hd.assigneeQuery($("wfassign")?$("wfassign").value:"", me);
  return {
   query:$("wq")?$("wq").value:"",
   serviceId:$("wfservice").value,
   status:$("wfstatus").value,
   kind:$("wfkind").value,
-  assignedTo:$("wfassign").value,
-  limit:$("wpagesize")?$("wpagesize").value:50,
-  offset:workOffset
+  assignedTo:assignQ.assignedTo,
+  unassignedOnly:assignQ.unassignedOnly,
+  limit:assignQ.unassignedOnly?100:($("wpagesize")?$("wpagesize").value:50),
+  offset:assignQ.unassignedOnly?0:workOffset
  };
 }
 async function loadWorkItems(){
- var r=await sb.rpc("staff_search_work_items", hd.searchWorkItemsArgs(workSearchFilters()));
+ var filters=workSearchFilters();
+ var r=await sb.rpc("staff_search_work_items", hd.searchWorkItemsArgs(filters));
  if(r.error){markLoad("work", false); if($("wrows"))$("wrows").textContent=""; return}
  markLoad("work", true);
  var rows=r.data||[];
  workTotal=rows.length?Number(rows[0].total_count)||rows.length:0;
  workItems=rows;
+ if(filters.unassignedOnly&&view==="work"){
+  workItems=workItems.filter(function(row){return !row.assigned_to});
+  workTotal=workItems.length;
+ }
  fillTicketSelect();
  fillProjectSelect();
  if(view!=="service")paintWorkItems();
@@ -1006,7 +1033,9 @@ function paintWorkItems(){
  $("wempty").classList.toggle("hide", workItems.length>0);
  workItems.forEach(function(row){
   var tr=document.createElement("tr"); tr.className="row"; tr.tabIndex=0;
-  [row.title, row.service_name||row.service_code||"-", hd.statusLabel(row.kind), hd.statusLabel(row.status), hd.statusLabel(row.priority), row.assigned_to_email||"Unassigned", hd.formatBrisbane(row.due_at)].forEach(function(text){tr.appendChild(el("td", text==null?"-":String(text)))});
+  [row.title, row.service_name||row.service_code||"-", hd.statusLabel(row.kind), hd.statusLabel(row.status), hd.statusLabel(row.priority)].forEach(function(text){tr.appendChild(el("td", text==null?"-":String(text)))});
+  tr.appendChild(workAssigneeCell(row));
+  tr.appendChild(el("td", hd.formatBrisbane(row.due_at)));
   var go=function(){editWorkItem(row)};
   tr.addEventListener("click", go);
   tr.addEventListener("keydown", function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault(); go()}});
@@ -1111,6 +1140,7 @@ async function saveWorkItem(){
  var found=workItems.filter(function(row){return row.id===id})[0];
  if(found)editWorkItem(found);
  $("wmsg").textContent=created?"Work item created.":"Work item saved.";
+ refreshJobsBadge();
 }
 async function loadComments(id){
  var r=await sb.rpc("staff_list_work_item_comments", {p_work_item_id:id});
@@ -1361,8 +1391,12 @@ async function loadWorkload(){
  var rows=hd.workloadRows(r.data||[]);
  $("loadempty").classList.toggle("hide", rows.length>0);
  rows.forEach(function(row){
-  var tr=document.createElement("tr");
+  var tr=document.createElement("tr"); tr.className="row"; tr.tabIndex=0;
+  tr.setAttribute("aria-label", "View jobs for "+(row.email||"staff"));
   [row.email, hd.statusLabel(row.role), row.openTickets, row.overdueTickets, row.openWorkItems, row.overdueWorkItems].forEach(function(value){tr.appendChild(el("td", String(value)))});
+  var open=function(){openJobsFor(row.staffId, row.email)};
+  tr.addEventListener("click", open);
+  tr.addEventListener("keydown", function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault(); open()}});
   body.appendChild(tr);
  });
 }
@@ -1407,7 +1441,7 @@ function projectRow(row){
  prog.appendChild(bar);
  prog.appendChild(el("div", hd.formatProjectProgress(row), "note"));
  tr.appendChild(prog);
- tr.appendChild(el("td", row.owner_name||"Unassigned"));
+ tr.appendChild(projectOwnerCell(row));
  tr.appendChild(el("td", row.target_date||"-"));
  tr.appendChild(el("td", hd.formatProjectCounts(row)));
  var acts=el("td");
@@ -1482,6 +1516,7 @@ async function saveProject(){
  editingProject=null;
  $("pformtitle").textContent="New project";
  await loadProjects();
+ refreshJobsBadge();
 }
 function addWorkToProject(row){
  setView("work");
@@ -1519,12 +1554,297 @@ async function generateOpsMaintenance(){
  if(r.error){$("ops-msg").textContent=hd.rpcErrorMessage(r.error)||"Could not generate maintenance."; return}
  $("ops-msg").textContent=hd.maintenanceResultLabel(r.data);
 }
+function gateWrite(node){
+ node.setAttribute("data-write", "");
+ if(!canWrite())node.classList.add("hide");
+ return node;
+}
+function stopRowClick(node){
+ node.addEventListener("click", function(ev){ev.stopPropagation()});
+ node.addEventListener("keydown", function(ev){ev.stopPropagation()});
+ return node;
+}
+function fillPeopleMenu(select, currentId, currentEmail, blankLabel){
+ var ticket=currentId?{assigned_to:currentId, assigned_to_email:currentEmail||""}:null;
+ select.textContent="";
+ var blank=el("option", blankLabel||"Unassigned"); blank.value=""; select.appendChild(blank);
+ hd.assigneeChoices(staff, ticket).forEach(function(u){
+  var o=el("option", u.email||"Staff"); o.value=u.id; select.appendChild(o);
+ });
+ select.value=currentId||"";
+ if(select.value!==(currentId||""))select.value="";
+}
+function fillAssigneeFilter(id){
+ var sel=$(id); if(!sel)return;
+ var keep=sel.value;
+ sel.textContent="";
+ [["","All people"],["me","Assigned to me"],["unassigned","Unassigned"]].forEach(function(pair){
+  var o=el("option", pair[1]); o.value=pair[0]; sel.appendChild(o);
+ });
+ (staff||[]).forEach(function(u){
+  if(!u||!u.id)return;
+  var o=el("option", u.email||"Staff"); o.value=u.id; sel.appendChild(o);
+ });
+ if(keep)sel.value=keep;
+}
+function fillJobsPerson(){
+ var sel=$("jobsperson"); if(!sel||!me)return;
+ var keep=sel.value;
+ sel.textContent="";
+ var mine=el("option", "Me ("+me.email+")"); mine.value=me.staffId; sel.appendChild(mine);
+ (staff||[]).forEach(function(u){
+  if(!u||!u.id||u.id===me.staffId)return;
+  var o=el("option", u.email||"Staff"); o.value=u.id; sel.appendChild(o);
+ });
+ var un=el("option", "Unassigned"); un.value="unassigned"; sel.appendChild(un);
+ if(keep&&Array.prototype.some.call(sel.options, function(o){return o.value===keep}))sel.value=keep;
+ else sel.value=me.staffId;
+}
+function ensureJobOption(staffId, email){
+ var sel=$("jobsperson"); if(!sel||!staffId)return;
+ var exists=Array.prototype.some.call(sel.options, function(o){return o.value===staffId});
+ if(exists)return;
+ var o=el("option", email||"Staff"); o.value=staffId;
+ var un=sel.querySelector('option[value="unassigned"]');
+ if(un)sel.insertBefore(o, un); else sel.appendChild(o);
+}
+function openJobsFor(staffId, email){
+ fillJobsPerson();
+ ensureJobOption(staffId, email);
+ if($("jobsperson"))$("jobsperson").value=staffId||"unassigned";
+ setView("jobs");
+}
+function assigneePill(row){
+ var text=hd.assignedPillText(row, staff);
+ return el("span", text, row&&row.assigned_to?"pill":"pill is-empty");
+}
+function inlineAssign(row, kind){
+ var box=gateWrite(el("div", null, "assignline"));
+ stopRowClick(box);
+ var cap=el("span", kind==="project"?"Owner":"Assign to", "assigncap");
+ cap.setAttribute("aria-hidden", "true");
+ var select=document.createElement("select");
+ var title=jobTitle(row, kind);
+ select.setAttribute("aria-label", (kind==="project"?"Owner for ":"Assign to ")+title);
+ if(kind==="project")fillPeopleMenu(select, row.owner_id, row.owner_name, "No owner");
+ else fillPeopleMenu(select, row.assigned_to, row.assigned_to_email, "Unassigned");
+ select.addEventListener("change", function(){
+  var id=select.value||null;
+  if(kind==="ticket")assignTicketRow(row, id);
+  else if(kind==="project")setProjectOwner(row, id);
+  else assignWorkItem(row, id);
+ });
+ box.appendChild(cap);
+ box.appendChild(select);
+ if(kind!=="project"){
+  var meBtn=el("button", "Assign to me", "btn sec"); meBtn.type="button";
+  meBtn.addEventListener("click", function(){
+   if(!me)return;
+   if(kind==="ticket")assignTicketRow(row, me.staffId);
+   else assignWorkItem(row, me.staffId);
+  });
+  box.appendChild(meBtn);
+ }
+ return box;
+}
+function ticketAssigneeCell(ticket){
+ var cell=el("td");
+ cell.appendChild(assigneePill(ticket));
+ cell.appendChild(inlineAssign(ticket, "ticket"));
+ return cell;
+}
+function workAssigneeCell(row){
+ var cell=el("td");
+ cell.appendChild(assigneePill(row));
+ cell.appendChild(inlineAssign(row, "work"));
+ return cell;
+}
+function projectOwnerCell(row){
+ var cell=el("td");
+ cell.appendChild(el("span", hd.ownerPillText(row), row&&row.owner_id?"pill":"pill is-empty"));
+ cell.appendChild(inlineAssign(row, "project"));
+ return cell;
+}
+function jobTitle(row, kind){
+ if(!row)return "Item";
+ if(kind==="ticket")return (row.number||"Ticket")+(row.subject?": "+row.subject:"");
+ if(kind==="project")return row.name||"Project";
+ return row.title||"Work item";
+}
+function jobStatusValues(kind){
+ if(kind==="ticket")return ["new","open","waiting","resolved","closed","cancelled"];
+ if(kind==="project")return hd.PROJECT_STATUSES.slice();
+ return hd.WORK_STATUSES.slice();
+}
+async function refreshJobsBadge(){
+ if(!me||!me.staffId||!$("n-jobs"))return;
+ var work=await sb.rpc("staff_search_work_items", hd.searchWorkItemsArgs({assignedTo:me.staffId, limit:100, offset:0}));
+ var ticks=await sb.rpc("staff_search_tickets", hd.searchTicketsArgs({assignedTo:me.staffId, limit:100, offset:0}));
+ if(!me||!$("n-jobs"))return;
+ $("n-jobs").textContent=String(hd.myJobsOpenCount({
+  staffId:me.staffId,
+  workItems:(work&&work.data)||[],
+  tickets:(ticks&&ticks.data)||[]
+ }));
+}
+async function refreshAfterAssign(){
+ if(view==="tickets"||view==="chats")await loadTickets({silent:true});
+ if(view==="work"||view==="service")await loadWorkItems();
+ if(view==="projects")await loadProjects();
+ if(view==="service"&&currentService)await loadProjects(currentService.id);
+ if(view==="jobs")await loadMyJobs();
+ refreshJobsBadge();
+}
+async function assignWorkItem(row, staffId){
+ if(!canWrite()||!row)return;
+ var r=await sb.rpc("staff_update_work_item", hd.updateWorkItemArgs({id:row.id, assignedTo:staffId||null, clearAssignee:!staffId}));
+ if(r.error){toast(hd.rpcErrorMessage(r.error)||"Could not assign this work item."); await refreshAfterAssign(); return}
+ if(editingWork&&editingWork.id===row.id){
+  editingWork.assigned_to=staffId||null;
+  editingWork.assigned_to_email=staffId&&me&&staffId===me.staffId?me.email:(editingWork.assigned_to_email||"");
+  if($("wassign"))$("wassign").value=staffId||"";
+ }
+ toast(staffId?"Assignee updated.":"Work item is unassigned.");
+ await refreshAfterAssign();
+}
+async function assignTicketRow(row, staffId){
+ if(!canWrite()||!row)return;
+ var r=await sb.rpc("staff_assign_ticket", hd.assignTicketArgs(row.id, staffId||null));
+ if(r.error){toast(hd.rpcErrorMessage(r.error)||"Could not assign this ticket."); return}
+ toast(staffId?"Assignee updated.":"Ticket is unassigned.");
+ await loadTickets({silent:true});
+ if(current&&current.id===row.id){
+  var nt=tickets.filter(function(x){return x.id===row.id})[0];
+  if(nt){current=nt; paintHead(nt); paintAssignee(nt)}
+ }
+ if(view==="jobs")await loadMyJobs();
+ refreshJobsBadge();
+}
+async function setProjectOwner(row, ownerId){
+ if(!canWrite()||!row)return;
+ var item=hd.validateProject({
+  id:row.id, name:row.name, serviceId:row.service_id, summary:row.summary,
+  status:row.status||"planned", ownerId:ownerId||null, clearOwner:!ownerId&&!!row.owner_id, targetDate:row.target_date
+ });
+ if(!item.ok){toast(item.errors[0]); return}
+ var r=await sb.rpc("staff_update_project", hd.updateProjectArgs(item));
+ if(r.error){toast(hd.rpcErrorMessage(r.error)||"Could not change the owner."); return}
+ toast(ownerId?"Owner updated.":"Project has no owner.");
+ await refreshAfterAssign();
+}
+async function setJobStatus(kind, row, status){
+ var item, r;
+ if(!canWrite()||!row)return false;
+ if(kind==="work"){
+  if(hd.needsCloseWarning("work", status, row.open_handoffs)&&!confirm(hd.HANDOFF_CLOSE_WORK))return false;
+  r=await sb.rpc("staff_update_work_item", hd.updateWorkItemArgs({id:row.id, status:status}));
+  if(r.error){toast(hd.rpcErrorMessage(r.error)||"Could not change the status."); return false}
+ }else if(kind==="ticket"){
+  if(hd.needsCloseWarning("ticket", status, row.open_handoffs)&&!confirm(hd.HANDOFF_CLOSE_TICKET))return false;
+  if(status==="closed"&&!confirm("Close this ticket? It will be kept for 24 months from now, then deleted."))return false;
+  r=await sb.rpc("staff_set_ticket_status", {p_ticket_id:row.id, p_status:status});
+  if(r.error){toast(hd.rpcErrorMessage(r.error)||"Could not change the status."); return false}
+ }else if(kind==="project"){
+  item=hd.validateProject({
+   id:row.id, name:row.name, serviceId:row.service_id, summary:row.summary,
+   status:status, ownerId:row.owner_id, targetDate:row.target_date
+  });
+  if(!item.ok){toast(item.errors[0]); return false}
+  r=await sb.rpc("staff_update_project", hd.updateProjectArgs(item));
+  if(r.error){toast(hd.rpcErrorMessage(r.error)||"Could not change the status."); return false}
+ }else return false;
+ toast("Status updated.");
+ await refreshAfterAssign();
+ return true;
+}
+function jobStatusControl(row, kind, title){
+ var status=document.createElement("select");
+ var previous=row.status||"";
+ status.setAttribute("aria-label", "Status for "+title);
+ jobStatusValues(kind).forEach(function(value){
+  var o=el("option", hd.statusLabel(value)); o.value=value; status.appendChild(o);
+ });
+ if(previous)status.value=previous;
+ status.addEventListener("change", async function(){
+  var next=status.value;
+  var ok=await setJobStatus(kind, row, next);
+  if(!ok)status.value=previous; else previous=next;
+ });
+ return gateWrite(status);
+}
+function jobCard(row, kind){
+ var card=el("article", null, "jobcard");
+ var title=jobTitle(row, kind);
+ var meta=el("div", null, "jobmeta");
+ var where, whenText, open;
+ card.appendChild(el("h3", title));
+ if(kind==="project")meta.appendChild(el("span", hd.ownerPillText(row), row.owner_id?"pill":"pill is-empty"));
+ else meta.appendChild(assigneePill(row));
+ meta.appendChild(el("span", hd.statusLabel(row.status), "badge b-"+(row.status||"closed")));
+ if(kind==="work"&&row.priority)meta.appendChild(el("span", hd.statusLabel(row.priority), "badge b-"+row.priority));
+ if(hd.jobIsOverdue(row, kind, Date.now()))meta.appendChild(el("span", "Overdue", "badge b-health"));
+ where=kind==="ticket"?(row.site_name||""):(row.service_name||(kind==="project"?(row.service_name||"Cross service"):""));
+ if(where)meta.appendChild(el("span", where, "note"));
+ whenText=kind==="project"?(row.target_date||""):(row.due_at?hd.formatBrisbane(row.due_at):"");
+ if(whenText)meta.appendChild(el("span", whenText, "note"));
+ card.appendChild(meta);
+ var acts=el("div", null, "acts");
+ open=el("button", "Open", "btn sec"); open.type="button";
+ open.setAttribute("aria-label", "Open "+title);
+ open.addEventListener("click", function(){openJob(kind, row)});
+ acts.appendChild(open);
+ acts.appendChild(jobStatusControl(row, kind, title));
+ acts.appendChild(inlineAssign(row, kind));
+ card.appendChild(acts);
+ return card;
+}
+function paintJobList(boxId, emptyId, rows, kind, unassigned, emptyText){
+ var box=$(boxId), empty=$(emptyId), sub=$(emptyId+"-s");
+ if(!box||!empty)return;
+ box.textContent="";
+ empty.classList.toggle("hide", rows.length>0);
+ if(sub)sub.textContent=unassigned?"Nothing is unassigned.":emptyText;
+ rows.forEach(function(row){box.appendChild(jobCard(row, kind))});
+}
+var jobSeq=0;
+async function loadMyJobs(){
+ var seq=++jobSeq;
+ var choice=$("jobsperson")&&$("jobsperson").value;
+ if(!choice&&me)choice=me.staffId;
+ var plan=hd.myJobsQuery(choice, me);
+ var workReq=sb.rpc("staff_search_work_items", hd.searchWorkItemsArgs({assignedTo:plan.unassigned?null:plan.personId, limit:100, offset:0}));
+ var ticketReq=sb.rpc("staff_search_tickets", hd.searchTicketsArgs({assignedTo:plan.unassigned?null:plan.personId, limit:100, offset:0}));
+ var projectReq=sb.rpc("staff_list_projects", hd.listProjectsArgs(null, null));
+ var work=await workReq, ticks=await ticketReq, projects=await projectReq;
+ if(seq!==jobSeq||view!=="jobs")return;
+ if(work.error||ticks.error||projects.error){err("Could not load jobs."); return}
+ var grouped=hd.filterMyJobs({
+  workItems:work.data||[],
+  tickets:ticks.data||[],
+  projects:projects.data||[],
+  personId:plan.personId,
+  unassigned:plan.unassigned,
+  now:Date.now()
+ });
+ paintJobList("job-work", "job-work-empty", grouped.workItems, "work", plan.unassigned, "Nothing is assigned to this person.");
+ paintJobList("job-tickets", "job-tickets-empty", grouped.tickets, "ticket", plan.unassigned, "Nothing is assigned to this person.");
+ paintJobList("job-projects", "job-projects-empty", grouped.projects, "project", plan.unassigned, "This person does not own a project.");
+ if(me&&!plan.unassigned&&plan.personId===me.staffId){
+  $("n-jobs").textContent=String(hd.myJobsOpenCount({staffId:me.staffId, workItems:grouped.workItems, tickets:grouped.tickets}));
+ }
+}
+function openJob(kind, row){
+ if(kind==="ticket"){openTicket(row); return}
+ if(kind==="work"){setView("work"); editWorkItem(row); return}
+ if(kind==="project"){editProject(row); return}
+}
 async function retryLoads(){
  await loadCounts();
  await loadTickets({silent:true});
  if(view==="services")await loadServiceView();
  if(view==="projects")await loadProjects();
  if(view==="work")await loadWorkItems();
+ if(view==="jobs")await loadMyJobs();
  if(view==="service"&&currentService)await loadHealthHistory(currentService);
 }
 function bindPhase1(){
@@ -1579,6 +1899,18 @@ function bindPhase1(){
  $("mnew").addEventListener("click", resetMaintenanceForm);
  $("mgenerate").addEventListener("click", generateMaintenance);
  $("tup").addEventListener("click", function(){if(!current)return; uploadPrivateFile($("tfile"), {ticketId:current.id}, $("tmsg"))});
+ if($("fassignee"))$("fassignee").addEventListener("change", function(){ticketOffset=0; loadTickets()});
+ if($("jobsperson"))$("jobsperson").addEventListener("change", function(){if(view==="jobs")loadMyJobs()});
+ if($("wassignme"))$("wassignme").addEventListener("click", function(){
+  if(!canWrite()||!me)return;
+  $("wassign").value=me.staffId;
+  if(editingWork&&editingWork.id)assignWorkItem(editingWork, me.staffId);
+ });
+ if($("dassignme"))$("dassignme").addEventListener("click", function(){
+  if(!canWrite()||!me||!current)return;
+  $("dassign").value=me.staffId;
+  $("dassign").dispatchEvent(new Event("change"));
+ });
  resetWorkForm(); resetReleaseForm(); resetMaintenanceForm(); resetProjectForm();
 }
 bindPhase1();
