@@ -46,7 +46,8 @@
     { id: "leads", label: "Lead Pages", codes: ["AMPHA", "ANDROPEAK", "CINCO", "CSA", "LOWT", "PEPTIDEDOC", "REVITACORE"] },
     { id: "health", label: "Health & Medical", codes: ["THIRDSPRING", "ALIQUOT", "PRECISELY", "BLOODWORK", "HEALTHWALLET"] },
     { id: "fligno", label: "Fligno & Platforms", codes: ["BLOCKSURE", "SUPPORTERHUB", "HLC", "SYNAPSTECH"] },
-    { id: "infra", label: "Infrastructure", codes: ["INFRA_DNS", "INFRA_GHPAGES", "INFRA_RESEND", "INFRA_SUPABASE", "INFRA_LOVABLE"] }
+    { id: "infra", label: "Infrastructure", codes: ["INFRA_DNS", "INFRA_GHPAGES", "INFRA_RESEND", "INFRA_SUPABASE", "INFRA_LOVABLE"] },
+    { id: "musk", label: "Musk Fleet", codes: ["HOLISTICSCRIPTS", "AUSSIEANGLER", "DMED", "DMWEIGHT", "DMHAIR", "DMLIBIDO", "MYOSPOTS", "ORIENTFREIGHT"] }
   ];
   var OWNER_GROUP = {
     "Help Desk": "arke",
@@ -69,14 +70,46 @@
     "Cursor Desk": "infra",
     "Grok Lovable": "infra",
     "Server Desk": "infra",
-    "Site Security": "infra"
+    "Site Security": "infra",
+    "Musk": "musk",
+    "Holistic Scripts": "musk",
+    "Aussie Angler Desk": "musk",
+    "SEO & AEO Desk": "musk",
+    "Bti 2": "musk",
+    "DoctorMatch Leads": "musk",
+    "dr eggbot": "musk",
+    "MYOSPOTS": "musk",
+    "Team Messenger": "musk",
+    "Deck & Video Studio": "musk",
+    "Lovable Dev": "musk",
+    "AEO Tracker": "musk",
+    "Orient Freight Desk": "musk",
+    "SWE": "musk",
+    "Reuben Desk": "musk"
   };
   var RING = { core: 72, sentinel: 124, middle: 268, outer: 430 };
-  var FLOW_FRONT = ["ELON", "Help Desk"];
-  var FLOW_BUILD = ["Repo Desk", "Cursor Desk", "Grok Lovable", "Server Desk", "Site Security", "Blocksure", "SupporterHub"];
+  var FLOW_FRONT = ["ELON", "Help Desk", "Musk"];
+  var FLOW_BUILD = ["Repo Desk", "Cursor Desk", "Grok Lovable", "Server Desk", "Site Security", "Blocksure", "SupporterHub", "SWE", "Lovable Dev", "AEO Tracker"];
+  var MUSK_FLEET = [
+    "Holistic Scripts",
+    "Aussie Angler Desk",
+    "SEO & AEO Desk",
+    "Bti 2",
+    "DoctorMatch Leads",
+    "dr eggbot",
+    "MYOSPOTS",
+    "Team Messenger",
+    "Deck & Video Studio",
+    "Lovable Dev",
+    "AEO Tracker",
+    "Orient Freight Desk",
+    "SWE",
+    "Reuben Desk"
+  ];
   var FLOW_TRIGGERS = ["Uptime Monitor", "Sentry"];
   var BOT_ROLES = {
     "ELON": "hub",
+    "Musk": "hub",
     "Help Desk": "ops",
     "Aliquot Ops": "ops",
     "Precisely Ops": "ops",
@@ -98,17 +131,35 @@
     "Grok Lovable": "code",
     "Server Desk": "code",
     "Site Security": "security",
+    "SWE": "code",
+    "Lovable Dev": "code",
+    "AEO Tracker": "code",
+    "Holistic Scripts": "ops",
+    "Aussie Angler Desk": "ops",
+    "SEO & AEO Desk": "ops",
+    "Bti 2": "ops",
+    "DoctorMatch Leads": "ops",
+    "dr eggbot": "ops",
+    "MYOSPOTS": "ops",
+    "Team Messenger": "ops",
+    "Deck & Video Studio": "ops",
+    "Orient Freight Desk": "ops",
+    "Reuben Desk": "ops",
     "Uptime Monitor": "security",
     "Sentry": "security"
   };
   var BOT_CATALOG = [
     "ELON",
+    "Musk",
     "Help Desk",
     "Repo Desk",
     "Cursor Desk",
     "Grok Lovable",
     "Server Desk",
     "Site Security",
+    "SWE",
+    "Lovable Dev",
+    "AEO Tracker",
     "Aliquot Ops",
     "Precisely Ops",
     "Synaps Ops",
@@ -121,6 +172,17 @@
     "Arke Bot",
     "Blocksure",
     "SupporterHub",
+    "Holistic Scripts",
+    "Aussie Angler Desk",
+    "SEO & AEO Desk",
+    "Bti 2",
+    "DoctorMatch Leads",
+    "dr eggbot",
+    "MYOSPOTS",
+    "Team Messenger",
+    "Deck & Video Studio",
+    "Orient Freight Desk",
+    "Reuben Desk",
     "Uptime Monitor",
     "Sentry"
   ];
@@ -678,6 +740,12 @@
       if (service.ownerBot) touchEdge(edges, seenEdges, { kind: "service", fromId: "bot:" + service.ownerBot, toId: serviceId, structural: true });
       if (service.ownerBot !== "Help Desk") touchEdge(edges, seenEdges, { kind: "service", fromId: "bot:Help Desk", toId: serviceId, structural: true });
     });
+    if (seenBots.Musk) {
+      MUSK_FLEET.forEach(function (name) {
+        if (!seenBots[name]) return;
+        touchEdge(edges, seenEdges, { kind: "bot", fromId: "bot:Musk", toId: "bot:" + name, structural: true });
+      });
+    }
     movements.forEach(function (movement) {
       if (movement.toBot) touchEdge(edges, seenEdges, { kind: "bot", fromId: "bot:" + movement.fromBot, toId: "bot:" + movement.toBot });
       else if (movement.serviceCode && serviceIds[movement.serviceCode]) touchEdge(edges, seenEdges, { kind: "service", fromId: "bot:" + movement.fromBot, toId: serviceIds[movement.serviceCode] });
@@ -956,7 +1024,7 @@
   }
 
   function botRing(name) {
-    if (name === "ELON" || name === "Help Desk") return "core";
+    if (name === "ELON" || name === "Musk" || name === "Help Desk") return "core";
     if (name === "Uptime Monitor" || name === "Sentry") return "sentinel";
     return "middle";
   }
@@ -1117,16 +1185,21 @@
           list[i].angle += need / 2;
         }
       }
-      list.forEach(function (node) {
+      var lanes = list.length > 8 ? 3 : 1;
+      list.forEach(function (node, index) {
         node.angle = Math.max(span.start, Math.min(span.end, node.angle));
-        var point = polar(RING.middle, node.angle);
+        var lane = lanes === 1 ? 0 : (index % lanes);
+        var radius = RING.middle + (lane - (lanes - 1) / 2) * 58;
+        if (lanes > 1) node.radius = Math.min(node.radius, 12);
+        var point = polar(radius, node.angle);
         node.anchorX = point.x;
         node.anchorY = point.y;
       });
     });
     var core = {
       "ELON": { angle: 2.55, radius: 64 },
-      "Help Desk": { angle: -0.45, radius: 64 }
+      "Help Desk": { angle: -0.45, radius: 64 },
+      "Musk": { angle: spans.musk ? spans.musk.center : -2.62, radius: 78 }
     };
     var sentinel = {
       "Uptime Monitor": { angle: -Math.PI / 2 - 0.42, radius: RING.sentinel },

@@ -163,9 +163,25 @@ test("bot list keeps the fixed bots and defaults to the site owner", () => {
     "Server Desk",
     "Grok Lovable",
     "Cursor Desk",
-    "Repo Desk"
+    "Repo Desk",
+    "Musk",
+    "Holistic Scripts",
+    "Aussie Angler Desk",
+    "SEO & AEO Desk",
+    "Bti 2",
+    "DoctorMatch Leads",
+    "dr eggbot",
+    "MYOSPOTS",
+    "Team Messenger",
+    "Deck & Video Studio",
+    "Lovable Dev",
+    "AEO Tracker",
+    "Orient Freight Desk",
+    "SWE",
+    "Reuben Desk"
   ]);
-  assert.equal(hd.HANDOFF_BOTS.length, 20);
+  assert.equal(hd.HANDOFF_BOTS.length, 35);
+  assert.equal(new Set(hd.HANDOFF_BOTS).size, hd.HANDOFF_BOTS.length);
   assert.deepEqual(hd.HANDOFF_STATUSES, ["queued", "sent", "in_progress", "proposed", "approved", "rejected", "done", "cancelled", "failed"]);
   assert.equal(hd.statusLabel("in_progress"), "In progress");
   assert.equal(hd.statusLabel("queued"), "Queued");

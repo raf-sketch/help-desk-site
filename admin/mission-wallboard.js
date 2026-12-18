@@ -1,4 +1,4 @@
-/* 27-service wallboard. DOM only. Labels come from the sanitised mission model. */
+/* Service wallboard. DOM only. Labels come from the sanitised mission model. */
 (function (root, factory) {
   var api = factory(root);
   if (typeof module === "object" && module.exports) module.exports = api;
