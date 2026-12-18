@@ -38,6 +38,8 @@
     var highlight = null;
     var ambientAt = 0;
     var neighbours = {};
+    var sectors = [];
+    var rings = [72, 124, 268, 430];
 
     function hash(value) {
       var h = 0;
@@ -80,30 +82,19 @@
     }
 
     function layoutMissing(ids) {
-      var bots = [];
-      var services = [];
       ids.forEach(function (id) {
         var node = nodes[id];
         if (!node || node.placed) return;
-        if (node.kind === "service") services.push(node);
-        else bots.push(node);
-      });
-      var botCount = order.filter(function (id) { return nodes[id] && nodes[id].kind === "bot"; }).length || 1;
-      bots.forEach(function (node) {
-        var index = order.indexOf(node.id);
-        var angle = (Math.PI * 2 * index) / botCount - Math.PI / 2;
-        node.x = Math.cos(angle) * 230;
-        node.y = Math.sin(angle) * 168;
-        node.placed = true;
-      });
-      services.forEach(function (node, index) {
-        var owner = nodes["bot:" + (node.ownerBot || "")];
-        var base = owner ? Math.atan2(owner.y, owner.x) : 0;
-        var angle = base + (index - (services.length - 1) / 2) * 0.42;
-        var ox = owner ? owner.x : 0;
-        var oy = owner ? owner.y : 0;
-        node.x = ox + Math.cos(angle) * 118;
-        node.y = oy + Math.sin(angle) * 96;
+        if (typeof node.anchorX === "number" && typeof node.anchorY === "number") {
+          node.x = node.anchorX;
+          node.y = node.anchorY;
+        } else {
+          var index = Math.max(0, order.indexOf(node.id));
+          var angle = (Math.PI * 2 * index) / Math.max(1, order.length) - Math.PI / 2;
+          var radius = node.kind === "service" ? 430 : 268;
+          node.x = Math.cos(angle) * radius;
+          node.y = Math.sin(angle) * radius;
+        }
         node.placed = true;
       });
     }
@@ -145,13 +136,21 @@
         if (!incoming[id]) delete nodes[id];
       });
       order = list.map(function (node) { return node.id; });
+      sectors = model && model.sectors ? model.sectors : [];
+      rings = model && model.rings && model.rings.length ? model.rings.slice() : rings;
       edges = (model && model.edges ? model.edges : []).map(function (edge) {
         return {
           id: edge.id,
           kind: edge.kind,
           fromId: edge.fromId,
           toId: edge.toId,
-          visible: edge.visible !== false
+          visible: edge.visible !== false,
+          structural: !!edge.structural,
+          count: edge.count || 0,
+          errorCount: edge.errorCount || 0,
+          directions: (edge.directions || []).map(function (dir) {
+            return { fromId: dir.fromId, toId: dir.toId, count: dir.count || 0, errorCount: dir.errorCount || 0 };
+          })
         };
       });
       layoutMissing(order);
@@ -190,10 +189,10 @@
       var maxY = -Infinity;
       ids.forEach(function (id) {
         var node = nodes[id];
-        minX = Math.min(minX, node.x - node.radius);
-        maxX = Math.max(maxX, node.x + node.radius);
-        minY = Math.min(minY, node.y - node.radius);
-        maxY = Math.max(maxY, node.y + node.radius + 16);
+        minX = Math.min(minX, node.x - node.radius - 46);
+        maxX = Math.max(maxX, node.x + node.radius + 46);
+        minY = Math.min(minY, node.y - node.radius - 28);
+        maxY = Math.max(maxY, node.y + node.radius + 36);
       });
       camX = (minX + maxX) / 2;
       camY = (minY + maxY) / 2;
@@ -210,6 +209,7 @@
 
     function step(dt) {
       var ids = order.filter(function (id) { return nodes[id] && nodes[id].visible !== false; });
+      var scale = Math.max(0.4, Math.min(1.6, dt / 16.7));
       var i;
       var j;
       for (i = 0; i < ids.length; i++) {
@@ -221,50 +221,34 @@
         }
         var ax = 0;
         var ay = 0;
+        var tx = typeof a.anchorX === "number" ? a.anchorX : a.x;
+        var ty = typeof a.anchorY === "number" ? a.anchorY : a.y;
+        ax += (tx - a.x) * 0.16;
+        ay += (ty - a.y) * 0.16;
+        ax += Math.sin(clock * 0.00125 + a.phase) * 1.15;
+        ay += Math.cos(clock * 0.00105 + a.phase * 1.3) * 1.05;
         for (j = 0; j < ids.length; j++) {
           if (i === j) continue;
           var b = nodes[ids[j]];
           var dx = a.x - b.x;
           var dy = a.y - b.y;
           var dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
-          var push = 5200 / (dist * dist);
+          var minDist = (a.radius || 12) + (b.radius || 12) + 26;
+          if (dist >= minDist) continue;
+          var push = (minDist - dist) * 0.035;
           ax += (dx / dist) * push;
           ay += (dy / dist) * push;
         }
-        ax += -a.x * 0.012;
-        ay += -a.y * 0.012;
-        ax += Math.sin(clock * 0.0014 + a.phase) * 18;
-        ay += Math.cos(clock * 0.0011 + a.phase * 1.3) * 16;
-        a.vx = (a.vx + ax * dt * 0.001) * 0.86;
-        a.vy = (a.vy + ay * dt * 0.001) * 0.86;
+        a.vx = (a.vx + ax * scale) * 0.78;
+        a.vy = (a.vy + ay * scale) * 0.78;
         var speed = Math.sqrt(a.vx * a.vx + a.vy * a.vy);
-        if (speed > 3.2) {
-          a.vx = a.vx / speed * 3.2;
-          a.vy = a.vy / speed * 3.2;
+        if (speed > 1.6) {
+          a.vx = a.vx / speed * 1.6;
+          a.vy = a.vy / speed * 1.6;
         }
-        a.x += a.vx * dt * 0.06;
-        a.y += a.vy * dt * 0.06;
-        var span = Math.sqrt(a.x * a.x + a.y * a.y);
-        if (span > 520) {
-          a.x = a.x / span * 520;
-          a.y = a.y / span * 520;
-        }
+        a.x += a.vx * scale;
+        a.y += a.vy * scale;
       }
-      edges.forEach(function (edge) {
-        if (edge.visible === false) return;
-        var left = nodes[edge.fromId];
-        var right = nodes[edge.toId];
-        if (!left || !right || left.visible === false || right.visible === false) return;
-        var dx = right.x - left.x;
-        var dy = right.y - left.y;
-        var dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
-        var rest = edge.kind === "service" ? 108 : 150;
-        var pull = (dist - rest) * 0.012;
-        var fx = (dx / dist) * pull;
-        var fy = (dy / dist) * pull;
-        if (!left.fixed && left.id !== dragId) { left.vx += fx; left.vy += fy; }
-        if (!right.fixed && right.id !== dragId) { right.vx -= fx; right.vy -= fy; }
-      });
       packets = packets.filter(function (packet) { return clock - packet.born < packet.duration + 30; });
       ripples = ripples.filter(function (ripple) { return clock - ripple.born < 700; });
       packets.forEach(function (packet) {
@@ -316,21 +300,132 @@
       return 0.08;
     }
 
-    function drawEdge(edge, alpha) {
-      var a = nodes[edge.fromId];
-      var b = nodes[edge.toId];
-      if (!a || !b) return;
-      var c = curve(a, b);
-      var sa = worldToScreen(a.x, a.y);
-      var sb = worldToScreen(b.x, b.y);
-      var sc = worldToScreen(c.x, c.y);
+    function edgeHot(fromId, toId) {
+      if (!highlight || clock >= highlight.until) return false;
+      return (highlight.fromId === fromId && highlight.toId === toId) || (highlight.fromId === toId && highlight.toId === fromId);
+    }
+
+    function strokeWidth(count) {
+      var n = Number(count) || 0;
+      return 1.35 + Math.min(5.2, Math.log(1 + n) * 1.45);
+    }
+
+    function trafficColour(count, errorCount, hot, alpha) {
+      if (hot) return "rgba(255,214,176," + alpha + ")";
+      if (errorCount > 0 && errorCount * 2 >= Math.max(1, count)) return "rgba(239,68,68," + alpha + ")";
+      if (errorCount > 0) return "rgba(245,158,11," + alpha + ")";
+      return "rgba(255,176,122," + (0.92 * alpha) + ")";
+    }
+
+    function drawArrow(fromNode, toNode, colour, width, dashed, glow) {
+      if (!fromNode || !toNode) return;
+      var bend = curve(fromNode, toNode);
+      var start = worldToScreen(fromNode.x, fromNode.y);
+      var end = worldToScreen(toNode.x, toNode.y);
+      var mid = worldToScreen(bend.x, bend.y);
       ctx.beginPath();
-      ctx.moveTo(sa.x, sa.y);
-      ctx.quadraticCurveTo(sc.x, sc.y, sb.x, sb.y);
-      var hot = highlight && clock < highlight.until && ((highlight.fromId === edge.fromId && highlight.toId === edge.toId) || (highlight.fromId === edge.toId && highlight.toId === edge.fromId));
-      ctx.strokeStyle = hot ? "rgba(242,106,27," + alpha + ")" : "rgba(226,232,240," + (0.45 * alpha) + ")";
-      ctx.lineWidth = hot ? 2.4 : 1.15;
+      ctx.moveTo(start.x, start.y);
+      ctx.quadraticCurveTo(mid.x, mid.y, end.x, end.y);
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width;
+      ctx.setLineDash(dashed ? [5, 6] : []);
+      if (glow) {
+        ctx.shadowColor = colour;
+        ctx.shadowBlur = glow;
+      }
       ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.setLineDash([]);
+      if (dashed) return;
+      var tip = quad(fromNode, bend, toNode, 0.84);
+      var prev = quad(fromNode, bend, toNode, 0.74);
+      var ang = Math.atan2(tip.y - prev.y, tip.x - prev.x);
+      var screen = worldToScreen(tip.x, tip.y);
+      var size = 6 + width * 1.35;
+      ctx.beginPath();
+      ctx.moveTo(screen.x, screen.y);
+      ctx.lineTo(screen.x - size * Math.cos(ang - 0.42), screen.y - size * Math.sin(ang - 0.42));
+      ctx.lineTo(screen.x - size * Math.cos(ang + 0.42), screen.y - size * Math.sin(ang + 0.42));
+      ctx.closePath();
+      ctx.fillStyle = colour;
+      ctx.fill();
+    }
+
+    function drawEdge(edge, alpha) {
+      var dirs = edge.directions && edge.directions.length ? edge.directions : null;
+      if (!dirs) {
+        drawArrow(nodes[edge.fromId], nodes[edge.toId], "rgba(148,163,184," + (0.38 * alpha) + ")", 1.05, true, 0);
+        return;
+      }
+      dirs.forEach(function (dir) {
+        var structural = edge.structural && !(dir.count > 0);
+        var hot = edgeHot(dir.fromId, dir.toId);
+        var colour = structural ? "rgba(148,163,184," + (0.4 * alpha) + ")" : trafficColour(dir.count, dir.errorCount, hot, alpha);
+        var width = structural ? 1.05 : strokeWidth(dir.count);
+        drawArrow(nodes[dir.fromId], nodes[dir.toId], colour, hot ? width + 0.8 : width, structural, structural ? 0 : Math.min(18, 4 + (dir.count || 0)));
+      });
+    }
+
+    function drawGuides() {
+      var origin = worldToScreen(0, 0);
+      rings.forEach(function (radius) {
+        ctx.beginPath();
+        ctx.strokeStyle = "rgba(148,163,184,.22)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 6]);
+        ctx.arc(origin.x, origin.y, radius * zoom, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
+      var outer = rings.length ? rings[rings.length - 1] : 430;
+      sectors.forEach(function (sector, index) {
+        ctx.beginPath();
+        ctx.moveTo(origin.x, origin.y);
+        ctx.arc(origin.x, origin.y, outer * zoom, sector.start, sector.end);
+        ctx.closePath();
+        ctx.fillStyle = index % 2 ? "rgba(255,255,255,.03)" : "rgba(242,106,27,.045)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.strokeStyle = "rgba(226,232,240,.28)";
+        ctx.lineWidth = 1.25;
+        ctx.arc(origin.x, origin.y, (outer + 16) * zoom, sector.start, sector.end);
+        ctx.stroke();
+        var mid = (sector.start + sector.end) / 2;
+        var labelAt = worldToScreen(Math.cos(mid) * (outer + 36), Math.sin(mid) * (outer + 36));
+        ctx.font = "600 11px InterV, Inter, sans-serif";
+        ctx.fillStyle = "rgba(226,232,240,.78)";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(sector.label || "", labelAt.x, labelAt.y);
+      });
+    }
+
+    function drawComet(edge) {
+      if (!running || !edge || edge.visible === false || !(edge.count > 0)) return;
+      var dir = null;
+      (edge.directions || []).forEach(function (item) {
+        if (!dir || item.count > dir.count) dir = item;
+      });
+      if (!dir) return;
+      var a = nodes[dir.fromId];
+      var b = nodes[dir.toId];
+      if (!a || !b || a.visible === false || b.visible === false) return;
+      var t = ((clock / 1600) + (hash(edge.id) % 100) / 100) % 1;
+      var bend = curve(a, b);
+      var i;
+      for (i = 5; i >= 0; i--) {
+        var tt = t - i * 0.04;
+        if (tt < 0) tt += 1;
+        var point = quad(a, bend, b, tt);
+        var screen = worldToScreen(point.x, point.y);
+        ctx.beginPath();
+        ctx.fillStyle = "rgba(255,244,230," + (0.95 - i * 0.14) + ")";
+        ctx.shadowColor = "#F26A1B";
+        ctx.shadowBlur = i === 0 ? 16 : 0;
+        ctx.arc(screen.x, screen.y, Math.max(1.4, 4.4 - i * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.shadowBlur = 0;
     }
 
     function drawNode(node) {
@@ -377,15 +472,25 @@
         ctx.arc(p.x, p.y, r + 8, 0, Math.PI * 2);
         ctx.stroke();
       }
-      var showLabel = node.kind === "bot" || node.id === hoverId || node.id === selectedId || filter === "services" || filter === "alerts" || zoom > 1.15;
+      var focused = node.id === hoverId || node.id === selectedId;
+      var showLabel = focused || node.ring === "core" || node.ring === "sentinel" || filter === "bots" || filter === "alerts" || zoom > 1.2;
+      if (node.kind === "service") showLabel = focused || node.health === "down" || node.health === "degraded" || filter === "services" || filter === "alerts" || zoom > 1.35;
       if (showLabel) {
         ctx.font = "600 11px InterV, Inter, sans-serif";
         ctx.fillStyle = "rgba(255,255,255,.94)";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "top";
+        var ang = Math.atan2(node.y, node.x);
+        var side = node.ring === "core" ? 0 : (node.kind === "service" ? -1 : 1);
+        var cos = Math.cos(ang);
+        if (!side || Math.abs(cos) <= 0.35) ctx.textAlign = "center";
+        else if (cos * side > 0) ctx.textAlign = "left";
+        else ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
         var label = node.label || "";
         if (label.length > 22) label = label.slice(0, 21) + "...";
-        ctx.fillText(label, p.x, p.y + r + 6);
+        var gap = r + 8;
+        var labelY = p.y + Math.sin(ang) * gap * side;
+        if (!side) labelY = p.y + r + 8;
+        ctx.fillText(label, p.x + Math.cos(ang) * gap * side, labelY);
       }
       ctx.restore();
     }
@@ -415,6 +520,7 @@
       resize();
       if (width < 2 || height < 2) return;
       ctx.clearRect(0, 0, width, height);
+      drawGuides();
       edges.forEach(function (edge) {
         if (edge.visible === false) return;
         var alpha = edgeFocus(edge) * Math.min(focusAlpha(edge.fromId), focusAlpha(edge.toId));
@@ -427,6 +533,7 @@
         drawNode(node);
       });
       packets.forEach(drawPacket);
+      edges.forEach(drawComet);
       ripples.forEach(function (ripple) {
         var age = (clock - ripple.born) / 700;
         var screen = worldToScreen(ripple.x, ripple.y);
@@ -476,24 +583,6 @@
       highlight = { fromId: packet.fromId, toId: packet.toId, until: clock + 1700 };
       if (!quiet && opt.onPulse) opt.onPulse(packet);
       if (!running) draw();
-    }
-
-    function tug(id) {
-      edges.forEach(function (edge) {
-        if (edge.fromId !== id && edge.toId !== id) return;
-        var left = nodes[edge.fromId];
-        var right = nodes[edge.toId];
-        if (!left || !right || left.visible === false || right.visible === false) return;
-        var dx = right.x - left.x;
-        var dy = right.y - left.y;
-        var dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        var rest = edge.kind === "service" ? 108 : 150;
-        var pull = (dist - rest) * 0.08;
-        var fx = (dx / dist) * pull;
-        var fy = (dy / dist) * pull;
-        if (left.id !== id && !left.fixed) { left.x += fx; left.y += fy; }
-        if (right.id !== id && !right.fixed) { right.x -= fx; right.y -= fy; }
-      });
     }
 
     function select(node) {
@@ -549,7 +638,6 @@
         nodes[dragId].y = world.y;
         nodes[dragId].vx = 0;
         nodes[dragId].vy = 0;
-        tug(dragId);
         if (!running) draw();
         return;
       }

@@ -6,6 +6,7 @@ var sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,det
 var $=function(i){return document.getElementById(i)};
 var me=null,tickets=[],staff=[],siteBots={},current=null,existingDraft=null,LIMIT=500,view="mission",sortK="updated_at",sortD=-1,lastFocus=null,tt=null,channel=null,pollTimer=null,refreshTimer=null,painting=false,countKey=null,queueMode=null,fresh={};
 var missionModel=null,missionBrain=null,missionFilter="all",missionPoll=null,missionChannel=null,missionLive=false,missionMotionWanted=true,missionSelectedId="",missionSeq=0,missionTimers=[];
+var missionView="brain",wallFilter="all",wallQuery="";
 var serviceRows=[],allServices=[],currentService=null,serviceTab="tickets",editingService=null,serviceEditorPreviousSlug="",svcFocus=null,workItems=[],editingWork=null,draftChecklist=[],releaseRows=[],editingRelease=null,releaseChecks=[],maintRows=[],editingMaint=null,maintChecks=[];
 var ticketOffset=0,ticketTotal=0,workOffset=0,workTotal=0,projectRows=[],editingProject=null,pendingProject=null,failedLoads={};
 function when(v){return hd.formatBrisbane(v)}
@@ -66,6 +67,7 @@ async function boot(){
  }
  loadOverview();loadCounts();loadStaff();loadSites();loadServiceChoices();loadServiceView();loadTickets().then(function(ok){if(ok)openLinkedTicket()});subscribeLive();refreshJobsBadge();
  var startTab=mg.viewFromSearch(location.search);
+ missionView=mg.missionViewFromSearch(location.search);
  if(startTab==="staff"&&me.role!=="owner")startTab="";
  if(startTab&&startTab!=="mission")setView(startTab);
  loadMission();
@@ -88,7 +90,7 @@ function setView(v){
  queueMode=null;
  if(v==="tickets"||v==="chats")countKey=null;
  markNav(v);
- if(missionBrain)missionBrain.setRunning(v==="mission"&&missionMotionWanted);
+ if(missionBrain)missionBrain.setRunning(v==="mission"&&missionView==="brain"&&missionMotionWanted);
  if(v==="mission"){reveal("v-mission");loadMission();return}
  if(v==="services"){reveal("v-services");loadServiceView();return}
  if(v==="projects"){reveal("v-projects");loadProjects();return}
@@ -2033,6 +2035,14 @@ function missionNode(id){
  for(var i=0;i<nodes.length;i++)if(nodes[i].id===id)return nodes[i];
  return null;
 }
+function missionSelection(id){
+ if(!id)return null;
+ return missionNode(id)||mg.describeSelection(missionModel, id);
+}
+function selectMission(id){
+ missionSelectedId=id||"";
+ paintInspector(missionSelection(id));
+}
 function paintMissionKpis(model){
  var box=$("mc-kpis");
  if(!box)return;
@@ -2070,6 +2080,34 @@ function paintInspector(node){
  if(!node){if(empty)empty.classList.remove("hide"); return}
  if(empty)empty.classList.add("hide");
  body.appendChild(el("h3", node.label, "pt"));
+ if(node.kind==="route"){
+  body.appendChild(el("p", "Movements "+String(node.count||0), "mc-meta"));
+  body.appendChild(el("p", "Errors "+String(node.errorCount||0), "mc-meta"));
+  if(node.movementType)body.appendChild(el("p", "Type "+node.movementType, "mc-meta"));
+  return;
+ }
+ if(node.kind==="trigger"){
+  body.appendChild(el("p", "Fleet trigger", "mc-meta"));
+  body.appendChild(el("p", "Movements that start here show as ribbons when the route is active.", "mc-meta"));
+  return;
+ }
+ if(node.kind==="group"){
+  var counts=node.counts||{};
+  body.appendChild(el("p", "Healthy "+String(counts.healthy||0)+" · Degraded "+String(counts.degraded||0)+" · Down "+String(counts.down||0)+" · Paused "+String(counts.paused||0), "mc-meta"));
+  body.appendChild(el("p", "Open tickets "+String(node.openTickets||0), "mc-meta"));
+  body.appendChild(el("p", "Open work items "+String(node.openWorkItems||0), "mc-meta"));
+  var members=(missionModel&&missionModel.services||[]).filter(function(service){return service.groupId===node.groupId});
+  if(!members.length)body.appendChild(el("p", "No services in this group.", "note"));
+  var groupPills=el("div", null, "mc-pills-row");
+  members.forEach(function(service){
+   var pill=el("button", service.name, "badge "+(service.paused?"b-paused":hd.healthClass(service.health)));
+   pill.type="button";
+   pill.addEventListener("click", function(){selectMission("svc:"+service.id)});
+   groupPills.appendChild(pill);
+  });
+  if(members.length)body.appendChild(groupPills);
+  return;
+ }
  if(node.kind==="bot"){
   body.appendChild(el("p", node.active?"Active in the last 24h":"Quiet for 24h", "mc-meta"));
   body.appendChild(el("p", "Movements (24h): "+String(node.movementCount), "mc-meta"));
@@ -2138,7 +2176,7 @@ function syncBrain(){
   missionBrain=window.mc.createBrain(canvas, {
    onSelect:function(node){missionSelectedId=node?node.id:""; paintInspector(node)},
    onAmbient:function(){
-    if(!missionModel||!missionMotionWanted||view!=="mission")return null;
+    if(!missionModel||!missionMotionWanted||view!=="mission"||missionView!=="brain")return null;
     var packets=mg.replayPackets(missionModel, Date.now());
     if(!packets.length)return null;
     return packets[Math.floor(Date.now()/4000)%packets.length];
@@ -2152,7 +2190,7 @@ function syncBrain(){
  }
  var graph=mg.applyFilter(missionModel, missionFilter, Date.now());
  missionBrain.setGraph(graph, missionFilter);
- missionBrain.setRunning(view==="mission"&&missionMotionWanted);
+ missionBrain.setRunning(view==="mission"&&missionView==="brain"&&missionMotionWanted);
 }
 function paintMission(model){
  missionModel=model;
@@ -2160,8 +2198,45 @@ function paintMission(model){
  paintMissionFeed(model);
  var stamp=mg.formatClock(model.summary&&model.summary.generated_at);
  if($("mc-refreshed"))$("mc-refreshed").textContent=stamp?"Updated "+stamp:"";
- if(missionSelectedId)paintInspector(missionNode(missionSelectedId));
+ if(missionSelectedId)paintInspector(missionSelection(missionSelectedId));
  syncBrain();
+ paintWallboard();
+ applyMissionView(missionView, false);
+}
+function paintWallboard(){
+ if(!window.mw||!$("mc-wall-groups")||!missionModel)return;
+ window.mw.render($("mc-wall-groups"), {
+  model:missionModel,
+  filter:wallFilter,
+  query:wallQuery,
+  now:Date.now(),
+  onSelect:function(id){selectMission(id)}
+ });
+}
+function paintFlow(){
+ if(!window.mf||!$("mc-panel-flow")||!missionModel)return;
+ window.mf.render($("mc-panel-flow"), {
+  model:missionModel,
+  motion:missionMotionWanted,
+  onSelect:function(id){selectMission(id)}
+ });
+}
+function applyMissionView(name, writeUrl){
+ missionView=mg.normaliseMissionView(name);
+ document.querySelectorAll("[data-mc-view]").forEach(function(btn){
+  var on=btn.getAttribute("data-mc-view")===missionView;
+  btn.setAttribute("aria-selected", on?"true":"false");
+ });
+ var brain=$("mc-panel-brain"), wall=$("mc-panel-wallboard"), flow=$("mc-panel-flow");
+ if(brain)brain.classList.toggle("hide", missionView!=="brain");
+ if(wall)wall.classList.toggle("hide", missionView!=="wallboard");
+ if(flow)flow.classList.toggle("hide", missionView!=="flow");
+ if(missionView==="wallboard")paintWallboard();
+ if(missionView==="flow")paintFlow();
+ if(missionBrain)missionBrain.setRunning(view==="mission"&&missionView==="brain"&&missionMotionWanted);
+ if(!writeUrl)return;
+ var href=mg.missionViewHref(location.search, missionView);
+ if(location.search!==href)history.replaceState(null, "", location.pathname+href+location.hash);
 }
 async function loadMission(){
  var seq=++missionSeq;
@@ -2204,7 +2279,8 @@ function toggleMissionMotion(){
   motion.textContent=missionMotionWanted?"Pause motion":"Resume motion";
   motion.setAttribute("aria-pressed", missionMotionWanted?"true":"false");
  }
- if(missionBrain)missionBrain.setRunning(view==="mission"&&missionMotionWanted);
+ if(missionBrain)missionBrain.setRunning(view==="mission"&&missionView==="brain"&&missionMotionWanted);
+ if(missionView==="flow")paintFlow();
 }
 function setMissionFilter(filter){
  missionFilter=filter;
@@ -2270,6 +2346,19 @@ function subscribeMission(){
  }catch(e){startMissionPoll()}
 }
 function bindMission(){
+ document.querySelectorAll("[data-mc-view]").forEach(function(btn){
+  btn.addEventListener("click", function(){applyMissionView(btn.getAttribute("data-mc-view"), true)});
+ });
+ document.querySelectorAll("[data-mc-wall]").forEach(function(btn){
+  btn.addEventListener("click", function(){
+   wallFilter=btn.getAttribute("data-mc-wall")||"all";
+   document.querySelectorAll("[data-mc-wall]").forEach(function(peer){
+    peer.setAttribute("aria-pressed", peer===btn?"true":"false");
+   });
+   paintWallboard();
+  });
+ });
+ if($("mc-wall-q"))$("mc-wall-q").addEventListener("input", function(){wallQuery=$("mc-wall-q").value; paintWallboard()});
  document.querySelectorAll("[data-mc-filter]").forEach(function(btn){
   btn.addEventListener("click", function(){setMissionFilter(btn.getAttribute("data-mc-filter"))});
  });
