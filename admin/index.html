@@ -30,6 +30,7 @@
 <div class="brand"><svg class="mark" viewBox="0 0 36 36" width="32" height="32" aria-hidden="true" focusable="false"><path fill="none" stroke="#0A0F1E" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="butt" d="M6.2 32 18 4.2 29.8 32"/><rect x="6.4" y="16.6" width="23.2" height="4.6" rx=".6" fill="#F26A1B"/></svg><span>Arke Help</span></div>
 <nav aria-label="Main">
 <button type="button" data-view="services" aria-current="page">Services <span class="c" id="n-services">0</span></button>
+<button type="button" data-view="jobs">My jobs <span class="c" id="n-jobs">0</span></button>
 <button type="button" data-view="projects">Projects</button>
 <button type="button" data-view="tickets">Tickets <span class="c" id="n-tickets">0</span></button>
 <button type="button" data-view="chats">Chats <span class="c" id="n-chats">0</span></button>
@@ -117,6 +118,7 @@
 <div><label for="ftype">Type</label><select id="ftype"><option value="">All types</option><option>login</option><option>orders</option><option>billing</option><option>reports</option><option>medical</option><option>other</option></select></div>
 <div><label for="fstatus">Status</label><select id="fstatus"><option value="">All statuses</option><option>new</option><option>open</option><option>waiting</option><option>resolved</option><option>closed</option></select></div>
 <div><label for="fage">Age</label><select id="fage"><option value="">Any age</option><option value="under_1h">Under 1 hour</option><option value="under_24h">Under 24 hours</option><option value="under_7d">Under 7 days</option><option value="over_7d">Older than 7 days</option></select></div>
+<div><label for="fassignee">Assignee</label><select id="fassignee"><option value="">All people</option><option value="me">Assigned to me</option><option value="unassigned">Unassigned</option></select></div>
 <div class="chk"><label class="sw" for="fme"><input id="fme" type="checkbox"> Assigned to me</label></div>
 <button type="button" class="btn sec clr" id="fclear">Clear</button>
 </div>
@@ -145,6 +147,7 @@
 <section id="v-staff" class="hide">
 <h1 class="pt">Staff</h1>
 <p class="sub">Who can sign in to this dashboard. Only owners see this page.</p>
+<p class="note" id="staffhint">Anyone added here with their Google email can sign in and see jobs assigned to them under My jobs.</p>
 <div class="roles">
 <div><span class="badge b-owner">Owner</span><p>Full access. Can manage staff, see all details and save reply drafts.</p></div>
 <div><span class="badge b-agent">Agent</span><p>Can see ticket details and save reply drafts.</p></div>
@@ -159,6 +162,32 @@
 </div>
 <div class="foot"><span id="umsg" role="status"></span></div>
 </div>
+</section>
+
+<section id="v-jobs" class="hide">
+<h1 class="pt">My jobs</h1>
+<p class="sub">Work assigned to one person. Staff can still see every service, ticket and project.</p>
+<div class="panel">
+<div class="bar">
+<div><label for="jobsperson">Viewing jobs for</label>
+<select id="jobsperson"></select></div>
+</div>
+</div>
+<section class="jobblock" aria-labelledby="job-work-title">
+<h2 class="sh" id="job-work-title">Assigned work items</h2>
+<div id="job-work" class="jobgrid"></div>
+<div id="job-work-empty" class="empty hide"><b>No assigned work items</b><span id="job-work-empty-s">Nothing is assigned to this person.</span></div>
+</section>
+<section class="jobblock" aria-labelledby="job-tickets-title">
+<h2 class="sh" id="job-tickets-title">Assigned tickets</h2>
+<div id="job-tickets" class="jobgrid"></div>
+<div id="job-tickets-empty" class="empty hide"><b>No assigned tickets</b><span id="job-tickets-empty-s">Nothing is assigned to this person.</span></div>
+</section>
+<section class="jobblock" aria-labelledby="job-projects-title">
+<h2 class="sh" id="job-projects-title">Owned projects</h2>
+<div id="job-projects" class="jobgrid"></div>
+<div id="job-projects-empty" class="empty hide"><b>No owned projects</b><span id="job-projects-empty-s">This person does not own a project.</span></div>
+</section>
 </section>
 
 <section id="v-projects" class="hide">
@@ -197,7 +226,7 @@
 <div><label for="wfservice">Service</label><select id="wfservice" data-blank="All services"></select></div>
 <div><label for="wfstatus">Status</label><select id="wfstatus"><option value="">All statuses</option><option value="backlog">Backlog</option><option value="in_progress">In progress</option><option value="waiting_review">Waiting review</option><option value="blocked">Blocked</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></div>
 <div><label for="wfkind">Kind</label><select id="wfkind"><option value="">All kinds</option><option value="feature">Feature</option><option value="bug">Bug</option><option value="change">Change</option><option value="maintenance">Maintenance</option><option value="project">Project</option></select></div>
-<div><label for="wfassign">Assignee</label><select id="wfassign" data-blank="Anyone"></select></div>
+<div><label for="wfassign">Assignee</label><select id="wfassign" data-blank="All people"><option value="">All people</option><option value="me">Assigned to me</option><option value="unassigned">Unassigned</option></select></div>
 <button type="button" class="btn sec" id="wclear">Clear</button>
 </div>
 <div class="tw"><table class="fit"><thead><tr><th>Title</th><th>Service</th><th>Kind</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Due</th></tr></thead><tbody id="wrows"></tbody></table></div>
@@ -215,7 +244,7 @@
 <div><label for="wkind">Kind</label><select id="wkind"><option value="feature">Feature</option><option value="bug">Bug</option><option value="change">Change</option><option value="maintenance">Maintenance</option><option value="project">Project</option></select></div>
 <div id="wstatuswrap" class="hide"><label for="wstatus">Status</label><select id="wstatus"><option value="backlog">Backlog</option><option value="in_progress">In progress</option><option value="waiting_review">Waiting review</option><option value="blocked">Blocked</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></div>
 <div><label for="wpriority">Priority</label><select id="wpriority"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>
-<div><label for="wassign">Assignee</label><select id="wassign"></select></div>
+<div><label for="wassign">Assign to</label><select id="wassign"></select><button type="button" class="btn sec" id="wassignme">Assign to me</button></div>
 <div><label for="wdue">Due (Brisbane time)</label><input id="wdue" type="datetime-local"></div>
 <div><label for="wticket">Linked ticket</label><select id="wticket"></select></div>
 <div class="wide"><label for="wtitle">Title</label><input id="wtitle" maxlength="300"></div>
@@ -358,8 +387,9 @@
 <pre class="msgbox" id="dbody"></pre>
 <p class="note" id="dflags"></p>
 <div id="assignbox" class="statusbox">
-<div><label for="dassign">Assignee</label>
+<div><label for="dassign">Assign to</label>
 <select id="dassign"><option value="">Unassigned</option></select></div>
+<button type="button" class="btn sec" id="dassignme">Assign to me</button>
 <span id="amsg" class="note" role="status" style="flex-basis:100%"></span>
 </div>
 <div id="hform" class="hform">

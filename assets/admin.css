@@ -399,6 +399,59 @@ td.sub2 { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-spa
   border-color: #C9C3FF;
 }
 tr.row.fresh { box-shadow: inset 4px 0 0 var(--amber); background: #FFFCF5; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: .12rem .6rem;
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 700;
+  line-height: 1.35;
+  background: var(--ok-bg);
+  color: var(--ok);
+  border: 1px solid #7FD8CD;
+  overflow-wrap: anywhere;
+}
+.pill.is-empty {
+  background: var(--bg2);
+  color: var(--mute);
+  border-color: var(--line);
+}
+.assignline, .jobcard .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem .5rem;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.jobcard .assignline, td .assignline { flex: 1 1 100%; }
+.assigncap { font-size: .78rem; font-weight: 700; color: var(--mute); }
+.assignline select, .jobcard .acts > select {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  flex: 1 1 8rem;
+}
+.assignline .btn, .jobcard .acts .btn { width: auto; flex: 0 1 auto; max-width: 100%; }
+#wassignme, #dassignme { margin-top: .45rem; width: auto; }
+.jobblock { margin: 0 0 1.15rem; min-width: 0; }
+.jobblock .empty { padding: 1.1rem 1rem; }
+.jobgrid { display: grid; gap: .75rem; min-width: 0; }
+.jobcard {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  padding: .9rem 1rem;
+  min-width: 0;
+}
+.jobcard h3 { margin: 0; font-size: 1.02rem; font-weight: 800; overflow-wrap: anywhere; }
+.jobmeta { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin: .45rem 0 0; min-width: 0; }
+td .assignline { margin-top: .35rem; }
+td .pill { margin: .1rem 0; }
+#loadrows tr.row { cursor: pointer; }
 .pbar { height: .55rem; background: #EEF0F4; border-radius: 999px; overflow: hidden; min-width: 4.5rem; max-width: 8rem; }
 .pfill { display: block; height: 100%; background: linear-gradient(100deg, var(--coral), var(--violet)); border-radius: 999px; }
 #stalebanner { display: flex; gap: .75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }

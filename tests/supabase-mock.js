@@ -182,7 +182,11 @@
     if (name === "staff_ticket_timeline") {
       return result((m.timeline || []).filter(function (row) { return row.ticket_id === args.p_ticket_id; }));
     }
-    if (name === "staff_set_ticket_status") return result({ number: "HD", status: args.p_status, changed: true });
+    if (name === "staff_set_ticket_status") {
+      var statusTicket = (m.tickets || []).filter(function (row) { return row.id === args.p_ticket_id; })[0];
+      if (statusTicket && args.p_status) statusTicket.status = args.p_status;
+      return result({ number: statusTicket ? statusTicket.number : "HD", status: args.p_status, changed: true });
+    }
     if (name === "staff_mark_replied") return result({ status: "waiting" });
     if (name === "staff_save_reply_draft") {
       return result({ id: "draft-1", channel: args.p_channel, body: args.p_body, updated_at: "2026-12-16T02:00:00.000Z" });
@@ -477,7 +481,11 @@
         if (args.p_summary != null) projectRow.summary = args.p_summary;
         if (args.p_status) projectRow.status = args.p_status;
         if (args.p_clear_owner) { projectRow.owner_id = null; projectRow.owner_name = null; }
-        else if (args.p_owner_id) projectRow.owner_id = args.p_owner_id;
+        else if (args.p_owner_id) {
+          projectRow.owner_id = args.p_owner_id;
+          var ownerPerson = (m.staff || []).filter(function (row) { return row.id === args.p_owner_id; })[0];
+          if (ownerPerson) projectRow.owner_name = ownerPerson.email;
+        }
         if (args.p_clear_target_date) projectRow.target_date = null;
         else if (args.p_target_date) projectRow.target_date = args.p_target_date;
       }

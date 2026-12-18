@@ -771,3 +771,84 @@ test("google sign-in intent strips signin=google and blocks repeat or error loop
   assert.equal(hd.GOOGLE_SIGNIN_ERROR.includes("\u2014"), false);
   assert.equal(hd.GOOGLE_SIGNIN_ERROR.includes("\u2013"), false);
 });
+
+test("my jobs filters and sorts assigned work, tickets and owned projects", () => {
+  const day = hd.DAY;
+  const workItems = [
+    { id: "normal", title: "Write the release note", assigned_to: "staff-owner", status: "backlog", priority: "normal", due_at: new Date(NOW + day).toISOString() },
+    { id: "urgent", title: "Raise the urgent fix", assigned_to: "staff-owner", status: "in_progress", priority: "urgent" },
+    { id: "overdue-low", title: "Clear the low overdue item", assigned_to: "staff-owner", status: "backlog", priority: "low", due_at: new Date(NOW - day).toISOString() },
+    { id: "overdue-urgent", title: "Fix the overdue checkout", assigned_to: "staff-owner", status: "in_progress", priority: "urgent", due_at: new Date(NOW - 2 * day).toISOString() },
+    { id: "done", title: "Ship the done task", assigned_to: "staff-owner", status: "done", priority: "urgent", due_at: new Date(NOW - day).toISOString() },
+    { id: "other", title: "Review the agent queue", assigned_to: "staff-agent", status: "in_progress", priority: "urgent", due_at: new Date(NOW - day).toISOString() },
+    { id: "none", title: "Triage the contact form", assigned_to: null, status: "backlog", priority: "urgent", due_at: new Date(NOW - day).toISOString() }
+  ];
+  const tickets = [
+    { id: "t-new", number: "HD-NEW", assigned_to: "staff-owner", status: "new", created_at: new Date(NOW - 2 * day).toISOString() },
+    { id: "t-over", number: "HD-OVER", assigned_to: "staff-owner", status: "open", created_at: new Date(NOW - 2 * day).toISOString() },
+    { id: "t-closed", number: "HD-CLOSED", assigned_to: "staff-owner", status: "closed", created_at: new Date(NOW - 3 * day).toISOString() },
+    { id: "t-agent", number: "HD-AGENT", assigned_to: "staff-agent", status: "open", created_at: new Date(NOW - 2 * day).toISOString() },
+    { id: "t-free", number: "HD-FREE", assigned_to: null, status: "open", created_at: new Date(NOW - 2 * day).toISOString() }
+  ];
+  const projects = [
+    { id: "p-active", name: "B", owner_id: "staff-owner", status: "active", overdue_items: 0 },
+    { id: "p-late", name: "A", owner_id: "staff-owner", status: "active", overdue_items: 2, target_date: "2026-12-20" },
+    { id: "p-done", name: "C", owner_id: "staff-owner", status: "done", overdue_items: 3 },
+    { id: "p-agent", name: "D", owner_id: "staff-agent", status: "active", overdue_items: 1 },
+    { id: "p-free", name: "E", owner_id: null, status: "planned", overdue_items: 0 }
+  ];
+  const source = { now: NOW, workItems, tickets, projects };
+  const mine = hd.filterMyJobs(Object.assign({ personId: "staff-owner", unassigned: false }, source));
+  assert.deepEqual(mine.workItems.map((row) => row.id), ["overdue-urgent", "overdue-low", "urgent", "normal", "done"]);
+  assert.deepEqual(mine.tickets.map((row) => row.id), ["t-over", "t-new", "t-closed"]);
+  assert.deepEqual(mine.projects.map((row) => row.id), ["p-late", "p-active", "p-done"]);
+  assert.equal(hd.jobIsOverdue(mine.workItems[0], "work", NOW), true);
+  assert.equal(hd.isOverdueWorkItem(mine.workItems[4], NOW), false);
+  assert.equal(hd.jobIsOverdue(mine.tickets[0], "ticket", NOW), true);
+
+  const agent = hd.filterMyJobs(Object.assign({ personId: "staff-agent" }, source));
+  assert.deepEqual(agent.workItems.map((row) => row.id), ["other"]);
+  assert.deepEqual(agent.tickets.map((row) => row.id), ["t-agent"]);
+  assert.deepEqual(agent.projects.map((row) => row.id), ["p-agent"]);
+
+  const free = hd.filterMyJobs(Object.assign({ personId: "", unassigned: true }, source));
+  assert.deepEqual(free.workItems.map((row) => row.id), ["none"]);
+  assert.deepEqual(free.tickets.map((row) => row.id), ["t-free"]);
+  assert.deepEqual(free.projects.map((row) => row.id), ["p-free"]);
+
+  assert.deepEqual(hd.myJobsQuery("unassigned", ME), { personId: "", unassigned: true });
+  assert.deepEqual(hd.myJobsQuery("", ME), { personId: "staff-owner", unassigned: false });
+  assert.deepEqual(hd.myJobsQuery("staff-agent", ME), { personId: "staff-agent", unassigned: false });
+  assert.deepEqual(hd.assigneeQuery("me", ME), { assignedTo: "staff-owner", unassignedOnly: false });
+  assert.deepEqual(hd.assigneeQuery("unassigned", ME), { assignedTo: null, unassignedOnly: true });
+  assert.deepEqual(hd.assigneeQuery("staff-agent", ME), { assignedTo: "staff-agent", unassignedOnly: false });
+  assert.equal(hd.assignedPillText({ assigned_to: null }, []), "Unassigned");
+  assert.equal(hd.assignedPillText({ assigned_to: "staff-agent", assigned_to_email: "agent@example.com" }, []), "Assigned: agent@example.com");
+  assert.equal(hd.ownerPillText({ owner_id: null }), "No owner");
+  assert.equal(hd.ownerPillText({ owner_id: "staff-owner", owner_name: "owner@example.com" }), "Owner: owner@example.com");
+});
+
+test("my jobs open count is the signed-in user's open work items and tickets", () => {
+  const workItems = [
+    { id: "open", assigned_to: "staff-owner", status: "in_progress" },
+    { id: "blocked", assigned_to: "staff-owner", status: "blocked" },
+    { id: "done", assigned_to: "staff-owner", status: "done" },
+    { id: "cancelled", assigned_to: "staff-owner", status: "cancelled" },
+    { id: "agent", assigned_to: "staff-agent", status: "backlog" },
+    { id: "free", assigned_to: null, status: "backlog" }
+  ];
+  const tickets = [
+    { id: "new", assigned_to: "staff-owner", status: "new" },
+    { id: "open", assigned_to: "staff-owner", status: "open" },
+    { id: "waiting", assigned_to: "staff-owner", status: "waiting" },
+    { id: "resolved", assigned_to: "staff-owner", status: "resolved" },
+    { id: "closed", assigned_to: "staff-owner", status: "closed" },
+    { id: "agent", assigned_to: "staff-agent", status: "open" },
+    { id: "free", assigned_to: null, status: "open" }
+  ];
+  assert.equal(hd.myJobsOpenCount({ staffId: "staff-owner", workItems, tickets }), 5);
+  assert.equal(hd.myJobsOpenCount({ staffId: "staff-agent", workItems, tickets }), 2);
+  assert.equal(hd.myJobsOpenCount({ staffId: "", workItems, tickets }), 0);
+  assert.equal(hd.isOpenWorkItem({ status: "done" }), false);
+  assert.equal(hd.isOpenTicket({ status: "resolved" }), false);
+});

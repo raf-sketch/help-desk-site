@@ -8,6 +8,7 @@ const shotDir = path.join(__dirname, "..", "docs", "screenshots", "1217-hd-1");
 const phaseDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-1");
 const publicDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-6");
 const phase3Dir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-3");
+const jobsDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-10");
 
 function dashboardState(over) {
   const staff = [
@@ -228,6 +229,17 @@ async function expectViewportFits(page) {
 async function shotPublic(page, name) {
   fs.mkdirSync(publicDir, { recursive: true });
   await page.screenshot({ path: path.join(publicDir, name) });
+}
+
+async function shotJobs(page, name) {
+  fs.mkdirSync(jobsDir, { recursive: true });
+  await page.screenshot({ path: path.join(jobsDir, name) });
+}
+
+async function showNav(page, name) {
+  const btn = page.locator("nav").getByRole("button", { name });
+  if (!(await btn.isVisible())) await page.locator("#menu").click();
+  await btn.click();
 }
 
 async function shotPhase(page, name) {
@@ -1535,4 +1547,350 @@ test("a failed Google start shows the sign-in error once", async ({ page }) => {
   await expect(page.locator("#loginerr")).toHaveText("Could not start Google sign in. Please try again.");
   expect(await page.evaluate(() => location.search)).toBe("");
   expect(await page.evaluate(() => window.__hdMock.oauthCalls.length)).toBe(1);
+});
+
+function jobsWorkItems() {
+  return [
+    {
+      id: "w-over",
+      service_id: "svc-aliquot",
+      service_name: "Aliquot",
+      title: "Fix the overdue checkout",
+      status: "in_progress",
+      kind: "bug",
+      priority: "urgent",
+      assigned_to: "staff-owner",
+      assigned_to_email: "owner@example.com",
+      due_at: "2020-01-01T00:00:00.000Z",
+      checklist: []
+    },
+    {
+      id: "w-normal",
+      service_id: "svc-aliquot",
+      service_name: "Aliquot",
+      title: "Write the release note",
+      status: "backlog",
+      kind: "feature",
+      priority: "normal",
+      assigned_to: "staff-owner",
+      assigned_to_email: "owner@example.com",
+      due_at: "2099-01-01T00:00:00.000Z",
+      checklist: []
+    },
+    {
+      id: "w-done",
+      service_id: "svc-aliquot",
+      service_name: "Aliquot",
+      title: "Ship the done task",
+      status: "done",
+      kind: "change",
+      priority: "urgent",
+      assigned_to: "staff-owner",
+      assigned_to_email: "owner@example.com",
+      due_at: "2020-01-02T00:00:00.000Z",
+      checklist: []
+    },
+    {
+      id: "w-agent",
+      service_id: "svc-arke",
+      service_name: "Arke Online Support",
+      title: "Review the agent queue",
+      status: "in_progress",
+      kind: "bug",
+      priority: "urgent",
+      assigned_to: "staff-agent",
+      assigned_to_email: "agent@example.com",
+      due_at: "2020-01-01T00:00:00.000Z",
+      checklist: []
+    },
+    {
+      id: "w-free",
+      service_id: "svc-arke",
+      service_name: "Arke Online Support",
+      title: "Triage the contact form",
+      status: "backlog",
+      kind: "bug",
+      priority: "high",
+      assigned_to: null,
+      assigned_to_email: null,
+      checklist: []
+    }
+  ];
+}
+
+function jobsProjects() {
+  return [
+    phaseProject(),
+    {
+      id: "prj-agent",
+      service_id: "svc-arke",
+      service_name: "Arke Online Support",
+      name: "Agent rollout",
+      summary: "Work owned by the agent.",
+      status: "active",
+      owner_id: "staff-agent",
+      owner_name: "agent@example.com",
+      target_date: "2026-12-20",
+      total_items: 1,
+      done_items: 0,
+      open_items: 1,
+      blocked_items: 0,
+      overdue_items: 0,
+      percent_complete: 0
+    },
+    {
+      id: "prj-free",
+      service_id: null,
+      service_name: null,
+      name: "Unowned migration",
+      summary: "No owner yet.",
+      status: "planned",
+      owner_id: null,
+      owner_name: null,
+      target_date: null,
+      total_items: 0,
+      done_items: 0,
+      open_items: 0,
+      blocked_items: 0,
+      overdue_items: 0,
+      percent_complete: 0
+    }
+  ];
+}
+
+test("my jobs lists the signed-in person's work and can switch person", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openDashboard(page, {
+    services: phaseServices(),
+    workItems: jobsWorkItems(),
+    projects: jobsProjects(),
+    workload: [
+      { staff_id: "staff-owner", email: "owner@example.com", role: "owner", open_tickets: 1, overdue_tickets: 1, open_work_items: 2, overdue_work_items: 1 },
+      { staff_id: "staff-agent", email: "agent@example.com", role: "agent", open_tickets: 1, overdue_tickets: 0, open_work_items: 1, overdue_work_items: 1 }
+    ]
+  }, null, true, { home: true });
+  await expect(page.locator("#n-jobs")).toHaveText("3");
+  await showNav(page, "Staff");
+  await expect(page.locator("#staffhint")).toHaveText("Anyone added here with their Google email can sign in and see jobs assigned to them under My jobs.");
+  await showNav(page, /^My jobs/);
+  await expect(page.locator("#v-jobs")).toBeVisible();
+  await expect(page.locator("#jobsperson")).toHaveValue("staff-owner");
+  await expect(page.locator("#jobsperson option:checked")).toHaveText("Me (owner@example.com)");
+  const workTitles = page.locator("#job-work h3");
+  await expect(workTitles).toHaveText(["Fix the overdue checkout", "Write the release note", "Ship the done task"]);
+  await expect(page.locator("#job-work")).toContainText("Assigned: owner@example.com");
+  await expect(page.locator("#job-work")).toContainText("Overdue");
+  await expect(page.locator("#job-tickets")).toContainText("HD-BLD-014");
+  await expect(page.locator("#job-tickets")).toContainText("Assigned: owner@example.com");
+  await expect(page.locator("#job-tickets")).not.toContainText("HD-ALI-001");
+  await expect(page.locator("#job-tickets")).not.toContainText("HD-CHAT-003");
+  await expect(page.locator("#job-projects")).toContainText("Sign in refresh");
+  await expect(page.locator("#job-projects")).toContainText("Owner: owner@example.com");
+  await expect(page.locator("#job-projects")).not.toContainText("Agent rollout");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shotJobs(page, "my-jobs-desktop.png");
+
+  await page.locator("#job-tickets").getByRole("button", { name: /^Open HD-BLD-014/ }).click();
+  await expect(page.locator("#detail")).toBeVisible();
+  await expect(page.locator("#dtitle")).toContainText("HD-BLD-014");
+  await page.locator("#dclose").click();
+  await expect(page.locator("#detail")).toHaveClass(/off/);
+
+  await page.locator("#job-work").getByRole("combobox", { name: "Status for Fix the overdue checkout" }).selectOption("blocked");
+  await expect(page.locator("#toast")).toHaveText("Status updated.");
+  await expect(page.locator("#job-work")).toContainText("Blocked");
+  const statusArgs = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_update_work_item" && call.args.p_status === "blocked").map((call) => call.args));
+  expect(statusArgs[0].p_id).toBe("w-over");
+
+  await page.locator("#jobsperson").selectOption("staff-agent");
+  await expect(page.locator("#job-work h3")).toHaveText(["Review the agent queue"]);
+  await expect(page.locator("#job-tickets")).toContainText("HD-CHAT-003");
+  await expect(page.locator("#job-tickets")).not.toContainText("HD-BLD-014");
+  await expect(page.locator("#job-projects")).toContainText("Agent rollout");
+  await expect(page.locator("#job-projects")).not.toContainText("Sign in refresh");
+  await expect(page.locator("#n-jobs")).toHaveText("3");
+
+  await page.locator("#jobsperson").selectOption("unassigned");
+  await expect(page.locator("#job-work h3")).toHaveText(["Triage the contact form"]);
+  await expect(page.locator("#job-work")).toContainText("Unassigned");
+  await expect(page.locator("#job-tickets")).toContainText("HD-ALI-001");
+  await expect(page.locator("#job-tickets")).toContainText("HD-OLD-020");
+  await expect(page.locator("#job-tickets")).not.toContainText("HD-BLD-014");
+  await expect(page.locator("#job-projects")).toContainText("Unowned migration");
+  await expect(page.locator("#job-projects")).toContainText("No owner");
+  await expect(page.locator("#n-jobs")).toHaveText("3");
+
+  await showNav(page, "Workload");
+  await page.locator("#loadrows tr", { hasText: "agent@example.com" }).click();
+  await expect(page.locator("#v-jobs")).toBeVisible();
+  await expect(page.locator("#jobsperson")).toHaveValue("staff-agent");
+  await expect(page.locator("#job-work")).toContainText("Review the agent queue");
+  await expect(page.locator("#job-tickets")).toContainText("HD-CHAT-003");
+});
+
+test("inline assignment updates work items, tickets and project owners", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openDashboard(page, {
+    services: phaseServices(),
+    workItems: jobsWorkItems(),
+    projects: jobsProjects()
+  }, null, true, { home: true });
+  await showNav(page, "Work items");
+  const overdue = page.locator("#wrows tr", { hasText: "Fix the overdue checkout" });
+  await expect(overdue).toContainText("Assigned: owner@example.com");
+  const free = page.locator("#wrows tr", { hasText: "Triage the contact form" });
+  await expect(free).toContainText("Unassigned");
+  await page.locator("#wfassign").selectOption("me");
+  await expect(page.locator("#wrows")).toContainText("Fix the overdue checkout");
+  await expect(page.locator("#wrows")).not.toContainText("Triage the contact form");
+  await expect(page.locator("#wrows")).not.toContainText("Review the agent queue");
+  await page.locator("#wfassign").selectOption("unassigned");
+  await expect(page.locator("#wrows")).toContainText("Triage the contact form");
+  await expect(page.locator("#wrows")).not.toContainText("Fix the overdue checkout");
+  await page.locator("#wfassign").selectOption("staff-agent");
+  await expect(page.locator("#wrows")).toContainText("Review the agent queue");
+  await expect(page.locator("#wrows")).not.toContainText("Triage the contact form");
+  await page.locator("#wclear").click();
+
+  await overdue.getByRole("combobox", { name: "Assign to Fix the overdue checkout" }).selectOption("staff-agent");
+  await expect(overdue).toContainText("Assigned: agent@example.com");
+  await overdue.getByRole("button", { name: "Assign to me" }).click();
+  await expect(overdue).toContainText("Assigned: owner@example.com");
+  await overdue.getByRole("combobox", { name: "Assign to Fix the overdue checkout" }).selectOption("");
+  await expect(overdue).toContainText("Unassigned");
+  const workArgs = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_update_work_item" && (call.args.p_assigned_to || call.args.p_clear_assignee)).map((call) => ({
+    id: call.args.p_id,
+    assigned: call.args.p_assigned_to,
+    clear: call.args.p_clear_assignee
+  })));
+  expect(workArgs).toEqual([
+    { id: "w-over", assigned: "staff-agent", clear: false },
+    { id: "w-over", assigned: "staff-owner", clear: false },
+    { id: "w-over", assigned: null, clear: true }
+  ]);
+  await page.locator("#v-work h1").evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await shotJobs(page, "work-items-assignment.png");
+
+  await showNav(page, /^Tickets/);
+  await page.evaluate(() => {
+    window.__hdMock.tickets.push({
+      id: "t-agent-mail",
+      number: "HD-AGT-009",
+      site_name: "Aliquot",
+      site_tag: "ALIQUOT",
+      type: "other",
+      status: "open",
+      subject: "Agent owns this email",
+      updated_at: "2026-12-16T01:30:00.000Z",
+      created_at: "2026-12-16T01:30:00.000Z",
+      channel: "email",
+      assigned_to: "staff-agent",
+      assigned_to_email: "agent@example.com",
+      health_flag: false,
+      redaction_flags: []
+    });
+  });
+  const ticket = page.locator("#rows tr", { hasText: "HD-ALI-001" });
+  await expect(ticket).toContainText("Unassigned");
+  await page.locator("#fassignee").selectOption("me");
+  await expect(page.locator("#rows")).toContainText("HD-BLD-014");
+  await expect(page.locator("#rows")).not.toContainText("HD-ALI-001");
+  await page.locator("#fassignee").selectOption("unassigned");
+  await expect(page.locator("#rows")).toContainText("HD-ALI-001");
+  await expect(page.locator("#rows")).not.toContainText("HD-BLD-014");
+  await page.locator("#fassignee").selectOption("staff-agent");
+  await expect(page.locator("#rows")).toContainText("HD-AGT-009");
+  await expect(page.locator("#rows")).not.toContainText("HD-BLD-014");
+  await page.locator("#fclear").click();
+
+  await ticket.getByRole("button", { name: "Assign to me" }).click();
+  await expect(ticket).toContainText("Assigned: owner@example.com");
+  await ticket.getByRole("combobox", { name: "Assign to HD-ALI-001: Cannot sign in" }).selectOption("staff-agent");
+  await expect(ticket).toContainText("Assigned: agent@example.com");
+  await ticket.getByRole("combobox", { name: "Assign to HD-ALI-001: Cannot sign in" }).selectOption("");
+  await expect(ticket).toContainText("Unassigned");
+  const ticketArgs = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_assign_ticket" && call.args.p_ticket_id === "t1").map((call) => call.args.p_staff_id));
+  expect(ticketArgs).toEqual(["staff-owner", "staff-agent", null]);
+
+  await page.getByRole("cell", { name: "HD-BLD-014" }).click();
+  await page.locator("#dassignme").click();
+  await expect(page.locator("#amsg")).toHaveText("Assignee updated.");
+  await expect(page.locator("#dassignee")).toHaveText("owner@example.com");
+  await page.locator("#dclose").click();
+
+  await showNav(page, "Projects");
+  const project = page.locator("#prows tr", { hasText: "Sign in refresh" });
+  await expect(project).toContainText("Owner: owner@example.com");
+  await project.getByRole("combobox", { name: "Owner for Sign in refresh" }).selectOption("staff-agent");
+  await expect(project).toContainText("Owner: agent@example.com");
+  await project.getByRole("combobox", { name: "Owner for Sign in refresh" }).selectOption("");
+  await expect(project).toContainText("No owner");
+  const ownerArgs = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_update_project" && call.args.p_id === "prj-1").map((call) => ({
+    owner: call.args.p_owner_id,
+    clear: call.args.p_clear_owner,
+    name: call.args.p_name
+  })));
+  expect(ownerArgs[0]).toMatchObject({ owner: "staff-agent", clear: false, name: "Sign in refresh" });
+  expect(ownerArgs[1]).toMatchObject({ owner: null, clear: true, name: "Sign in refresh" });
+});
+
+test("a viewer cannot use inline assignment controls", async ({ page }) => {
+  await openDashboard(page, {
+    email: "viewer@example.com",
+    userId: "auth-viewer",
+    services: phaseServices(),
+    workItems: jobsWorkItems(),
+    projects: jobsProjects()
+  }, null, true, { home: true });
+  await showNav(page, /^My jobs/);
+  await page.locator("#jobsperson").selectOption("staff-owner");
+  await expect(page.locator("#job-work")).toContainText("Fix the overdue checkout");
+  await expect(page.locator("#job-work").getByRole("button", { name: /^Open / }).first()).toBeVisible();
+  await expect(page.locator("#job-work").getByRole("button", { name: "Assign to me" })).toHaveCount(0);
+  await expect(page.locator("#job-work").getByRole("combobox")).toHaveCount(0);
+  await expect(page.locator("#job-tickets").getByRole("button", { name: "Assign to me" })).toHaveCount(0);
+  await expect(page.locator("#job-projects").getByRole("combobox")).toHaveCount(0);
+  const jobsHidden = await page.locator("#v-jobs [data-write]").evaluateAll((nodes) => nodes.length > 0 && nodes.every((node) => node.classList.contains("hide")));
+  expect(jobsHidden).toBe(true);
+
+  await showNav(page, "Work items");
+  await expect(page.locator("#wrows")).toContainText("Assigned: owner@example.com");
+  await expect(page.locator("#wrows").getByRole("button", { name: "Assign to me" })).toHaveCount(0);
+  await expect(page.locator("#weditor")).toBeHidden();
+  await expect(page.locator("#wassignme")).toBeHidden();
+
+  await showNav(page, /^Tickets/);
+  await expect(page.locator("#rows")).toContainText("Assigned: owner@example.com");
+  await expect(page.locator("#rows").getByRole("button", { name: "Assign to me" })).toHaveCount(0);
+  await page.getByRole("cell", { name: "HD-BLD-014" }).click();
+  await expect(page.locator("#assignbox")).toBeHidden();
+  await expect(page.locator("#dassignme")).toBeHidden();
+  await page.locator("#dclose").click();
+
+  await showNav(page, "Projects");
+  await expect(page.locator("#prows")).toContainText("Owner: owner@example.com");
+  await expect(page.locator("#prows").getByRole("combobox")).toHaveCount(0);
+  await expect(page.locator("#pform")).toBeHidden();
+});
+
+test.describe("my jobs at 390px", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("my jobs and work items do not overflow", async ({ page }) => {
+    await openDashboard(page, {
+      services: phaseServices(),
+      workItems: jobsWorkItems(),
+      projects: jobsProjects()
+    }, null, true, { home: true });
+    await showNav(page, /^My jobs/);
+    await expect(page.locator("#v-jobs")).toBeVisible();
+    await expect(page.locator("#job-work")).toContainText("Fix the overdue checkout");
+    await expect(page.locator("#jobsperson")).toBeVisible();
+    await expectNoOverflow(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shotJobs(page, "my-jobs-390.png");
+    await showNav(page, "Work items");
+    await expect(page.locator("#wrows")).toContainText("Assigned: owner@example.com");
+    await expect(page.locator("#wrows").getByRole("button", { name: "Assign to me" }).first()).toBeVisible();
+    await expectNoOverflow(page);
+  });
 });
