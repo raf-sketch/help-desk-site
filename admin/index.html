@@ -29,15 +29,16 @@
 <aside id="side">
 <div class="brand"><svg class="mark" viewBox="0 0 36 36" width="32" height="32" aria-hidden="true" focusable="false"><path fill="none" stroke="#0A0F1E" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="butt" d="M6.2 32 18 4.2 29.8 32"/><rect x="6.4" y="16.6" width="23.2" height="4.6" rx=".6" fill="#F26A1B"/></svg><span>Arke Help</span></div>
 <nav aria-label="Main">
-<button type="button" data-view="services" aria-current="page">Services <span class="c" id="n-services">0</span></button>
+<button type="button" data-view="mission" aria-current="page">Mission Control</button>
 <button type="button" data-view="jobs">My jobs <span class="c" id="n-jobs">0</span></button>
-<button type="button" data-view="projects">Projects</button>
 <button type="button" data-view="tickets">Tickets <span class="c" id="n-tickets">0</span></button>
+<button type="button" data-view="work">Work items</button>
+<button type="button" data-view="services">Services <span class="c" id="n-services">0</span></button>
+<button type="button" data-view="projects">Projects</button>
+<button type="button" data-view="releases">Releases</button>
 <button type="button" data-view="chats">Chats <span class="c" id="n-chats">0</span></button>
 <button type="button" data-view="approvals">Approvals</button>
 <button type="button" data-view="with_bot">With a bot</button>
-<button type="button" data-view="work">Work items</button>
-<button type="button" data-view="releases">Releases</button>
 <button type="button" data-view="workload">Workload</button>
 <button type="button" data-view="staff" id="nav-staff" class="hide">Staff</button>
 </nav>
@@ -49,7 +50,61 @@
 <p class="note" id="livestate" role="status">Connecting</p>
 <div class="cards" id="livecounts" aria-label="Staff counts"></div>
 
-<section id="v-services">
+<section id="v-mission">
+<div class="mc-top">
+<div>
+<h1 class="pt">Mission Control</h1>
+<p class="sub">Live service health, bot movements and the fleet brain.</p>
+</div>
+<div class="mc-livepill" id="mc-live" role="status">
+<span class="mc-dot" id="mc-dot" aria-hidden="true"></span>
+<span id="mc-livelabel">Connecting</span>
+<span class="note" id="mc-refreshed"></span>
+</div>
+</div>
+<p id="mc-error" class="err hide" role="alert"></p>
+<div class="cards" id="mc-kpis" aria-label="Live monitoring"></div>
+<div class="mc-layout">
+<div class="mc-main">
+<div class="panel mc-card">
+<div class="mc-toolbar" role="toolbar" aria-label="Bot brain controls">
+<div class="mc-pills" role="group" aria-label="Graph filter">
+<button type="button" data-mc-filter="all" aria-pressed="true">All</button>
+<button type="button" data-mc-filter="bots" aria-pressed="false">Bots</button>
+<button type="button" data-mc-filter="services" aria-pressed="false">Services</button>
+<button type="button" data-mc-filter="active24h" aria-pressed="false">Active 24h</button>
+<button type="button" data-mc-filter="alerts" aria-pressed="false">Down / Alerts</button>
+</div>
+<button type="button" class="btn sec" id="mc-replay">Replay 24h</button>
+<button type="button" class="btn sec" id="mc-motion" aria-pressed="true">Pause motion</button>
+<span class="mc-zoom">
+<button type="button" class="btn sec" id="mc-zoom-in" aria-label="Zoom in">+</button>
+<button type="button" class="btn sec" id="mc-zoom-out" aria-label="Zoom out">-</button>
+<button type="button" class="btn sec" id="mc-fit">Fit</button>
+</span>
+</div>
+<p id="mc-pulse" class="note" role="status"></p>
+<div class="mc-stage">
+<canvas id="mc-canvas" aria-label="Bot brain graph"></canvas>
+</div>
+</div>
+</div>
+<div class="mc-side">
+<section class="panel" id="mc-inspector" aria-live="polite">
+<h2 class="sh">Inspector</h2>
+<p class="note" id="mc-inspector-empty">Click a node to inspect it.</p>
+<div id="mc-inspector-body"></div>
+</section>
+<section class="panel" id="mc-feed-card" aria-label="Live bot movement feed">
+<h2 class="sh">Bot movements</h2>
+<ol id="mc-feed-list" class="mc-feed"></ol>
+<p class="note hide" id="mc-feed-empty">No movements in this window.</p>
+</section>
+</div>
+</div>
+</section>
+
+<section id="v-services" class="hide">
 <h1 class="pt">Services</h1>
 <p class="sub">Health and work across Arke products, client platforms, lead and promo sites, and shared infrastructure.</p>
 <section id="ops-card" class="panel hide" aria-label="Operations status">
@@ -475,6 +530,8 @@
 <div id="toast" class="toast hide" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="dashboard-helpers.js"></script>
+<script src="mission-graph.js"></script>
+<script src="mission-canvas.js"></script>
 <script src="dashboard.js"></script>
 
 </body>

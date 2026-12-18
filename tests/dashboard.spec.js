@@ -10,6 +10,7 @@ const publicDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-6")
 const phase3Dir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-3");
 const jobsDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-10");
 const phase5Dir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-11");
+const missionDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-14");
 
 function dashboardState(over) {
   const staff = [
@@ -841,6 +842,7 @@ test("the admin content security policy lists the pinned script and the lock-dow
 
 test("services overview groups tiles and filters needs attention", async ({ page }) => {
   await openDashboard(page, { services: phaseServices() }, null, true, { home: true });
+  await showNav(page, /^Services/);
   await expect(page.locator("nav").getByRole("button", { name: /^Services/ })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("#v-tickets")).toBeHidden();
   await expect(page.getByRole("heading", { name: "Arke products" })).toBeVisible();
@@ -849,7 +851,7 @@ test("services overview groups tiles and filters needs attention", async ({ page
   await expect(page.getByRole("heading", { name: "Shared infrastructure" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Arke Online Support" })).toBeVisible();
   await expect(page.getByText("Owner bot: Help Desk")).toBeVisible();
-  await expect(page.getByText("Open tickets").first()).toBeVisible();
+  await expect(page.locator("#v-services").getByText("Open tickets").first()).toBeVisible();
   await shotPhase(page, "services-overview.png");
   await page.locator("#fneed").check();
   await expect(page.getByRole("button", { name: "Arke Online Support" })).toHaveCount(0);
@@ -867,6 +869,7 @@ test("services overview groups tiles and filters needs attention", async ({ page
 
 test("service drill-down shows metadata, a health check and scoped tickets", async ({ page }) => {
   await openDashboard(page, { services: phaseServices() }, null, true, { home: true });
+  await showNav(page, /^Services/);
   await page.getByRole("button", { name: "Aliquot", exact: true }).click();
   await expect(page.locator("#svctitle")).toHaveText("Aliquot");
   await expect(page.locator("#svcmeta")).toContainText("https://aliquotcompound.com");
@@ -1303,6 +1306,7 @@ test("service health history and expiry badges", async ({ page }) => {
       checked_at: "2026-12-17T02:00:00.000Z"
     }]
   }, null, true, { home: true });
+  await showNav(page, /^Services/);
   await page.getByRole("button", { name: "Aliquot", exact: true }).click();
   await expect(page.locator("#svcbadges")).toContainText("SSL:");
   await expect(page.locator("#svcbadges .b-expiry-red")).toContainText("SSL:");
@@ -1419,6 +1423,7 @@ test("staff alerts and soft disable stay on the update rpc", async ({ page }) =>
 
 test("operations status is owner only and can generate due maintenance", async ({ page }) => {
   await openDashboard(page, { services: phaseServices(), generateCount: 2 }, null, true, { home: true });
+  await showNav(page, /^Services/);
   await expect(page.locator("#ops-card")).toBeVisible();
   await expect(page.locator("#ops-card")).toContainText("Alerts timer: Off");
   await expect(page.locator("#ops-card")).toContainText("Health check timer: Off");
@@ -1432,12 +1437,14 @@ test("operations status is owner only and can generate due maintenance", async (
 
 test("agents and viewers do not see operations status", async ({ page }) => {
   await openDashboard(page, { email: "agent@example.com", userId: "auth-agent", services: phaseServices() }, null, true, { home: true });
+  await showNav(page, /^Services/);
   await expect(page.locator("#v-services")).toBeVisible();
   await expect(page.locator("#ops-card")).toBeHidden();
   const agentCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_ops_status").length);
   expect(agentCalls).toBe(0);
   await page.goto("about:blank");
   await openDashboard(page, { email: "viewer@example.com", userId: "auth-viewer", services: phaseServices() }, null, true, { home: true });
+  await showNav(page, /^Services/);
   await expect(page.locator("#ops-card")).toBeHidden();
 });
 
@@ -1491,6 +1498,7 @@ test.describe("phase 2 at 390px", () => {
         checklist: []
       }]
     }, null, true, { home: true });
+    await showNav(page, /^Services/);
     await expect(page.locator("#v-services")).toBeVisible();
     await expectNoOverflow(page);
     await page.locator("#menu").click();
@@ -1988,6 +1996,7 @@ test.describe("my jobs at 390px", () => {
 test("service cards and the editor show monitoring and sentry controls", async ({ page }) => {
   const markup = "<img src=x onerror=window.__xss=1>";
   await openDashboard(page, { services: monitorServices() }, null, true, { home: true });
+  await showNav(page, /^Services/);
   const bot = serviceCard(page, "Arke Bot");
   const help = serviceCard(page, "Arke Online Support");
   const xss = serviceCard(page, "Markup bot");
@@ -2084,6 +2093,7 @@ test("service cards and the editor show monitoring and sentry controls", async (
 
 test("a viewer cannot edit monitoring or sentry controls", async ({ page }) => {
   await openDashboard(page, { email: "agent@example.com", userId: "auth-agent", services: monitorServices() }, null, true, { home: true });
+  await showNav(page, /^Services/);
   await expect(page.getByRole("button", { name: "New service" })).toBeVisible();
   await serviceCard(page, "Arke Bot").getByRole("button", { name: "Edit service" }).click();
   await expect(page.locator("#svcpause")).toBeEnabled();
@@ -2092,6 +2102,7 @@ test("a viewer cannot edit monitoring or sentry controls", async ({ page }) => {
 
   await page.goto("about:blank");
   await openDashboard(page, { email: "viewer@example.com", userId: "auth-viewer", services: monitorServices() }, null, true, { home: true });
+  await showNav(page, /^Services/);
   await expect(serviceCard(page, "Arke Bot").getByText("Monitoring paused", { exact: true })).toBeVisible();
   await expect(serviceCard(page, "Arke Bot").getByText("Sentry: arke-bot", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New service" })).toHaveCount(0);
@@ -2135,6 +2146,7 @@ test.describe("phase 5 at 390px", () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test("monitoring badges, the service editor and assignment alerts fit", async ({ page }) => {
     await openDashboard(page, { services: monitorServices() }, null, true, { home: true });
+    await showNav(page, /^Services/);
     await expect(serviceCard(page, "Arke Bot").getByText("Monitoring paused", { exact: true })).toBeVisible();
     await expect(serviceCard(page, "Arke Bot").getByText("Sentry: arke-bot", { exact: true })).toBeVisible();
     await expect(serviceCard(page, "Markup bot").getByText("Sentry: <img src=x onerror=window.__xss=1>", { exact: true })).toBeVisible();
@@ -2167,5 +2179,304 @@ test.describe("phase 5 at 390px", () => {
     await expectNoOverflow(page);
     await assignment.scrollIntoViewIfNeeded();
     await shotPhase5(page, "staff-assignment-390.png");
+  });
+});
+
+function missionFixture() {
+  const now = Date.now();
+  const iso = (mins) => new Date(now - mins * 60000).toISOString();
+  return {
+    services: [
+      {
+        id: "svc-help",
+        code: "ARKEHELP",
+        name: "Arke Online Support",
+        health_status: "healthy",
+        last_http_status: 200,
+        last_latency_ms: 120,
+        last_checked_at: iso(40),
+        monitoring_paused: false,
+        sentry_project_slug: "arke-help",
+        owner_bot: "Help Desk",
+        domain_expiry_date: "2027-06-01",
+        ssl_expiry_date: "2027-06-01",
+        open_tickets: 1,
+        open_work_items: 2
+      },
+      {
+        id: "svc-ali",
+        code: "ALIQUOT",
+        name: "Aliquot",
+        health_status: "down",
+        last_http_status: 503,
+        last_latency_ms: 2400,
+        last_checked_at: iso(20),
+        monitoring_paused: false,
+        sentry_project_slug: null,
+        owner_bot: "Aliquot Ops",
+        domain_expiry_date: "2027-01-15",
+        ssl_expiry_date: "2026-12-28",
+        open_tickets: 3,
+        open_work_items: 1
+      },
+      {
+        id: "svc-sec",
+        code: "SEC",
+        name: "Edge shield",
+        health_status: "degraded",
+        last_http_status: 200,
+        last_latency_ms: 800,
+        monitoring_paused: false,
+        sentry_project_slug: "edge-shield",
+        owner_bot: "Site Security",
+        open_tickets: 0,
+        open_work_items: 0
+      },
+      {
+        id: "svc-pause",
+        code: "PAUSE",
+        name: "Quiet cron",
+        health_status: "healthy",
+        monitoring_paused: true,
+        owner_bot: "Server Desk",
+        open_tickets: 0,
+        open_work_items: 0
+      }
+    ],
+    movements: [
+      {
+        id: "mv-elon",
+        source_key: "ledger:1",
+        source_type: "ledger",
+        from_bot: "ELON",
+        to_bot: "Help Desk",
+        service_code: null,
+        label: "Route the Aliquot outage",
+        status: "open",
+        priority: true,
+        occurred_at: iso(5)
+      },
+      {
+        id: "mv-down",
+        source_key: "uptime:1",
+        source_type: "uptime",
+        from_bot: "Uptime Monitor",
+        to_bot: null,
+        service_code: "ALIQUOT",
+        label: "Aliquot is down <img src=x onerror=window.__mcxss=1>",
+        status: "down",
+        priority: false,
+        occurred_at: iso(12)
+      },
+      {
+        id: "mv-hand",
+        source_key: "handoff:1",
+        source_type: "handoff",
+        from_bot: "Help Desk",
+        to_bot: "Repo Desk",
+        service_code: "ARKEHELP",
+        label: "Ask repo desk about alex@example.com",
+        status: "accepted",
+        priority: false,
+        occurred_at: iso(30)
+      }
+    ],
+    summary: {
+      healthy: 1,
+      degraded: 1,
+      down: 1,
+      paused: 1,
+      no_url: 0,
+      active_bots_24h: 4,
+      movements_24h: 3,
+      open_tickets: 4,
+      open_work_items: 3,
+      overdue_work_items: 2,
+      generated_at: new Date(now).toISOString()
+    }
+  };
+}
+
+function watchPage(page) {
+  const errors = [];
+  page.on("pageerror", (err) => errors.push(String(err)));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  return errors;
+}
+
+async function shotMission(page, name) {
+  fs.mkdirSync(missionDir, { recursive: true });
+  await page.locator("#v-mission").screenshot({ path: path.join(missionDir, name) });
+}
+
+async function clickBrainNode(page, id, label) {
+  const motion = page.locator("#mc-motion");
+  await motion.scrollIntoViewIfNeeded();
+  if ((await motion.innerText()) === "Pause motion") await motion.click();
+  let opened = false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const pos = await page.evaluate((nodeId) => {
+      const canvas = document.getElementById("mc-canvas");
+      canvas.__brain.fit();
+      const point = canvas.__brain.screenPoint(nodeId);
+      const rect = canvas.getBoundingClientRect();
+      const targetY = rect.top + point.y;
+      if (targetY < 90 || targetY > window.innerHeight - 30) window.scrollBy(0, targetY - window.innerHeight / 2);
+      const next = canvas.getBoundingClientRect();
+      return { x: next.left + point.x, y: next.top + point.y };
+    }, id);
+    await page.mouse.click(pos.x, pos.y);
+    opened = await page.locator("#mc-inspector-body").getByRole("heading", { name: label, exact: true }).count();
+    if (opened) break;
+  }
+  await expect(page.locator("#mc-inspector-body").getByRole("heading", { name: label, exact: true })).toBeVisible();
+}
+
+test("mission control is the default tab and the bot brain is interactive", async ({ page }) => {
+  const errors = watchPage(page);
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await openDashboard(page, { mission: missionFixture(), services: phaseServices() }, null, true, { home: true });
+  await expect(page.locator("nav").getByRole("button", { name: "Mission Control" })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#v-mission")).toBeVisible();
+  await expect(page.locator("#v-services")).toBeHidden();
+  await expect(page.locator("#v-tickets")).toBeHidden();
+  await expect(page.locator("#mc-livelabel")).toHaveText("Live");
+  await expect(page.locator("#mc-dot")).toHaveClass(/is-live/);
+  await expect(page.locator("#mc-refreshed")).toContainText("AEST");
+  await expect(page.locator("#mc-kpis")).toContainText("Healthy");
+  await expect(page.locator("#mc-kpis")).toContainText("Degraded");
+  await expect(page.locator("#mc-kpis")).toContainText("Down");
+  await expect(page.locator("#mc-kpis")).toContainText("Paused");
+  await expect(page.locator("#mc-kpis")).toContainText("Active bots (24h)");
+  await expect(page.locator("#mc-kpis")).toContainText("Movements (24h)");
+  await expect(page.locator("#mc-kpis")).toContainText("Open tickets");
+  await expect(page.locator("#mc-kpis")).toContainText("Overdue work items");
+  await expect(page.locator("#mc-kpis")).toContainText("2");
+  const box = await page.locator("#mc-canvas").boundingBox();
+  expect(box.width).toBeGreaterThan(200);
+  expect(box.height).toBeGreaterThan(200);
+  const pixels = await page.evaluate(() => {
+    const canvas = document.getElementById("mc-canvas");
+    return { w: canvas.width, h: canvas.height };
+  });
+  expect(pixels.w).toBeGreaterThan(0);
+  expect(pixels.h).toBeGreaterThan(0);
+  const hours = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_get_mission_control").map((call) => call.args.p_hours));
+  expect(hours).toContain(72);
+
+  await page.locator("[data-mc-filter=bots]").click();
+  await expect(page.locator("[data-mc-filter=bots]")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => page.evaluate(() => document.getElementById("mc-canvas").__brain.visibleKinds())).toEqual(expect.objectContaining({ service: 0 }));
+  await page.locator("[data-mc-filter=alerts]").click();
+  await expect.poll(() => page.evaluate(() => document.getElementById("mc-canvas").__brain.hasNode("svc:svc-ali"))).toBe(true);
+  await page.locator("[data-mc-filter=active24h]").click();
+  await expect.poll(() => page.evaluate(() => document.getElementById("mc-canvas").__brain.hasNode("bot:ELON"))).toBe(true);
+  await page.locator("[data-mc-filter=services]").click();
+  await expect.poll(() => page.evaluate(() => document.getElementById("mc-canvas").__brain.hasNode("svc:svc-help"))).toBe(true);
+  await page.locator("[data-mc-filter=all]").click();
+  await expect(page.locator("[data-mc-filter=all]")).toHaveAttribute("aria-pressed", "true");
+
+  const beforeZoom = await page.evaluate(() => document.getElementById("mc-canvas").__brain.zoom());
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(() => page.evaluate(() => document.getElementById("mc-canvas").__brain.zoom())).toBeGreaterThan(beforeZoom);
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await page.getByRole("button", { name: "Fit" }).click();
+
+  const beforeReplay = await page.evaluate(() => document.getElementById("mc-canvas").__brain.pulseCount());
+  await page.getByRole("button", { name: "Replay 24h" }).click();
+  await expect(page.locator("#mc-pulse")).toContainText("Replaying 24h");
+  await expect.poll(() => page.evaluate(() => document.getElementById("mc-canvas").__brain.pulseCount())).toBeGreaterThan(beforeReplay);
+
+  await clickBrainNode(page, "bot:Help Desk", "Help Desk");
+  await expect(page.locator("#mc-inspector-body")).toContainText("Movements (24h)");
+  await expect(page.locator("#mc-inspector-body")).toContainText("Arke Online Support");
+  await clickBrainNode(page, "svc:svc-ali", "Aliquot");
+  await expect(page.locator("#mc-inspector-body")).toContainText("HTTP 503");
+  await expect(page.locator("#mc-inspector-body")).toContainText("2400 ms");
+  await expect(page.locator("#mc-inspector-body")).toContainText("Aliquot Ops");
+  await expect(page.locator("#mc-inspector-body")).not.toContainText("Sentry:");
+  await expect(page.locator("#mc-feed-list")).toContainText("ELON -> Help Desk");
+  await expect(page.locator("#mc-feed-list")).toContainText("[email]");
+  await expect(page.locator("#mc-feed-list img")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__mcxss)).toBeUndefined();
+  const beforeFeed = await page.evaluate(() => document.getElementById("mc-canvas").__brain.pulseCount());
+  await page.locator("#mc-feed-list button").first().click();
+  await expect(page.locator("#mc-pulse")).toContainText("ELON -> Help Desk");
+  await expect.poll(() => page.evaluate(() => document.getElementById("mc-canvas").__brain.pulseCount())).toBeGreaterThan(beforeFeed);
+
+  await page.evaluate(() => {
+    const channel = window.__hdMock.channels.find((item) => item.name === "mission-control");
+    channel.handlers[0]({
+      eventType: "INSERT",
+      new: {
+        id: "mv-live",
+        source_key: "ledger:live",
+        source_type: "ledger",
+        from_bot: "Repo Desk",
+        to_bot: "Cursor Desk",
+        service_code: null,
+        label: "Live handoff landed",
+        status: "open",
+        priority: false,
+        occurred_at: new Date().toISOString()
+      }
+    });
+  });
+  await expect(page.locator("#mc-feed-list")).toContainText("Live handoff landed");
+  await expect(page.locator("#mc-pulse")).toContainText("Repo Desk -> Cursor Desk");
+
+  if ((await page.locator("#mc-motion").innerText()) === "Resume motion") await page.locator("#mc-motion").click();
+  await expect(page.locator("#mc-motion")).toHaveText("Pause motion");
+  await shotMission(page, "mission-control-desktop.png");
+  await page.getByRole("button", { name: "Open this service" }).click();
+  await expect(page.locator("#svctitle")).toHaveText("Aliquot");
+  await expect(page.locator("#v-service")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("mission control falls back to polling and resumes after reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openDashboard(page, { mission: missionFixture(), realtimeStatus: "CHANNEL_ERROR" }, null, true, { home: true });
+  await expect(page.locator("#mc-livelabel")).toHaveText("Polling 20s");
+  await expect(page.locator("#mc-dot")).toHaveClass(/is-poll/);
+  await expect(page.locator("#livestate")).toHaveText("Checking every 15 seconds");
+  await expect(page.getByRole("button", { name: "Resume motion" })).toBeVisible();
+  await page.getByRole("button", { name: "Resume motion" }).click();
+  await expect(page.getByRole("button", { name: "Pause motion" })).toBeVisible();
+  await expect(page.locator("#mc-canvas")).toBeVisible();
+});
+
+test("?tab=services still opens services", async ({ page }) => {
+  await openDashboard(page, { services: phaseServices(), mission: missionFixture() }, "/admin/?tab=services", true, { home: true });
+  await expect(page.locator("#v-services")).toBeVisible();
+  await expect(page.locator("nav").getByRole("button", { name: /^Services/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#v-mission")).toBeHidden();
+});
+
+test.describe("mission control at 390px", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("the brain, inspector and movement feed stack without overflow", async ({ page }) => {
+    const errors = watchPage(page);
+    await openDashboard(page, { mission: missionFixture() }, null, true, { home: true });
+    await expect(page.locator("#v-mission")).toBeVisible();
+    await expect(page.locator("nav button[data-view=mission]")).toHaveAttribute("aria-current", "page");
+    const box = await page.locator("#mc-canvas").boundingBox();
+    expect(box.width).toBeGreaterThan(100);
+    expect(box.height).toBeGreaterThan(300);
+    expect(box.height).toBeLessThan(420);
+    await page.locator("[data-mc-filter=bots]").click();
+    await page.locator("[data-mc-filter=all]").click();
+    await page.getByRole("button", { name: "Replay 24h" }).click();
+    await expect(page.locator("#mc-pulse")).toContainText("Replaying 24h");
+    await clickBrainNode(page, "bot:ELON", "ELON");
+    await expect(page.locator("#mc-inspector")).toBeVisible();
+    await page.locator("#mc-feed-list button").first().click();
+    await expect(page.locator("#mc-pulse")).toContainText("->");
+    await expectNoOverflow(page);
+    if ((await page.locator("#mc-motion").innerText()) === "Resume motion") await page.locator("#mc-motion").click();
+    await shotMission(page, "mission-control-390.png");
+    expect(errors).toEqual([]);
   });
 });
