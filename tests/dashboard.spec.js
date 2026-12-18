@@ -9,6 +9,7 @@ const phaseDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-1");
 const publicDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-6");
 const phase3Dir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-3");
 const jobsDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-10");
+const phase5Dir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-11");
 
 function dashboardState(over) {
   const staff = [
@@ -234,6 +235,95 @@ async function shotPublic(page, name) {
 async function shotJobs(page, name) {
   fs.mkdirSync(jobsDir, { recursive: true });
   await page.screenshot({ path: path.join(jobsDir, name) });
+}
+
+async function shotPhase5(page, name) {
+  fs.mkdirSync(phase5Dir, { recursive: true });
+  await page.screenshot({ path: path.join(phase5Dir, name), fullPage: false });
+}
+
+async function settleServiceDrawer(page) {
+  await page.locator("#svcedit").evaluate((el) => new Promise((resolve) => {
+    function ready() {
+      const box = el.getBoundingClientRect();
+      return box.width > 300 && box.left >= 0 && box.right <= window.innerWidth + 1;
+    }
+    if (ready()) {
+      resolve();
+      return;
+    }
+    const timer = setInterval(() => {
+      if (ready()) {
+        clearInterval(timer);
+        resolve();
+      }
+    }, 40);
+    setTimeout(() => {
+      clearInterval(timer);
+      resolve();
+    }, 800);
+  }));
+}
+
+function monitorServices() {
+  const markup = "<img src=x onerror=window.__xss=1>";
+  return [
+    {
+      id: "svc-bot",
+      code: "ARKEBOT",
+      name: "Arke Bot",
+      service_type: "arke_product",
+      owner_bot: "Arke Bot",
+      health_status: "unknown",
+      active: true,
+      monitoring_paused: true,
+      sentry_project_slug: "arke-bot",
+      needs_attention: false,
+      open_tickets: 0,
+      open_work_items: 0,
+      active_handoffs: 0,
+      pending_approvals: 0,
+      overdue_maintenance: 0
+    },
+    {
+      id: "svc-help",
+      code: "ARKEHELP",
+      name: "Arke Online Support",
+      service_type: "arke_product",
+      owner_bot: "Help Desk",
+      health_status: "healthy",
+      active: true,
+      monitoring_paused: false,
+      sentry_project_slug: "arke-help",
+      needs_attention: false,
+      open_tickets: 0,
+      open_work_items: 0,
+      active_handoffs: 0,
+      pending_approvals: 0,
+      overdue_maintenance: 0
+    },
+    {
+      id: "svc-xss",
+      code: "XSSBOT",
+      name: "Markup bot",
+      service_type: "shared_infra",
+      owner_bot: "Site Security",
+      health_status: "unknown",
+      active: true,
+      monitoring_paused: true,
+      sentry_project_slug: markup,
+      needs_attention: false,
+      open_tickets: 0,
+      open_work_items: 0,
+      active_handoffs: 0,
+      pending_approvals: 0,
+      overdue_maintenance: 0
+    }
+  ];
+}
+
+function serviceCard(page, name) {
+  return page.locator("article.tile", { has: page.getByRole("button", { name: name, exact: true }) });
 }
 
 async function showNav(page, name) {
@@ -1892,5 +1982,190 @@ test.describe("my jobs at 390px", () => {
     await expect(page.locator("#wrows")).toContainText("Assigned: owner@example.com");
     await expect(page.locator("#wrows").getByRole("button", { name: "Assign to me" }).first()).toBeVisible();
     await expectNoOverflow(page);
+  });
+});
+
+test("service cards and the editor show monitoring and sentry controls", async ({ page }) => {
+  const markup = "<img src=x onerror=window.__xss=1>";
+  await openDashboard(page, { services: monitorServices() }, null, true, { home: true });
+  const bot = serviceCard(page, "Arke Bot");
+  const help = serviceCard(page, "Arke Online Support");
+  const xss = serviceCard(page, "Markup bot");
+  await expect(bot.getByText("Monitoring paused", { exact: true })).toBeVisible();
+  await expect(bot.getByText("Sentry: arke-bot", { exact: true })).toBeVisible();
+  await expect(help.getByText("Sentry: arke-help", { exact: true })).toBeVisible();
+  await expect(help.getByText("Monitoring paused", { exact: true })).toHaveCount(0);
+  await expect(xss.getByText("Sentry: " + markup, { exact: true })).toBeVisible();
+  await expect(xss.locator("img")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+  await bot.getByText("Monitoring paused", { exact: true }).scrollIntoViewIfNeeded();
+  await shotPhase5(page, "services-badges-desktop.png");
+
+  await page.getByRole("button", { name: "Markup bot", exact: true }).click();
+  await expect(page.locator("#svcbadges")).toContainText("Monitoring paused");
+  await expect(page.locator("#svcbadges")).toContainText("Sentry: " + markup);
+  await expect(page.locator("#svcbadges img")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+  await page.locator("#svcback").click();
+
+  await bot.getByRole("button", { name: "Edit service" }).click();
+  await expect(page.locator("#svcedittitle")).toHaveText("Edit service");
+  await expect(page.locator("#svceditbadges")).toContainText("Monitoring paused");
+  await expect(page.locator("#svceditbadges")).toContainText("Sentry: arke-bot");
+  await expect(page.getByRole("checkbox", { name: "Pause uptime monitoring" })).toBeChecked();
+  await expect(page.getByRole("textbox", { name: "Sentry project slug" })).toHaveValue("arke-bot");
+  await expect(page.getByRole("textbox", { name: "Sentry project slug" })).toHaveAttribute("placeholder", "e.g. arke-help");
+  await settleServiceDrawer(page);
+  await shotPhase5(page, "services-form-desktop.png");
+  await page.getByRole("checkbox", { name: "Pause uptime monitoring" }).uncheck();
+  await page.locator("#svcslug").fill("arke-bot-desk");
+  await page.getByRole("button", { name: "Save service" }).click();
+  await expect(page.locator("#svcformmsg")).toHaveText("Service saved.");
+  const saved = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").map((call) => call.args));
+  expect(saved[0]).toMatchObject({
+    p_id: "svc-bot",
+    p_monitoring_paused: false,
+    p_sentry_project_slug: "arke-bot-desk",
+    p_clear_sentry_project_slug: false
+  });
+  await expect(bot.getByText("Monitoring paused", { exact: true })).toHaveCount(0);
+  await expect(bot.getByText("Sentry: arke-bot-desk", { exact: true })).toBeVisible();
+
+  await page.locator("#svceditclose").click();
+  await help.getByRole("button", { name: "Edit service" }).click();
+  await page.locator("#svcslug").fill("");
+  await page.getByRole("button", { name: "Save service" }).click();
+  await expect(page.locator("#svcformmsg")).toHaveText("Service saved.");
+  const cleared = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").map((call) => call.args));
+  expect(cleared[1]).toMatchObject({
+    p_id: "svc-help",
+    p_sentry_project_slug: null,
+    p_clear_sentry_project_slug: true
+  });
+  await expect(help.getByText("Sentry: arke-help", { exact: true })).toHaveCount(0);
+
+  const beforeInvalid = cleared.length;
+  await page.locator("#svcslug").fill("Not A Slug");
+  await page.getByRole("button", { name: "Save service" }).click();
+  await expect(page.locator("#svcformerr")).toHaveText("Sentry project slug must be lowercase letters, numbers and hyphens.");
+  const afterInvalid = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").length);
+  expect(afterInvalid).toBe(beforeInvalid);
+
+  await page.locator("#svcslug").fill("arke-bot-desk");
+  await page.getByRole("button", { name: "Save service" }).click();
+  await expect(page.locator("#svcformerr")).toHaveText("That Sentry project slug is already used by another service.");
+
+  await page.locator("#svceditclose").click();
+  await page.getByRole("button", { name: "New service" }).click();
+  await expect(page.locator("#svcedittitle")).toHaveText("New service");
+  await page.locator("#svcpause").check();
+  await page.locator("#svcslug").fill("new-desk");
+  await page.locator("#svccode").fill("newdesk");
+  await page.locator("#svcname").fill("New desk");
+  await page.locator("#svctype").selectOption("lead_site");
+  await page.locator("#svcbot").selectOption("Lead Pages");
+  await page.getByRole("button", { name: "Save service" }).click();
+  await expect(page.locator("#svcformmsg")).toHaveText("Service created.");
+  const created = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").map((call) => call.args).pop());
+  expect(created.p_id).toBeUndefined();
+  expect(created).toMatchObject({
+    p_code: "NEWDESK",
+    p_name: "New desk",
+    p_service_type: "lead_site",
+    p_owner_bot: "Lead Pages",
+    p_monitoring_paused: true,
+    p_sentry_project_slug: "new-desk",
+    p_clear_sentry_project_slug: false
+  });
+  await expect(page.getByRole("button", { name: "New desk", exact: true })).toBeVisible();
+  await expect(serviceCard(page, "New desk").getByText("Monitoring paused", { exact: true })).toBeVisible();
+  await expect(serviceCard(page, "New desk").getByText("Sentry: new-desk", { exact: true })).toBeVisible();
+});
+
+test("a viewer cannot edit monitoring or sentry controls", async ({ page }) => {
+  await openDashboard(page, { email: "agent@example.com", userId: "auth-agent", services: monitorServices() }, null, true, { home: true });
+  await expect(page.getByRole("button", { name: "New service" })).toBeVisible();
+  await serviceCard(page, "Arke Bot").getByRole("button", { name: "Edit service" }).click();
+  await expect(page.locator("#svcpause")).toBeEnabled();
+  await expect(page.locator("#svcslug")).toBeEnabled();
+  await page.locator("#svceditclose").click();
+
+  await page.goto("about:blank");
+  await openDashboard(page, { email: "viewer@example.com", userId: "auth-viewer", services: monitorServices() }, null, true, { home: true });
+  await expect(serviceCard(page, "Arke Bot").getByText("Monitoring paused", { exact: true })).toBeVisible();
+  await expect(serviceCard(page, "Arke Bot").getByText("Sentry: arke-bot", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New service" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit service" })).toHaveCount(0);
+  await expect(page.locator("#svcnew")).toBeHidden();
+  await expect(page.locator("#svceditopen")).toBeHidden();
+  await expect(page.locator("#svcpause")).toBeHidden();
+  await expect(page.locator("#svcslug")).toBeHidden();
+  await page.getByRole("button", { name: "Arke Bot", exact: true }).click();
+  await expect(page.locator("#svcbadges")).toContainText("Monitoring paused");
+  await expect(page.locator("#svcbadges")).toContainText("Sentry: arke-bot");
+  await expect(page.locator("#svceditopen")).toBeHidden();
+  const writes = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").length);
+  expect(writes).toBe(0);
+});
+
+test("staff can toggle email on job assignment", async ({ page }) => {
+  await openDashboard(page);
+  await page.locator("nav").getByRole("button", { name: "Staff" }).click();
+  const own = page.getByRole("checkbox", { name: "Email owner@example.com on job assignment" });
+  const agent = page.getByRole("checkbox", { name: "Email agent@example.com on job assignment" });
+  await expect(own).toBeVisible();
+  await expect(own).toBeEnabled();
+  await expect(own).toBeChecked();
+  await expect(agent).toBeChecked();
+  await expect(page.getByText("Email on job assignment").first()).toBeVisible();
+  await agent.uncheck();
+  await expect(page.locator("#umsg")).toHaveText("Job assignment alerts off.");
+  await agent.check();
+  await expect(page.locator("#umsg")).toHaveText("Job assignment alerts on.");
+  const updates = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_update_staff_member").map((call) => call.args));
+  expect(updates).toEqual([
+    { p_staff_id: "staff-agent", p_notify_on_assignment: false },
+    { p_staff_id: "staff-agent", p_notify_on_assignment: true }
+  ]);
+  await own.scrollIntoViewIfNeeded();
+  await shotPhase5(page, "staff-assignment-desktop.png");
+});
+
+test.describe("phase 5 at 390px", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("monitoring badges, the service editor and assignment alerts fit", async ({ page }) => {
+    await openDashboard(page, { services: monitorServices() }, null, true, { home: true });
+    await expect(serviceCard(page, "Arke Bot").getByText("Monitoring paused", { exact: true })).toBeVisible();
+    await expect(serviceCard(page, "Arke Bot").getByText("Sentry: arke-bot", { exact: true })).toBeVisible();
+    await expect(serviceCard(page, "Markup bot").getByText("Sentry: <img src=x onerror=window.__xss=1>", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+    await expectNoOverflow(page);
+    await serviceCard(page, "Arke Bot").getByText("Monitoring paused", { exact: true }).scrollIntoViewIfNeeded();
+    await shotPhase5(page, "services-badges-390.png");
+    await serviceCard(page, "Arke Bot").getByRole("button", { name: "Edit service" }).click();
+    await expect(page.getByRole("checkbox", { name: "Pause uptime monitoring" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Sentry project slug" })).toBeVisible();
+    await settleServiceDrawer(page);
+    await expectNoOverflow(page);
+    await shotPhase5(page, "services-form-390.png");
+    await page.locator("#svcslug").fill("");
+    await page.getByRole("button", { name: "Save service" }).click();
+    await expect(page.locator("#svcformmsg")).toHaveText("Service saved.");
+    const cleared = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").map((call) => call.args));
+    expect(cleared[0]).toMatchObject({
+      p_id: "svc-bot",
+      p_monitoring_paused: true,
+      p_sentry_project_slug: null,
+      p_clear_sentry_project_slug: true
+    });
+    await page.locator("#svceditclose").click();
+    await showNav(page, "Staff");
+    const assignment = page.getByRole("checkbox", { name: "Email agent@example.com on job assignment" });
+    await expect(page.getByRole("checkbox", { name: "Email owner@example.com on job assignment" })).toBeEnabled();
+    await assignment.uncheck();
+    await expect(page.locator("#umsg")).toHaveText("Job assignment alerts off.");
+    await expectNoOverflow(page);
+    await assignment.scrollIntoViewIfNeeded();
+    await shotPhase5(page, "staff-assignment-390.png");
   });
 });

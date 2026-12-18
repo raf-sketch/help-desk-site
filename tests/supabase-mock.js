@@ -520,6 +520,7 @@
           active: row.active !== false,
           deleted_at: row.deleted_at || null,
           notify_on_new_ticket: row.notify_on_new_ticket === true,
+          notify_on_assignment: row.notify_on_assignment !== false,
           created_at: row.created_at || "2026-12-01T00:00:00.000Z"
         };
       }));
@@ -532,7 +533,56 @@
       if (args.p_role) member.role = args.p_role;
       if (args.p_active != null) member.active = args.p_active === true;
       if (args.p_notify_on_new_ticket != null) member.notify_on_new_ticket = args.p_notify_on_new_ticket === true;
+      if (args.p_notify_on_assignment != null) member.notify_on_assignment = args.p_notify_on_assignment === true;
       return result(null);
+    }
+    if (name === "staff_service_detail") {
+      var detail = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0];
+      if (!detail) return result(null, { message: "not_found", code: "P0002" });
+      return result(Object.assign({}, detail));
+    }
+    if (name === "staff_upsert_service") {
+      if (currentRole(m) === "viewer") return result(null, { message: "forbidden", code: "42501" });
+      var slug = args.p_sentry_project_slug == null ? "" : String(args.p_sentry_project_slug).trim();
+      if (slug && !/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) return result(null, { message: "invalid_slug", code: "22023" });
+      if (slug) {
+        var clash = (m.services || []).some(function (row) { return row.sentry_project_slug === slug && row.id !== args.p_id; });
+        if (clash) return result(null, { message: "duplicate_slug", code: "23505" });
+      }
+      var target = args.p_id ? (m.services || []).filter(function (row) { return row.id === args.p_id; })[0] : null;
+      if (args.p_id && !target) return result(null, { message: "not_found", code: "P0002" });
+      if (!target) {
+        if (!args.p_code || !args.p_name || !args.p_service_type || !args.p_owner_bot) return result(null, { message: "invalid_service", code: "22023" });
+        var code = String(args.p_code).toUpperCase();
+        if ((m.services || []).some(function (row) { return row.code === code; })) return result(null, { message: "duplicate_code", code: "23505" });
+        target = {
+          id: "svc-new-" + String((m.services || []).length + 1),
+          code: code,
+          name: args.p_name,
+          service_type: args.p_service_type,
+          owner_bot: args.p_owner_bot,
+          health_status: "unknown",
+          active: args.p_active !== false,
+          needs_attention: false,
+          open_tickets: 0,
+          open_work_items: 0,
+          active_handoffs: 0,
+          pending_approvals: 0,
+          overdue_maintenance: 0
+        };
+        m.services = m.services || [];
+        m.services.push(target);
+      } else {
+        if (args.p_code) target.code = String(args.p_code).toUpperCase();
+        if (args.p_name) target.name = args.p_name;
+        if (args.p_service_type) target.service_type = args.p_service_type;
+        if (args.p_owner_bot) target.owner_bot = args.p_owner_bot;
+        if (args.p_active != null) target.active = args.p_active === true;
+      }
+      if (args.p_monitoring_paused != null) target.monitoring_paused = args.p_monitoring_paused === true;
+      if (args.p_clear_sentry_project_slug === true) target.sentry_project_slug = null;
+      else if (slug) target.sentry_project_slug = slug;
+      return result(target.id);
     }
     if (name === "staff_ops_status") {
       if (currentRole(m) !== "owner") return result(null, { message: "forbidden", code: "42501" });

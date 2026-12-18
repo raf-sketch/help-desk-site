@@ -1,6 +1,7 @@
 /* Pure helpers for the staff dashboard.
    Names match the 1217-hd-1 shared contract (17 Dec 2026),
-   the 1218-hd-1 Phase 1 contract, and the 1218-hd-3 Phase 2 contract. */
+   the 1218-hd-1 Phase 1 contract, the 1218-hd-3 Phase 2 contract,
+   and the Phase 5 monitoring and assignment-alert contract. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -33,6 +34,8 @@
     "Repo Desk"
   ];
   var SERVICE_TYPES = ["arke_product", "client_platform", "lead_site", "shared_infra"];
+  var SERVICE_CODE = /^[A-Z0-9_]{2,40}$/;
+  var SENTRY_SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
   var SERVICE_TYPE_LABELS = {
     arke_product: "Arke products",
     client_platform: "Client platforms",
@@ -368,6 +371,71 @@
       p_service_type: serviceType || null,
       p_needs_attention: needsAttention === true
     };
+  }
+
+  function monitoringPaused(row) {
+    return !!(row && row.monitoring_paused === true);
+  }
+
+  function sentryPillText(row) {
+    var slug = row && row.sentry_project_slug;
+    if (slug == null) return "";
+    var text = String(slug).trim();
+    if (!text) return "";
+    return "Sentry: " + text;
+  }
+
+  function serviceDetailArgs(serviceId) {
+    return { p_service_id: serviceId || null };
+  }
+
+  function validateServiceEditor(input) {
+    var src = input || {};
+    var errors = [];
+    var code = String(src.code == null ? "" : src.code).trim().toUpperCase();
+    var name = String(src.name == null ? "" : src.name).trim();
+    var serviceType = String(src.serviceType || src.service_type || "").trim();
+    var ownerBot = String(src.ownerBot == null ? (src.owner_bot == null ? "" : src.owner_bot) : src.ownerBot).trim();
+    var slugRaw = src.sentryProjectSlug;
+    if (slugRaw == null) slugRaw = src.sentry_project_slug;
+    var slug = String(slugRaw == null ? "" : slugRaw).trim().toLowerCase();
+    var previous = String(src.previousSentrySlug == null ? "" : src.previousSentrySlug).trim();
+    if (!SERVICE_CODE.test(code)) errors.push("Service code must be 2 to 40 letters, numbers or underscores.");
+    if (!name || name.length > 200) errors.push("Name must be between 1 and 200 characters.");
+    if (SERVICE_TYPES.indexOf(serviceType) < 0) errors.push("Choose a service type.");
+    if (HANDOFF_BOTS.indexOf(ownerBot) < 0) errors.push("Choose an owner bot.");
+    if (slug && !SENTRY_SLUG.test(slug)) errors.push("Sentry project slug must be lowercase letters, numbers and hyphens.");
+    return {
+      ok: errors.length === 0,
+      errors: errors,
+      id: src.id || null,
+      code: code || null,
+      name: name || null,
+      serviceType: serviceType || null,
+      ownerBot: ownerBot || null,
+      monitoringPaused: src.monitoringPaused === true || src.monitoring_paused === true,
+      sentryProjectSlug: slug || null,
+      clearSentryProjectSlug: !slug && previous !== "",
+      active: src.active == null ? true : src.active === true
+    };
+  }
+
+  function upsertServiceArgs(item) {
+    var src = item || {};
+    var clear = src.clearSentryProjectSlug === true;
+    var paused = src.monitoringPaused;
+    var args = {
+      p_monitoring_paused: paused == null ? null : paused === true,
+      p_sentry_project_slug: clear ? null : (src.sentryProjectSlug || null),
+      p_clear_sentry_project_slug: clear
+    };
+    if (src.id) args.p_id = src.id;
+    if (src.code) args.p_code = src.code;
+    if (src.name) args.p_name = src.name;
+    if (src.serviceType) args.p_service_type = src.serviceType;
+    if (src.ownerBot) args.p_owner_bot = src.ownerBot;
+    if (src.active != null) args.p_active = src.active === true;
+    return args;
   }
 
   function validateHealth(input) {
@@ -1076,6 +1144,27 @@
     return "";
   }
 
+  function serviceSaveError(error) {
+    var blob, lower, mapped;
+    if (!error) return "";
+    if (typeof error === "string") blob = error;
+    else blob = [error.code, error.message, error.details, error.hint].filter(Boolean).join(" ");
+    lower = String(blob).toLowerCase();
+    if (lower.indexOf("duplicate_slug") >= 0 || lower.indexOf("services_sentry_project_slug_uidx") >= 0 || ((lower.indexOf("23505") >= 0 || lower.indexOf("unique") >= 0 || lower.indexOf("duplicate") >= 0) && lower.indexOf("sentry") >= 0)) {
+      return "That Sentry project slug is already used by another service.";
+    }
+    if (lower.indexOf("invalid_slug") >= 0 || lower.indexOf("services_sentry_project_slug_check") >= 0) {
+      return "Sentry project slug must be lowercase letters, numbers and hyphens.";
+    }
+    if (lower.indexOf("duplicate_code") >= 0) return "That service code is already used.";
+    if (lower.indexOf("invalid_code") >= 0) return "Service code must be 2 to 40 letters, numbers or underscores.";
+    if (lower.indexOf("invalid_service_type") >= 0) return "Choose a service type.";
+    if (lower.indexOf("invalid_service") >= 0) return "Name, code, type and owner bot are required.";
+    if (lower.indexOf("invalid_bot") >= 0) return "Choose an owner bot.";
+    mapped = rpcErrorMessage(error);
+    return mapped || "";
+  }
+
   function formatProjectProgress(row) {
     var pct = asCount(row && row.percent_complete);
     if (pct < 0) pct = 0;
@@ -1186,6 +1275,7 @@
     if (src.role) args.p_role = src.role;
     if (src.active != null) args.p_active = src.active === true;
     if (src.notifyOnNewTicket != null) args.p_notify_on_new_ticket = src.notifyOnNewTicket === true;
+    if (src.notifyOnAssignment != null) args.p_notify_on_assignment = src.notifyOnAssignment === true;
     return args;
   }
 
@@ -1471,6 +1561,12 @@
     optionalHttps: optionalHttps,
     brisbaneInputToIso: brisbaneInputToIso,
     listServicesArgs: listServicesArgs,
+    monitoringPaused: monitoringPaused,
+    sentryPillText: sentryPillText,
+    serviceDetailArgs: serviceDetailArgs,
+    validateServiceEditor: validateServiceEditor,
+    upsertServiceArgs: upsertServiceArgs,
+    serviceSaveError: serviceSaveError,
     validateHealth: validateHealth,
     recordHealthArgs: recordHealthArgs,
     listWorkItemsArgs: listWorkItemsArgs,
