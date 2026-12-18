@@ -58,10 +58,33 @@
     return found ? found.number : "";
   }
 
+  function currentRole(mock) {
+    var person = (mock.staff || []).filter(function (row) { return row.email === mock.email; })[0];
+    return person ? person.role : "";
+  }
+
+  function includesQuery(parts, query) {
+    if (!query) return true;
+    var q = String(query).toLowerCase();
+    return parts.join(" ").toLowerCase().indexOf(q) >= 0;
+  }
+
+  function pageOf(rows, limit, offset) {
+    var lim = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
+    var off = Math.max(0, parseInt(offset, 10) || 0);
+    return rows.slice(off, off + lim).map(function (row) {
+      var copy = Object.assign({}, row);
+      copy.total_count = rows.length;
+      return copy;
+    });
+  }
+
   function handleRpc(name, args) {
     var m = window.__hdMock;
     m.calls = m.calls || [];
     m.calls.push({ name: name, args: args });
+    if (m.failRpc && m.failRpc[name]) return result(null, { message: m.failRpc[name], code: m.failRpc[name] });
+    if (m.rpcError && m.rpcError[name]) return result(null, { message: m.rpcError[name], code: "22023" });
     if (name === "staff_overview") return result(m.overview || []);
     if (name === "staff_dashboard_counts") return result(m.counts || {});
     if (name === "staff_assign_ticket") {
@@ -211,6 +234,8 @@
         updated_at: "2026-12-17T01:00:00.000Z",
         service_code: service.code || "",
         service_name: service.name || "",
+        project_id: args.p_project_id || null,
+        project_name: ((m.projects || []).filter(function (row) { return row.id === args.p_project_id; })[0] || {}).name || null,
         comment_count: 0,
         attachment_count: 0,
         handoff_count: 0
@@ -234,6 +259,11 @@
         }
         if (args.p_clear_due_at) editing.due_at = null;
         else if (args.p_due_at) editing.due_at = args.p_due_at;
+        if (args.p_clear_project) { editing.project_id = null; editing.project_name = null; }
+        else if (args.p_project_id) {
+          editing.project_id = args.p_project_id;
+          editing.project_name = ((m.projects || []).filter(function (row) { return row.id === args.p_project_id; })[0] || {}).name || null;
+        }
         editing.updated_at = "2026-12-17T02:00:00.000Z";
       }
       return result(null);
@@ -370,6 +400,144 @@
       m.handoffs.unshift(handoff);
       return result(handoff.id);
     }
+    if (name === "staff_search_tickets") {
+      var foundTickets = (m.tickets || []).filter(function (row) {
+        if (args.p_status && row.status !== args.p_status) return false;
+        if (args.p_site_id && row.site_id !== args.p_site_id && row.site_tag !== args.p_site_id) return false;
+        if (args.p_assigned_to && row.assigned_to !== args.p_assigned_to) return false;
+        if (args.p_overdue_only === true) {
+          var old = row.is_overdue === true;
+          if (!old && (row.status === "new" || row.status === "open")) {
+            var created = new Date(row.created_at).getTime();
+            old = !isNaN(created) && Date.now() - created >= 24 * 60 * 60 * 1000;
+          }
+          if (!old) return false;
+        }
+        return includesQuery([row.number, row.id, row.subject, row.site_name, row.site_code, row.site_tag, row.customer_email, row.requester_email], args.p_query);
+      });
+      foundTickets.sort(function (a, b) {
+        var x = a.updated_at || "";
+        var y = b.updated_at || "";
+        return x < y ? 1 : x > y ? -1 : 0;
+      });
+      return result(pageOf(foundTickets, args.p_limit, args.p_offset));
+    }
+    if (name === "staff_search_work_items") {
+      var foundWork = (m.workItems || []).filter(function (row) {
+        if (args.p_service_id && row.service_id !== args.p_service_id) return false;
+        if (args.p_project_id && row.project_id !== args.p_project_id) return false;
+        if (args.p_status && row.status !== args.p_status) return false;
+        if (args.p_assigned_to && row.assigned_to !== args.p_assigned_to) return false;
+        if (args.p_kind && row.kind !== args.p_kind) return false;
+        return includesQuery([row.title, row.description, row.service_name, row.project_name], args.p_query);
+      });
+      return result(pageOf(foundWork, args.p_limit, args.p_offset));
+    }
+    if (name === "staff_list_projects") {
+      var projects = (m.projects || []).filter(function (row) {
+        if (args.p_service_id && row.service_id !== args.p_service_id) return false;
+        if (args.p_status && row.status !== args.p_status) return false;
+        return true;
+      });
+      return result(projects);
+    }
+    if (name === "staff_create_project") {
+      m.projects = m.projects || [];
+      var projectService = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0] || {};
+      var projectOwner = (m.staff || []).filter(function (row) { return row.id === args.p_owner_id; })[0];
+      var project = {
+        id: "prj-" + String(m.projects.length + 1),
+        service_id: args.p_service_id || null,
+        service_code: projectService.code || null,
+        service_name: projectService.name || null,
+        name: args.p_name,
+        summary: args.p_summary || null,
+        status: args.p_status || "planned",
+        owner_id: args.p_owner_id || null,
+        owner_name: projectOwner ? projectOwner.email : null,
+        target_date: args.p_target_date || null,
+        total_items: 0,
+        done_items: 0,
+        open_items: 0,
+        blocked_items: 0,
+        overdue_items: 0,
+        percent_complete: 0,
+        created_at: "2026-12-18T01:00:00.000Z",
+        updated_at: "2026-12-18T01:00:00.000Z"
+      };
+      m.projects.unshift(project);
+      return result(project.id);
+    }
+    if (name === "staff_update_project") {
+      var projectRow = (m.projects || []).filter(function (row) { return row.id === args.p_id; })[0];
+      if (projectRow) {
+        if (args.p_name) projectRow.name = args.p_name;
+        if (args.p_clear_service) { projectRow.service_id = null; projectRow.service_name = null; }
+        else if (args.p_service_id) projectRow.service_id = args.p_service_id;
+        if (args.p_summary != null) projectRow.summary = args.p_summary;
+        if (args.p_status) projectRow.status = args.p_status;
+        if (args.p_clear_owner) { projectRow.owner_id = null; projectRow.owner_name = null; }
+        else if (args.p_owner_id) projectRow.owner_id = args.p_owner_id;
+        if (args.p_clear_target_date) projectRow.target_date = null;
+        else if (args.p_target_date) projectRow.target_date = args.p_target_date;
+      }
+      return result(null);
+    }
+    if (name === "staff_list_service_health_checks") {
+      var checks = (m.healthChecks || []).filter(function (row) { return row.service_id === args.p_service_id; });
+      checks.sort(function (a, b) { return String(a.checked_at) < String(b.checked_at) ? 1 : -1; });
+      var checkLimit = Math.min(100, Math.max(1, parseInt(args.p_limit, 10) || 20));
+      return result(checks.slice(0, checkLimit));
+    }
+    if (name === "staff_list_handoff_events") {
+      var events = (m.handoffEvents || []).filter(function (row) {
+        if (args.p_ticket_id) return row.ticket_id === args.p_ticket_id;
+        if (args.p_work_item_id) return row.work_item_id === args.p_work_item_id;
+        if (args.p_handoff_id) return row.handoff_id === args.p_handoff_id;
+        return false;
+      }).map(function (row) {
+        var copy = Object.assign({}, row);
+        if (currentRole(m) === "viewer") copy.note = null;
+        return copy;
+      });
+      return result(events);
+    }
+    if (name === "staff_list_staff") {
+      return result((m.staff || []).map(function (row) {
+        return {
+          id: row.id,
+          email: row.email,
+          display_name: row.display_name || row.email,
+          role: row.role,
+          active: row.active !== false,
+          deleted_at: row.deleted_at || null,
+          notify_on_new_ticket: row.notify_on_new_ticket === true,
+          created_at: row.created_at || "2026-12-01T00:00:00.000Z"
+        };
+      }));
+    }
+    if (name === "staff_update_staff_member") {
+      if (currentRole(m) !== "owner") return result(null, { message: "forbidden", code: "42501" });
+      var member = (m.staff || []).filter(function (row) { return row.id === args.p_staff_id; })[0];
+      if (!member) return result(null, { message: "invalid_assignee", code: "22023" });
+      if (args.p_active === false && member.email === m.email) return result(null, { message: "cannot_deactivate_self", code: "22023" });
+      if (args.p_role) member.role = args.p_role;
+      if (args.p_active != null) member.active = args.p_active === true;
+      if (args.p_notify_on_new_ticket != null) member.notify_on_new_ticket = args.p_notify_on_new_ticket === true;
+      return result(null);
+    }
+    if (name === "staff_ops_status") {
+      if (currentRole(m) !== "owner") return result(null, { message: "forbidden", code: "42501" });
+      return result(m.opsStatus || {
+        alerts_timer_enabled: false,
+        health_check_timer_enabled: false,
+        handoff_webhook_enabled: false,
+        due_maintenance_count: 2,
+        open_handoffs_count: 1,
+        pending_approvals_count: 1,
+        last_checked_at: "2026-12-18T01:00:00.000Z"
+      });
+    }
     return result(null, { message: "unknown rpc" });
   }
 
@@ -396,10 +564,10 @@
                 mock.calls.push({ name: "storage.upload", args: { bucket: bucket, path: path, type: file && file.type, size: file && file.size, fileName: file && file.name } });
                 return Promise.resolve({ data: { path: path }, error: null });
               },
-              createSignedUrl: function (path, expiresIn) {
+              createSignedUrl: function (path, expiresIn, options) {
                 var mock = window.__hdMock;
                 mock.calls = mock.calls || [];
-                mock.calls.push({ name: "storage.createSignedUrl", args: { bucket: bucket, path: path, expiresIn: expiresIn } });
+                mock.calls.push({ name: "storage.createSignedUrl", args: { bucket: bucket, path: path, expiresIn: expiresIn, options: options || null } });
                 return Promise.resolve({ data: { signedUrl: "https://example.test/signed/" + encodeURIComponent(path) }, error: null });
               }
             };

@@ -14,7 +14,7 @@ body{margin:0;font:.95rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetic
 :focus-visible{outline:3px solid #f5a524;outline-offset:2px}
 .hide,[hidden]{display:none!important}
 button{font:inherit;cursor:pointer}
-.btn{background:var(--accent);color:#fff;border:1px solid var(--accent);padding:.55rem 1.1rem;border-radius:8px;font-weight:600;min-height:40px}
+.btn{background:var(--accent);color:#fff;border:1px solid var(--accent);padding:.55rem 1.1rem;border-radius:8px;font-weight:600;min-height:40px;white-space:normal;max-width:100%}
 .btn:hover{background:var(--accent-d)}
 .btn.sec{background:#fff;color:var(--accent)}
 .btn.sec:hover{background:var(--accent-l)}
@@ -82,6 +82,14 @@ button.stat{width:100%;text-align:left;color:inherit}
 button.stat[aria-pressed=true]{outline:2px solid var(--accent)}
 .b-owner{background:#ece6fb;color:#4b2a9a}.b-agent{background:#dff3ec;color:#0b6a50}.b-viewer{background:#e6ecee;color:#3d5159}
 .b-healthy{background:var(--ok-bg);color:var(--ok)}.b-degraded{background:var(--warn-bg);color:var(--warn-ink);border-color:var(--warn-line)}.b-down{background:var(--bad-bg);color:var(--bad)}.b-unknown,.b-backlog,.b-planned,.b-cancelled{background:#e6ecee;color:#3d5159}
+.b-amber,.b-on_hold{background:var(--warn-bg);color:var(--warn-ink);border-color:var(--warn-line)}
+.b-expiry-red{background:var(--bad-bg);color:var(--bad)}
+.pbar{height:.6rem;background:#e6ecee;border-radius:99px;overflow:hidden;min-width:4.5rem;max-width:8rem}
+.pfill{display:block;height:100%;background:var(--accent)}
+#stalebanner{display:flex;gap:.75rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#dpending:empty{display:none}
+#ops-card{margin:0 0 1rem}
+#opsflags{display:flex;gap:.4rem;flex-wrap:wrap;margin:0 0 .6rem}
 .b-blocked,.b-urgent,.b-high{background:var(--bad-bg);color:var(--bad)}.b-normal,.b-feature,.b-bug,.b-change,.b-maintenance,.b-project,.b-staging,.b-production,.b-deployed,.b-verified{background:#e3edfd;color:#1b4fa8}
 a{color:var(--accent)}
 .group{margin:0 0 1.15rem}.group h2{font-size:1.02rem;margin:0 0 .55rem}
@@ -114,6 +122,10 @@ a{color:var(--accent)}
 .slide{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--card);z-index:100;box-shadow:-12px 0 36px rgba(10,25,31,.25);display:flex;flex-direction:column;transform:translateX(0);transition:transform .2s}
 .slide.off{transform:translateX(100%);visibility:hidden}
 @media(prefers-reduced-motion:reduce){.slide{transition:none}}
+@media(max-width:640px){
+ .slide .bd{display:flex;flex-direction:column}
+ #dpending{order:-1}
+}
 .slide header{padding:1rem 1.25rem;border-bottom:1px solid var(--line);display:flex;gap:1rem;justify-content:space-between;align-items:flex-start}
 .slide h2{margin:0;font-size:1.2rem}
 .slide .x{background:none;border:0;font-size:1.8rem;line-height:1;min-width:44px;min-height:44px;margin:-.5rem -.6rem 0 0;color:var(--mute)}
@@ -154,8 +166,13 @@ a{color:var(--accent)}
  aside.open{transform:none;visibility:visible}
  .mtop{display:flex;align-items:center;gap:.75rem;background:var(--side);color:#fff;padding:.5rem .75rem;position:sticky;top:0;z-index:70}
  .mtop button{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:8px;min-width:44px;min-height:44px;font-size:1.2rem}
- main{padding:1rem}
+ main{padding:1rem;max-width:100vw;overflow-x:hidden}
+ html,body{overflow-x:hidden}
  .bar{grid-template-columns:1fr 1fr}.bar .q{grid-column:1/-1}.bar .clr{grid-column:1/-1}
+ table.fit thead{display:none}
+ table.fit,table.fit tbody,table.fit tr,table.fit td{display:block;width:100%}
+ table.fit tr{padding:.7rem .9rem;border-bottom:1px solid var(--line)}
+ table.fit td{border:0;padding:.1rem 0;overflow-wrap:anywhere}
  .add{grid-template-columns:1fr}
  .kv{grid-template-columns:90px 1fr}
  .draft .row2{grid-template-columns:1fr}
@@ -188,6 +205,7 @@ a{color:var(--accent)}
 <div class="brand"><span class="dot" aria-hidden="true"></span>Arke Help Desk</div>
 <nav aria-label="Main">
 <button type="button" data-view="services" aria-current="page">Services <span class="c" id="n-services">0</span></button>
+<button type="button" data-view="projects">Projects</button>
 <button type="button" data-view="tickets">Tickets <span class="c" id="n-tickets">0</span></button>
 <button type="button" data-view="chats">Chats <span class="c" id="n-chats">0</span></button>
 <button type="button" data-view="approvals">Approvals</button>
@@ -201,12 +219,23 @@ a{color:var(--accent)}
 </aside>
 <main>
 <div id="apperr" class="err hide" role="alert"></div>
+<div id="stalebanner" class="warnbox hide" role="status"><span id="staletext">Counts may be out of date</span><button type="button" class="btn sec" id="staleretry">Retry</button></div>
 <p class="note" id="livestate" role="status">Connecting</p>
 <div class="cards" id="livecounts" aria-label="Staff counts"></div>
 
 <section id="v-services">
 <h1 class="pt">Services</h1>
 <p class="sub">Health and work across Arke products, client platforms, lead and promo sites, and shared infrastructure.</p>
+<section id="ops-card" class="panel hide" aria-label="Operations status">
+<div class="hform" style="margin:0">
+<h2 class="sh" style="margin-top:0">Operations status</h2>
+<div id="opsflags"></div>
+<p id="opscounts"></p>
+<p class="note" id="opswhen"></p>
+<div class="acts"><button type="button" class="btn" id="ops-generate">Generate due maintenance items now</button><span id="ops-msg" class="note" role="status"></span></div>
+<p class="note">Timers and webhooks stay off. This button only creates work items that are already due.</p>
+</div>
+</section>
 <div class="panel">
 <div class="bar">
 <div><label for="fsvctype">Service type</label>
@@ -238,8 +267,10 @@ a{color:var(--accent)}
 </div>
 <div class="acts"><button type="button" class="btn" id="hvsave">Save health check</button><span id="hvmsg" class="note" role="status"></span></div>
 </div>
+<div id="healthhistory"></div>
 <div class="tabs" role="tablist" aria-label="Service sections">
 <button type="button" id="stab-tickets" data-stab="tickets" aria-selected="true">Tickets</button>
+<button type="button" id="stab-projects" data-stab="projects">Projects</button>
 <button type="button" id="stab-work" data-stab="work">Work items</button>
 <button type="button" id="stab-releases" data-stab="releases">Releases</button>
 <button type="button" id="stab-maint" data-stab="maint">Maintenance templates</button>
@@ -274,7 +305,9 @@ a{color:var(--accent)}
 <th scope="col" data-k="updated_at" aria-sort="descending"><button type="button">Updated <span class="ar" aria-hidden="true">&#8595;</span></button></th>
 </tr></thead><tbody id="rows"></tbody></table></div>
 <div id="empty" class="empty hide"><b id="empty-t">No tickets match</b><span id="empty-s">Try clearing the filters or searching for something else.</span></div>
-<div class="foot"><span id="count"></span><span id="limitnote"></span></div>
+<div class="foot"><span id="count"></span><span id="limitnote"></span>
+<span class="acts"><button type="button" class="btn sec" id="tprev">Previous</button><button type="button" class="btn sec" id="tnext">Next</button>
+<label for="tpagesize" class="note">Page size</label><select id="tpagesize" style="width:auto"><option value="50" selected>50</option><option value="25">25</option><option value="100">100</option></select></span></div>
 </div>
 </section>
 
@@ -293,7 +326,7 @@ a{color:var(--accent)}
 <div><span class="badge b-viewer">Viewer</span><p>Read only. Some ticket details may be hidden. Cannot save drafts.</p></div>
 </div>
 <div class="panel">
-<div class="tw"><table><thead><tr><th>Email</th><th>Role</th><th>Access</th><th>Added (Brisbane)</th><th></th></tr></thead><tbody id="urows"></tbody></table></div>
+<div class="tw"><table class="fit"><thead><tr><th>Email</th><th>Role</th><th>Access</th><th>New ticket alerts</th><th>Added (Brisbane)</th><th></th></tr></thead><tbody id="urows"></tbody></table></div>
 <div class="add">
 <div><label for="uemail">Google account email</label><input id="uemail" type="email" autocomplete="off" placeholder="name@example.com"></div>
 <div><label for="urole">Role</label><select id="urole"><option value="agent">Agent</option><option value="viewer">Viewer</option><option value="owner">Owner</option></select></div>
@@ -303,25 +336,57 @@ a{color:var(--accent)}
 </div>
 </section>
 
+<section id="v-projects" class="hide">
+<h1 class="pt">Projects</h1>
+<p class="sub">Milestones above work items. A project can sit on one service or across services.</p>
+<div class="panel">
+<div class="bar">
+<div><label for="pfstatus">Status</label><select id="pfstatus"><option value="">All statuses</option><option value="planned">Planned</option><option value="active">Active</option><option value="on_hold">On hold</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></div>
+<button type="button" class="btn sec" id="pclear">Clear</button>
+</div>
+<div class="tw"><table class="fit"><thead><tr><th>Project</th><th>Service</th><th>Status</th><th>Progress</th><th>Owner</th><th>Target date</th><th>Open, blocked, overdue</th><th></th></tr></thead><tbody id="prows"></tbody></table></div>
+<div id="pempty" class="empty hide"><b>No projects yet</b><span>Add a project, then attach work items to it.</span></div>
+</div>
+<div id="pform" class="panel stack" data-write>
+<div class="hform" style="margin:0">
+<h3 id="pformtitle">New project</h3>
+<div class="formgrid">
+<div><label for="pname">Name</label><input id="pname" maxlength="160"></div>
+<div><label for="pservice">Service</label><select id="pservice" data-blank="Cross service"></select></div>
+<div><label for="pstatus">Status</label><select id="pstatus"><option value="planned">Planned</option><option value="active">Active</option><option value="on_hold">On hold</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></div>
+<div><label for="powner">Owner</label><select id="powner" data-blank="No owner"></select></div>
+<div><label for="ptarget">Target date</label><input id="ptarget" type="date"></div>
+<div class="wide"><label for="psummary">Summary</label><textarea id="psummary" rows="3" maxlength="4000"></textarea></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="psave">Save project</button><button type="button" class="btn sec" id="pnew">New project</button><span id="pmsg" class="note" role="status"></span></div>
+</div>
+</div>
+</section>
+
 <section id="v-work" class="hide">
 <h1 class="pt">Work items</h1>
 <p class="sub">Features, bugs, changes, maintenance and projects.</p>
 <div class="panel">
 <div class="bar">
+<div class="q"><label for="wq">Search</label><input id="wq" type="search" placeholder="Title, description, service or project" autocomplete="off"></div>
 <div><label for="wfservice">Service</label><select id="wfservice" data-blank="All services"></select></div>
 <div><label for="wfstatus">Status</label><select id="wfstatus"><option value="">All statuses</option><option value="backlog">Backlog</option><option value="in_progress">In progress</option><option value="waiting_review">Waiting review</option><option value="blocked">Blocked</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></div>
 <div><label for="wfkind">Kind</label><select id="wfkind"><option value="">All kinds</option><option value="feature">Feature</option><option value="bug">Bug</option><option value="change">Change</option><option value="maintenance">Maintenance</option><option value="project">Project</option></select></div>
 <div><label for="wfassign">Assignee</label><select id="wfassign" data-blank="Anyone"></select></div>
 <button type="button" class="btn sec" id="wclear">Clear</button>
 </div>
-<div class="tw"><table><thead><tr><th>Title</th><th>Service</th><th>Kind</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Due</th></tr></thead><tbody id="wrows"></tbody></table></div>
+<div class="tw"><table class="fit"><thead><tr><th>Title</th><th>Service</th><th>Kind</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Due</th></tr></thead><tbody id="wrows"></tbody></table></div>
 <div id="wempty" class="empty hide"><b>No work items match</b><span>Try clearing the filters or add a work item.</span></div>
+<div class="foot"><span id="wcount"></span>
+<span class="acts"><button type="button" class="btn sec" id="wprev">Previous</button><button type="button" class="btn sec" id="wnext">Next</button>
+<label for="wpagesize" class="note">Page size</label><select id="wpagesize" style="width:auto"><option value="50" selected>50</option><option value="25">25</option><option value="100">100</option></select></span></div>
 </div>
 <div id="weditor" class="panel stack" data-write>
 <div class="hform" style="margin:0">
 <h3 id="wformtitle">New work item</h3>
 <div class="formgrid">
 <div><label for="wservice">Service</label><select id="wservice" data-blank="Choose a service"></select></div>
+<div><label for="wproject">Project</label><select id="wproject"><option value="">No project</option></select></div>
 <div><label for="wkind">Kind</label><select id="wkind"><option value="feature">Feature</option><option value="bug">Bug</option><option value="change">Change</option><option value="maintenance">Maintenance</option><option value="project">Project</option></select></div>
 <div id="wstatuswrap" class="hide"><label for="wstatus">Status</label><select id="wstatus"><option value="backlog">Backlog</option><option value="in_progress">In progress</option><option value="waiting_review">Waiting review</option><option value="blocked">Blocked</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></div>
 <div><label for="wpriority">Priority</label><select id="wpriority"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>
@@ -371,6 +436,8 @@ a{color:var(--accent)}
 </div>
 <h3 class="sh">Handoffs</h3>
 <div id="whlist"></div>
+<h3 class="sh">Handoff events</h3>
+<ol id="wevents" class="tl"></ol>
 </div>
 </section>
 
@@ -448,6 +515,7 @@ a{color:var(--accent)}
 <div class="slide off" id="detail" role="dialog" aria-modal="true" aria-labelledby="dtitle" tabindex="-1">
 <header><div><h2 id="dtitle"></h2><div id="dbadges" style="margin-top:.4rem"></div></div><button type="button" class="x" id="dclose" aria-label="Close ticket">&times;</button></header>
 <div class="bd">
+<div id="dpending"></div>
 <div id="dhealth" class="warnbox hide"><b>&#9888; Health flag:</b> this ticket may contain health information. Take care when replying, and do not repeat health details. This is a warning only.</div>
 <dl class="kv">
 <dt>Requester</dt><dd id="dreq"></dd>
@@ -456,6 +524,8 @@ a{color:var(--accent)}
 <dt>Created</dt><dd id="dcre"></dd>
 <dt>Updated</dt><dd id="dupd"></dd>
 <dt>Assignee</dt><dd id="dassignee"></dd>
+<dt>Routed to</dt><dd id="drouted"></dd>
+<dt>Routed at</dt><dd id="droutedat"></dd>
 <dt id="dresl" class="hide">Resolved</dt><dd id="dres" class="hide"></dd>
 <dt id="dclol" class="hide">Closed</dt><dd id="dclo" class="hide"></dd>
 </dl>
@@ -497,9 +567,11 @@ a{color:var(--accent)}
 </div>
 <h3 class="sh">Timeline</h3>
 <ol id="timeline" class="tl"></ol>
+<h3 class="sh">Handoff events</h3>
+<ol id="hevents" class="tl"></ol>
 <div id="statusbox" class="statusbox">
 <div><label for="dstatus">Status</label>
-<select id="dstatus"><option value="new">New</option><option value="open">Open</option><option value="waiting">Waiting</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></div>
+<select id="dstatus"><option value="new">New</option><option value="open">Open</option><option value="waiting">Waiting</option><option value="resolved">Resolved</option><option value="closed">Closed</option><option value="cancelled">Cancelled</option></select></div>
 <div><button id="dreplied" type="button" class="btn sec">Mark as replied</button></div>
 <p class="note" style="margin:0;flex-basis:100%">Closing a ticket starts the 24 month retention clock. Mark as replied records that you sent your reply yourself and sets the status to Waiting.</p>
 <span id="smsg" class="note" role="status" style="flex-basis:100%"></span>
