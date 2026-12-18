@@ -1,5 +1,5 @@
-/* Mission Control graph data for ledger 1218-hd-14.
-   Pure helpers: nodes, edges, filters, packets, and safe labels.
+/* Mission Control graph data.
+   Pure helpers: nodes, edges, rings, flow, filters, packets, and safe labels.
    No DOM and no network. */
 (function (root, factory) {
   var api = factory();
@@ -39,6 +39,42 @@
     no_url: "#64748B",
     unknown: "#94A3B8"
   };
+  var MISSION_VIEWS = ["brain", "wallboard", "flow"];
+  var WALL_FILTERS = ["all", "healthy", "degraded", "down", "paused"];
+  var BUSINESS_GROUPS = [
+    { id: "arke", label: "Arke", codes: ["ARKEHELP", "ARKEIND", "ARKEBOT", "ARKEAEO", "ARKEGUARD", "ARKEHR"] },
+    { id: "leads", label: "Lead Pages", codes: ["AMPHA", "ANDROPEAK", "CINCO", "CSA", "LOWT", "PEPTIDEDOC", "REVITACORE"] },
+    { id: "health", label: "Health & Medical", codes: ["THIRDSPRING", "ALIQUOT", "PRECISELY", "BLOODWORK", "HEALTHWALLET"] },
+    { id: "fligno", label: "Fligno & Platforms", codes: ["BLOCKSURE", "SUPPORTERHUB", "HLC", "SYNAPSTECH"] },
+    { id: "infra", label: "Infrastructure", codes: ["INFRA_DNS", "INFRA_GHPAGES", "INFRA_RESEND", "INFRA_SUPABASE", "INFRA_LOVABLE"] }
+  ];
+  var OWNER_GROUP = {
+    "Help Desk": "arke",
+    "Arke Bot": "arke",
+    "Arke Industries": "arke",
+    "HR Desk": "arke",
+    "Lead Pages": "leads",
+    "SEO Desk": "leads",
+    "Cass And Suzie": "leads",
+    "Aliquot Ops": "health",
+    "Precisely Ops": "health",
+    "Bloodwork Ops": "health",
+    "Third Spring Desk": "health",
+    "Fligno Desk": "fligno",
+    "Synaps Ops": "fligno",
+    "BTI": "fligno",
+    "Blocksure": "fligno",
+    "SupporterHub": "fligno",
+    "Repo Desk": "infra",
+    "Cursor Desk": "infra",
+    "Grok Lovable": "infra",
+    "Server Desk": "infra",
+    "Site Security": "infra"
+  };
+  var RING = { core: 72, sentinel: 124, middle: 268, outer: 430 };
+  var FLOW_FRONT = ["ELON", "Help Desk"];
+  var FLOW_BUILD = ["Repo Desk", "Cursor Desk", "Grok Lovable", "Server Desk", "Site Security", "Blocksure", "SupporterHub"];
+  var FLOW_TRIGGERS = ["Uptime Monitor", "Sentry"];
   var BOT_ROLES = {
     "ELON": "hub",
     "Help Desk": "ops",
@@ -201,6 +237,126 @@
     return Math.round(n);
   }
 
+  function businessGroup(code, ownerBot) {
+    var token = sanitiseCode(code);
+    var i;
+    for (i = 0; i < BUSINESS_GROUPS.length; i++) {
+      if (BUSINESS_GROUPS[i].codes.indexOf(token) >= 0) return BUSINESS_GROUPS[i].id;
+    }
+    var owner = sanitiseText(ownerBot);
+    if (owner && OWNER_GROUP[owner]) return OWNER_GROUP[owner];
+    return "other";
+  }
+
+  function groupLabel(id) {
+    if (id === "other") return "Other";
+    var i;
+    for (i = 0; i < BUSINESS_GROUPS.length; i++) {
+      if (BUSINESS_GROUPS[i].id === id) return BUSINESS_GROUPS[i].label;
+    }
+    return "Other";
+  }
+
+  function parseExpiry(value) {
+    if (value == null || value === "") return null;
+    var raw = String(value).trim();
+    var d;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) d = new Date(raw + "T00:00:00+10:00");
+    else d = new Date(raw);
+    if (isNaN(d.getTime())) return null;
+    return d.toISOString();
+  }
+
+  function expiryCountdown(value, now) {
+    var at = typeof now === "number" ? now : Date.now();
+    var iso = parseExpiry(value);
+    if (!iso) return { days: null, tone: "none", label: "" };
+    var days = Math.ceil((new Date(iso).getTime() - at) / DAY);
+    if (days < 0) return { days: days, tone: "red", label: "Expired" };
+    if (days < 7) return { days: days, tone: "red", label: String(days) + "d" };
+    if (days < 30) return { days: days, tone: "amber", label: String(days) + "d" };
+    return { days: days, tone: "ok", label: String(days) + "d" };
+  }
+
+  function normaliseChecks(rows) {
+    if (!Array.isArray(rows)) return [];
+    var out = [];
+    rows.forEach(function (row) {
+      if (!row || typeof row !== "object" || out.length >= 12) return;
+      out.push({
+        checkedAt: row.checked_at || row.checkedAt || null,
+        status: sanitiseText(row.status).toLowerCase(),
+        responseMs: asNumber(row.response_ms != null ? row.response_ms : row.responseMs),
+        httpStatus: asNumber(row.http_status != null ? row.http_status : row.httpStatus)
+      });
+    });
+    return out;
+  }
+
+  function normaliseFlowEdge(row) {
+    if (!row || typeof row !== "object") return null;
+    var fromBot = sanitiseText(row.from_bot || row.fromBot);
+    var toBot = sanitiseText(row.to_bot || row.toBot);
+    if (!fromBot || !toBot) return null;
+    return {
+      fromBot: fromBot,
+      toBot: toBot,
+      serviceCode: null,
+      movementType: sanitiseText(row.movement_type || row.movementType).toLowerCase(),
+      count: asCount(row.count),
+      errorCount: asCount(row.error_count != null ? row.error_count : row.errorCount),
+      latestAt: row.latest_at || row.latestAt || null
+    };
+  }
+
+  function deriveFlowEdges(movements) {
+    var map = {};
+    (movements || []).forEach(function (movement) {
+      if (!movement || !movement.fromBot) return;
+      var toBot = movement.toBot || "";
+      var serviceCode = toBot ? "" : (movement.serviceCode || "");
+      if (!toBot && !serviceCode) return;
+      var key = toBot ? ("b\n" + movement.fromBot + "\n" + toBot) : ("s\n" + movement.fromBot + "\n" + serviceCode);
+      var row = map[key];
+      if (!row) {
+        row = {
+          fromBot: movement.fromBot,
+          toBot: toBot || null,
+          serviceCode: serviceCode || null,
+          movementType: movement.sourceType || "",
+          count: 0,
+          errorCount: 0,
+          latestAt: null
+        };
+        map[key] = row;
+      }
+      row.count += 1;
+      if (ALERT_STATUSES.indexOf(movement.status) >= 0) row.errorCount += 1;
+      var next = new Date(movement.occurredAt).getTime();
+      var prev = row.latestAt ? new Date(row.latestAt).getTime() : 0;
+      if (!isNaN(next) && next >= prev) row.latestAt = movement.occurredAt;
+    });
+    return Object.keys(map).map(function (key) { return map[key]; });
+  }
+
+  function resolveFlowEdges(raw, movements) {
+    var derived = deriveFlowEdges(movements);
+    if (!Array.isArray(raw)) return { edges: derived, raw: null };
+    var bots = [];
+    var auth = {};
+    raw.forEach(function (row) {
+      var edge = normaliseFlowEdge(row);
+      if (!edge) return;
+      bots.push(edge);
+      auth[edge.fromBot + "\n" + edge.toBot] = true;
+    });
+    derived.forEach(function (edge) {
+      if (edge.toBot && auth[edge.fromBot + "\n" + edge.toBot]) return;
+      bots.push(edge);
+    });
+    return { edges: bots, raw: raw };
+  }
+
   function normaliseMovement(row) {
     if (!row || typeof row !== "object") return null;
     var fromBot = sanitiseText(row.from_bot);
@@ -252,8 +408,11 @@
       ownerBot: sanitiseText(row.owner_bot) || null,
       domainExpiry: formatExpiry(row.domain_expiry_date || row.domain_expires_at),
       sslExpiry: formatExpiry(row.ssl_expiry_date || row.ssl_expires_at),
+      domainExpiryAt: parseExpiry(row.domain_expiry_date || row.domain_expires_at),
+      sslExpiryAt: parseExpiry(row.ssl_expiry_date || row.ssl_expires_at),
       openTickets: asCount(row.open_tickets),
-      openWorkItems: asCount(row.open_work_items)
+      openWorkItems: asCount(row.open_work_items),
+      recentChecks: normaliseChecks(row.recent_checks || row.recentChecks)
     };
   }
 
@@ -289,12 +448,50 @@
     return kind + "|" + left + "|" + right;
   }
 
-  function addEdge(edges, seen, kind, fromId, toId) {
+  function touchEdge(edges, seen, spec) {
+    var fromId = spec.fromId;
+    var toId = spec.toId;
     if (!fromId || !toId || fromId === toId) return;
-    var id = edgeId(kind, fromId, toId);
-    if (seen[id]) return;
-    seen[id] = true;
-    edges.push({ id: id, kind: kind, fromId: fromId, toId: toId });
+    var id = edgeId(spec.kind, fromId, toId);
+    var edge = seen[id];
+    if (!edge) {
+      edge = {
+        id: id,
+        kind: spec.kind,
+        fromId: fromId,
+        toId: toId,
+        structural: false,
+        count: 0,
+        errorCount: 0,
+        directions: []
+      };
+      seen[id] = edge;
+      edges.push(edge);
+    }
+    if (spec.structural && edge.count === 0) edge.structural = true;
+    if (!spec.direction) return;
+    var dir = null;
+    edge.directions.forEach(function (item) {
+      if (item.fromId === spec.direction.fromId && item.toId === spec.direction.toId) dir = item;
+    });
+    if (!dir) {
+      dir = { fromId: spec.direction.fromId, toId: spec.direction.toId, count: 0, errorCount: 0 };
+      edge.directions.push(dir);
+    }
+    if (spec.direction.replace) {
+      dir.count = spec.direction.count || 0;
+      dir.errorCount = spec.direction.errorCount || 0;
+    } else {
+      dir.count += spec.direction.count || 0;
+      dir.errorCount += spec.direction.errorCount || 0;
+    }
+    edge.count = 0;
+    edge.errorCount = 0;
+    edge.directions.forEach(function (item) {
+      edge.count += item.count;
+      edge.errorCount += item.errorCount;
+    });
+    if (edge.count > 0) edge.structural = false;
   }
 
   function countsFrom(services, movements, now) {
@@ -406,7 +603,10 @@
     var services = [];
     (Array.isArray(src.services) ? src.services : []).forEach(function (row) {
       var service = normaliseService(row);
-      if (service) services.push(service);
+      if (!service) return;
+      service.groupId = businessGroup(service.code, service.ownerBot);
+      service.groupLabel = groupLabel(service.groupId);
+      services.push(service);
     });
     var movements = [];
     (Array.isArray(src.movements) ? src.movements : []).forEach(function (row) {
@@ -457,10 +657,15 @@
         latencyMs: service.latencyMs,
         sslExpiry: service.sslExpiry,
         domainExpiry: service.domainExpiry,
+        sslExpiryAt: service.sslExpiryAt,
+        domainExpiryAt: service.domainExpiryAt,
         sentry: service.sentry,
         openTickets: service.openTickets,
         openWorkItems: service.openWorkItems,
-        checkedAt: service.checkedAt
+        checkedAt: service.checkedAt,
+        recentChecks: service.recentChecks,
+        groupId: service.groupId,
+        groupLabel: service.groupLabel
       };
       node.active = node.movementCount > 0;
       serviceIds[service.code] = node.id;
@@ -470,14 +675,34 @@
     var seenEdges = {};
     services.forEach(function (service) {
       var serviceId = "svc:" + service.id;
-      if (service.ownerBot) addEdge(edges, seenEdges, "service", "bot:" + service.ownerBot, serviceId);
-      if (service.ownerBot !== "Help Desk") addEdge(edges, seenEdges, "service", "bot:Help Desk", serviceId);
+      if (service.ownerBot) touchEdge(edges, seenEdges, { kind: "service", fromId: "bot:" + service.ownerBot, toId: serviceId, structural: true });
+      if (service.ownerBot !== "Help Desk") touchEdge(edges, seenEdges, { kind: "service", fromId: "bot:Help Desk", toId: serviceId, structural: true });
     });
     movements.forEach(function (movement) {
-      if (movement.toBot) addEdge(edges, seenEdges, "bot", "bot:" + movement.fromBot, "bot:" + movement.toBot);
-      else if (movement.serviceCode && serviceIds[movement.serviceCode]) addEdge(edges, seenEdges, "service", "bot:" + movement.fromBot, serviceIds[movement.serviceCode]);
+      if (movement.toBot) touchEdge(edges, seenEdges, { kind: "bot", fromId: "bot:" + movement.fromBot, toId: "bot:" + movement.toBot });
+      else if (movement.serviceCode && serviceIds[movement.serviceCode]) touchEdge(edges, seenEdges, { kind: "service", fromId: "bot:" + movement.fromBot, toId: serviceIds[movement.serviceCode] });
+    });
+    var resolvedFlow = resolveFlowEdges(src.flow_edges, movements);
+    resolvedFlow.edges.forEach(function (flow) {
+      var fromId = "bot:" + flow.fromBot;
+      var toId = flow.toBot ? ("bot:" + flow.toBot) : serviceIds[flow.serviceCode];
+      if (!toId) return;
+      touchEdge(edges, seenEdges, {
+        kind: flow.toBot ? "bot" : "service",
+        fromId: fromId,
+        toId: toId,
+        direction: {
+          fromId: fromId,
+          toId: toId,
+          count: flow.count,
+          errorCount: flow.errorCount,
+          replace: true
+        }
+      });
     });
     var summary = summaryFrom(src.summary, countsFrom(services, movements, at), at);
+    placeRings(nodes);
+    var sectors = ringSectors(nodes);
     return {
       nodes: nodes,
       edges: edges,
@@ -487,7 +712,11 @@
       movementsRaw: Array.isArray(src.movements) ? src.movements : [],
       summary: summary,
       kpis: kpiItems(summary),
-      feed: feedRows(movements)
+      feed: feedRows(movements),
+      flowEdges: resolvedFlow.edges,
+      flowEdgesRaw: resolvedFlow.raw,
+      sectors: sectors,
+      rings: [RING.core, RING.sentinel, RING.middle, RING.outer]
     };
   }
 
@@ -557,9 +786,17 @@
           kind: edge.kind,
           fromId: edge.fromId,
           toId: edge.toId,
-          visible: !!(keep[edge.fromId] && keep[edge.toId])
+          visible: !!(keep[edge.fromId] && keep[edge.toId]),
+          structural: !!edge.structural,
+          count: edge.count || 0,
+          errorCount: edge.errorCount || 0,
+          directions: (edge.directions || []).map(function (dir) {
+            return { fromId: dir.fromId, toId: dir.toId, count: dir.count || 0, errorCount: dir.errorCount || 0 };
+          })
         };
-      })
+      }),
+      sectors: model && model.sectors ? model.sectors : [],
+      rings: model && model.rings ? model.rings.slice() : [RING.core, RING.sentinel, RING.middle, RING.outer]
     };
   }
 
@@ -625,12 +862,30 @@
     return packets;
   }
 
+  function searchParams(search) {
+    try { return new URLSearchParams(String(search || "").replace(/^\?/, "?")); }
+    catch (e) { return new URLSearchParams(); }
+  }
+
   function viewFromSearch(search) {
-    var params;
-    try { params = new URLSearchParams(String(search || "").replace(/^\?/, "?")); }
-    catch (e) { return ""; }
-    var tab = String(params.get("tab") || "").trim();
+    var tab = String(searchParams(search).get("tab") || "").trim();
     return VIEWS.indexOf(tab) >= 0 ? tab : "";
+  }
+
+  function normaliseMissionView(value) {
+    var name = String(value || "").trim().toLowerCase();
+    return MISSION_VIEWS.indexOf(name) >= 0 ? name : "brain";
+  }
+
+  function missionViewFromSearch(search) {
+    return normaliseMissionView(searchParams(search).get("view"));
+  }
+
+  function missionViewHref(search, viewName) {
+    var params = searchParams(search);
+    params.set("tab", "mission");
+    params.set("view", normaliseMissionView(viewName));
+    return "?" + params.toString();
   }
 
   function initialMotion(prefersReduced) {
@@ -650,11 +905,13 @@
     delete summary.movements_24h;
     delete summary.active_bots_24h;
     delete summary.generated_at;
-    return buildMissionModel({
+    var merged = {
       services: model && model.servicesRaw ? model.servicesRaw : [],
       movements: raw,
       summary: summary
-    }, at);
+    };
+    if (model && Array.isArray(model.flowEdgesRaw)) merged.flow_edges = model.flowEdgesRaw;
+    return buildMissionModel(merged, at);
   }
 
   function patchService(model, row, now) {
@@ -689,11 +946,447 @@
     delete summary.paused;
     delete summary.no_url;
     delete summary.generated_at;
-    return buildMissionModel({
+    var patched = {
       services: raw,
       movements: model.movementsRaw || [],
       summary: summary
-    }, at);
+    };
+    if (Array.isArray(model.flowEdgesRaw)) patched.flow_edges = model.flowEdgesRaw;
+    return buildMissionModel(patched, at);
+  }
+
+  function botRing(name) {
+    if (name === "ELON" || name === "Help Desk") return "core";
+    if (name === "Uptime Monitor" || name === "Sentry") return "sentinel";
+    return "middle";
+  }
+
+  function botSector(name, nodes) {
+    var counts = {};
+    (nodes || []).forEach(function (node) {
+      if (node.kind !== "service" || node.ownerBot !== name) return;
+      var id = node.groupId || "other";
+      counts[id] = (counts[id] || 0) + 1;
+    });
+    var best = "";
+    var bestN = 0;
+    BUSINESS_GROUPS.forEach(function (group) {
+      if ((counts[group.id] || 0) > bestN) {
+        best = group.id;
+        bestN = counts[group.id];
+      }
+    });
+    if ((counts.other || 0) > bestN) best = "other";
+    if (best) return best;
+    if (OWNER_GROUP[name]) return OWNER_GROUP[name];
+    return "other";
+  }
+
+  function polar(radius, angle) {
+    return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+  }
+
+  function anglesFor(count, start, end) {
+    var out = [];
+    var i;
+    if (count <= 0) return out;
+    if (count === 1) return [(start + end) / 2];
+    var step = (end - start) / (count - 1);
+    for (i = 0; i < count; i++) out.push(start + step * i);
+    return out;
+  }
+
+  function sectorSpan(ids) {
+    var n = Math.max(1, ids.length);
+    var sweep = (Math.PI * 2) / n;
+    var gap = Math.min(0.12, sweep * 0.12);
+    var map = {};
+    ids.forEach(function (id, index) {
+      var center = -Math.PI / 2 + index * sweep;
+      map[id] = { start: center - sweep / 2 + gap, end: center + sweep / 2 - gap, center: center };
+    });
+    return map;
+  }
+
+  function ringSectors(nodes) {
+    var ids = BUSINESS_GROUPS.map(function (group) { return group.id; });
+    var needsOther = (nodes || []).some(function (node) {
+      return node.sector === "other" && (node.ring === "middle" || node.ring === "outer");
+    });
+    if (needsOther) ids.push("other");
+    var spans = sectorSpan(ids);
+    return ids.map(function (id) {
+      return {
+        id: id,
+        label: groupLabel(id),
+        start: spans[id].start,
+        end: spans[id].end,
+        center: spans[id].center
+      };
+    });
+  }
+
+  function placeRings(nodes) {
+    (nodes || []).forEach(function (node) {
+      if (node.kind === "service") {
+        node.ring = "outer";
+        node.sector = node.groupId || "other";
+        return;
+      }
+      node.ring = botRing(node.label);
+      node.sector = botSector(node.label, nodes);
+      node.compact = node.ring === "sentinel";
+      if (node.compact) node.radius = Math.min(node.radius, 13);
+    });
+    var sectors = ringSectors(nodes);
+    var spans = {};
+    sectors.forEach(function (sector) { spans[sector.id] = sector; });
+    var servicesBySector = {};
+    nodes.forEach(function (node) {
+      if (node.kind !== "service") return;
+      var id = spans[node.sector] ? node.sector : sectors[0].id;
+      if (!servicesBySector[id]) servicesBySector[id] = [];
+      servicesBySector[id].push(node);
+    });
+    Object.keys(servicesBySector).forEach(function (id) {
+      var span = spans[id];
+      var list = servicesBySector[id].slice().sort(function (a, b) {
+        var ao = a.ownerBot || "";
+        var bo = b.ownerBot || "";
+        if (ao < bo) return -1;
+        if (ao > bo) return 1;
+        if (a.code < b.code) return -1;
+        if (a.code > b.code) return 1;
+        return 0;
+      });
+      var owners = {};
+      list.forEach(function (node) {
+        var key = node.ownerBot || "";
+        if (!owners[key]) owners[key] = [];
+        owners[key].push(node);
+      });
+      var keys = Object.keys(owners).sort();
+      var cursor = span.start;
+      var width = span.end - span.start;
+      keys.forEach(function (key) {
+        var bunch = owners[key];
+        var slice = width * (bunch.length / list.length);
+        var angs = anglesFor(bunch.length, cursor, cursor + slice);
+        bunch.forEach(function (node, index) {
+          var point = polar(RING.outer, angs[index]);
+          node.angle = angs[index];
+          node.anchorX = point.x;
+          node.anchorY = point.y;
+        });
+        cursor += slice;
+      });
+    });
+    var middleBySector = {};
+    nodes.forEach(function (node) {
+      if (node.ring !== "middle") return;
+      var id = spans[node.sector] ? node.sector : sectors[0].id;
+      node.sector = id;
+      if (!middleBySector[id]) middleBySector[id] = [];
+      middleBySector[id].push(node);
+    });
+    Object.keys(middleBySector).forEach(function (id) {
+      var span = spans[id];
+      var list = middleBySector[id];
+      list.forEach(function (node) {
+        var owned = (servicesBySector[id] || []).filter(function (service) { return service.ownerBot === node.label; });
+        node.owns = owned.length > 0;
+        if (!owned.length) return;
+        var sum = 0;
+        owned.forEach(function (service) { sum += service.angle; });
+        node.angle = sum / owned.length;
+      });
+      var rest = list.filter(function (node) { return node.angle == null; });
+      var angs = anglesFor(rest.length, span.start, span.end);
+      rest.forEach(function (node, index) { node.angle = angs[index]; });
+      list.sort(function (a, b) { return a.angle - b.angle; });
+      var minGap = Math.min(0.16, (span.end - span.start) / Math.max(1, list.length));
+      var i;
+      for (i = 1; i < list.length; i++) {
+        var gap = list[i].angle - list[i - 1].angle;
+        if (gap >= minGap * 0.65) continue;
+        var need = minGap * 0.7 - gap;
+        if (list[i - 1].owns && !list[i].owns) list[i].angle += need;
+        else if (list[i].owns && !list[i - 1].owns) list[i - 1].angle -= need;
+        else {
+          list[i - 1].angle -= need / 2;
+          list[i].angle += need / 2;
+        }
+      }
+      list.forEach(function (node) {
+        node.angle = Math.max(span.start, Math.min(span.end, node.angle));
+        var point = polar(RING.middle, node.angle);
+        node.anchorX = point.x;
+        node.anchorY = point.y;
+      });
+    });
+    var core = {
+      "ELON": { angle: 2.55, radius: 64 },
+      "Help Desk": { angle: -0.45, radius: 64 }
+    };
+    var sentinel = {
+      "Uptime Monitor": { angle: -Math.PI / 2 - 0.42, radius: RING.sentinel },
+      "Sentry": { angle: -Math.PI / 2 + 0.42, radius: RING.sentinel }
+    };
+    nodes.forEach(function (node) {
+      if (node.kind !== "bot") return;
+      var spot = node.ring === "core" ? core[node.label] : (node.ring === "sentinel" ? sentinel[node.label] : null);
+      if (!spot) return;
+      var point = polar(spot.radius, spot.angle);
+      node.angle = spot.angle;
+      node.anchorX = point.x;
+      node.anchorY = point.y;
+    });
+  }
+
+  function sparklineGeometry(checks, width, height) {
+    var w = width || 96;
+    var h = height || 28;
+    var rows = Array.isArray(checks) ? checks : [];
+    var indexed = [];
+    rows.forEach(function (row, index) {
+      if (!row || row.responseMs == null || !isFinite(row.responseMs)) return;
+      indexed.push({ index: index, ms: row.responseMs });
+    });
+    if (!indexed.length) return { empty: true, points: [], min: null, max: null, label: "" };
+    var min = indexed[0].ms;
+    var max = indexed[0].ms;
+    indexed.forEach(function (row) {
+      if (row.ms < min) min = row.ms;
+      if (row.ms > max) max = row.ms;
+    });
+    var span = max - min || 1;
+    var last = Math.max(1, rows.length - 1);
+    var points = indexed.map(function (row) {
+      var x = rows.length === 1 ? w / 2 : (row.index / last) * w;
+      var y = (h - 2) - ((row.ms - min) / span) * (h - 4);
+      return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, ms: row.ms };
+    });
+    return { empty: false, points: points, min: min, max: max, label: String(min) + "-" + String(max) + " ms" };
+  }
+
+  function healthCounts(services) {
+    var counts = { healthy: 0, degraded: 0, down: 0, paused: 0, unknown: 0 };
+    (services || []).forEach(function (service) {
+      if (service.paused) counts.paused += 1;
+      else if (Object.prototype.hasOwnProperty.call(counts, service.health)) counts[service.health] += 1;
+      else counts.unknown += 1;
+    });
+    return counts;
+  }
+
+  function groupDot(counts) {
+    if (!counts) return "healthy";
+    if (counts.down > 0) return "down";
+    if (counts.degraded > 0) return "degraded";
+    if (counts.healthy > 0) return "healthy";
+    if (counts.paused > 0) return "paused";
+    return "healthy";
+  }
+
+  function wallFilterName(filter) {
+    return WALL_FILTERS.indexOf(filter) >= 0 ? filter : "all";
+  }
+
+  function serviceMatchesWall(service, filter, query) {
+    var name = wallFilterName(filter);
+    var q = String(query || "").trim().toLowerCase();
+    if (q) {
+      var hay = (service.name + " " + service.code).toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    if (name === "paused") return service.paused === true;
+    if (name === "healthy") return !service.paused && service.health === "healthy";
+    if (name === "degraded") return !service.paused && service.health === "degraded";
+    if (name === "down") return !service.paused && service.health === "down";
+    return true;
+  }
+
+  function wallboardGroups(services, filter, query) {
+    var list = (services || []).filter(function (service) {
+      return serviceMatchesWall(service, filter, query);
+    });
+    var order = BUSINESS_GROUPS.map(function (group) { return group.id; }).concat(["other"]);
+    var groups = [];
+    order.forEach(function (id) {
+      var items = list.filter(function (service) { return (service.groupId || "other") === id; });
+      if (!items.length) return;
+      items.sort(function (a, b) {
+        if (a.name < b.name) return -1;
+        if (a.name > b.name) return 1;
+        return 0;
+      });
+      groups.push({ id: id, label: groupLabel(id), services: items, counts: healthCounts(items) });
+    });
+    return groups;
+  }
+
+  function flowNodeId(name) {
+    if (name === "Ledger") return "flow:ledger";
+    if (name === "User Tickets") return "flow:tickets";
+    return "bot:" + name;
+  }
+
+  function buildFleetFlow(model) {
+    var nodes = model && model.nodes ? model.nodes : [];
+    var byLabel = {};
+    nodes.forEach(function (node) {
+      if (node.kind === "bot") byLabel[node.label] = node;
+    });
+    function botItem(label, column) {
+      var node = byLabel[label];
+      return {
+        id: flowNodeId(label),
+        label: label,
+        kind: column === "triggers" && FLOW_TRIGGERS.indexOf(label) < 0 ? "trigger" : "bot",
+        column: column,
+        colour: node ? node.colour : "#94A3B8",
+        active: node ? node.active : false,
+        movementCount: node ? node.movementCount : 0
+      };
+    }
+    var triggers = FLOW_TRIGGERS.map(function (label) { return botItem(label, "triggers"); });
+    triggers.push({ id: "flow:tickets", label: "User Tickets", kind: "trigger", column: "triggers", colour: "#F59E0B", active: false, movementCount: 0 });
+    triggers.push({ id: "flow:ledger", label: "Ledger", kind: "trigger", column: "triggers", colour: "#F59E0B", active: false, movementCount: 0 });
+    var front = FLOW_FRONT.map(function (label) { return botItem(label, "front"); });
+    var build = FLOW_BUILD.map(function (label) { return botItem(label, "build"); });
+    var placed = {};
+    FLOW_TRIGGERS.concat(FLOW_FRONT).concat(FLOW_BUILD).forEach(function (label) { placed[label] = true; });
+    var ops = [];
+    nodes.forEach(function (node) {
+      if (node.kind !== "bot" || placed[node.label]) return;
+      ops.push(botItem(node.label, "ops"));
+    });
+    ops.sort(function (a, b) {
+      if (a.label < b.label) return -1;
+      if (a.label > b.label) return 1;
+      return 0;
+    });
+    var live = [];
+    var ids = BUSINESS_GROUPS.map(function (group) { return group.id; });
+    var extra = (model.services || []).some(function (service) { return service.groupId === "other"; });
+    if (extra) ids.push("other");
+    ids.forEach(function (id) {
+      var items = (model.services || []).filter(function (service) { return service.groupId === id; });
+      var counts = healthCounts(items);
+      live.push({
+        id: "group:" + id,
+        label: groupLabel(id),
+        kind: "group",
+        column: "live",
+        groupId: id,
+        dot: groupDot(counts),
+        counts: counts,
+        openTickets: items.reduce(function (sum, service) { return sum + service.openTickets; }, 0),
+        openWorkItems: items.reduce(function (sum, service) { return sum + service.openWorkItems; }, 0)
+      });
+    });
+    var columns = [
+      { id: "triggers", label: "Triggers", nodes: triggers },
+      { id: "front", label: "Front Door", nodes: front },
+      { id: "ops", label: "Ops Desks", nodes: ops },
+      { id: "build", label: "Build & Infra", nodes: build },
+      { id: "live", label: "Live Services", nodes: live }
+    ];
+    var known = {};
+    columns.forEach(function (column) {
+      column.nodes.forEach(function (node) { known[node.id] = node; });
+    });
+    var ribbons = [];
+    (model.flowEdges || []).forEach(function (edge) {
+      if (!edge || !edge.count) return;
+      var fromId = flowNodeId(edge.fromBot);
+      var toId = "";
+      var toLabel = "";
+      if (edge.toBot) {
+        toId = flowNodeId(edge.toBot);
+        toLabel = edge.toBot;
+      } else if (edge.serviceCode) {
+        var group = businessGroup(edge.serviceCode, "");
+        toId = "group:" + group;
+        toLabel = groupLabel(group);
+      }
+      if (!known[fromId] || !known[toId] || fromId === toId) return;
+      ribbons.push({
+        id: "route:" + edge.fromBot + "|" + (edge.toBot || edge.serviceCode),
+        fromId: fromId,
+        toId: toId,
+        fromBot: edge.fromBot,
+        toBot: toLabel,
+        count: edge.count,
+        errorCount: edge.errorCount || 0,
+        movementType: edge.movementType || ""
+      });
+    });
+    return { columns: columns, ribbons: ribbons };
+  }
+
+  function fleetHeadline(model) {
+    var edges = (model && model.flowEdges ? model.flowEdges : []).filter(function (edge) {
+      return edge && edge.toBot && edge.count > 0;
+    });
+    function byCount(a, b) {
+      if (b.count !== a.count) return b.count - a.count;
+      if (a.fromBot < b.fromBot) return -1;
+      if (a.fromBot > b.fromBot) return 1;
+      return 0;
+    }
+    var top = edges.slice().sort(byCount).slice(0, 3);
+    var errors = edges.filter(function (edge) { return edge.errorCount > 0; }).sort(function (a, b) {
+      if (b.errorCount !== a.errorCount) return b.errorCount - a.errorCount;
+      return byCount(a, b);
+    }).slice(0, 3);
+    var busy = (model && model.services ? model.services : []).filter(function (service) {
+      return service.openTickets > 0 || service.openWorkItems > 0;
+    }).sort(function (a, b) {
+      return (b.openTickets + b.openWorkItems) - (a.openTickets + a.openWorkItems);
+    }).slice(0, 4);
+    return {
+      top: top,
+      errors: errors,
+      busy: busy,
+      overdue: model && model.summary ? model.summary.overdue_work_items : 0
+    };
+  }
+
+  function describeSelection(model, id) {
+    if (!model || !id) return null;
+    var direct = nodeById(model, id);
+    if (direct) return direct;
+    if (id === "flow:tickets" || id === "flow:ledger") {
+      return {
+        id: id,
+        kind: "trigger",
+        label: id === "flow:tickets" ? "User Tickets" : "Ledger",
+        movementCount: 0
+      };
+    }
+    var flow = buildFleetFlow(model);
+    var found = null;
+    flow.columns.forEach(function (column) {
+      column.nodes.forEach(function (node) { if (node.id === id) found = node; });
+    });
+    if (found) return found;
+    var i;
+    for (i = 0; i < flow.ribbons.length; i++) {
+      if (flow.ribbons[i].id !== id) continue;
+      var ribbon = flow.ribbons[i];
+      return {
+        id: ribbon.id,
+        kind: "route",
+        label: ribbon.fromBot + " -> " + ribbon.toBot,
+        count: ribbon.count,
+        errorCount: ribbon.errorCount,
+        movementType: ribbon.movementType,
+        fromBot: ribbon.fromBot,
+        toBot: ribbon.toBot
+      };
+    }
+    return null;
   }
 
   return {
@@ -701,6 +1394,12 @@
     POLL_MS: POLL_MS,
     FILTERS: FILTERS,
     VIEWS: VIEWS,
+    MISSION_VIEWS: MISSION_VIEWS.slice(),
+    WALL_FILTERS: WALL_FILTERS.slice(),
+    BUSINESS_GROUPS: BUSINESS_GROUPS.map(function (group) {
+      return { id: group.id, label: group.label, codes: group.codes.slice() };
+    }),
+    RING: RING,
     BOT_CATALOG: BOT_CATALOG.slice(),
     ROLE_COLOUR: ROLE_COLOUR,
     HEALTH_COLOUR: HEALTH_COLOUR,
@@ -721,9 +1420,21 @@
     enqueuePackets: enqueuePackets,
     replayPackets: replayPackets,
     viewFromSearch: viewFromSearch,
+    missionViewFromSearch: missionViewFromSearch,
+    missionViewHref: missionViewHref,
+    normaliseMissionView: normaliseMissionView,
     initialMotion: initialMotion,
     mergeMovement: mergeMovement,
     patchService: patchService,
-    inWindow: inWindow
+    inWindow: inWindow,
+    businessGroup: businessGroup,
+    groupLabel: groupLabel,
+    expiryCountdown: expiryCountdown,
+    sparklineGeometry: sparklineGeometry,
+    wallboardGroups: wallboardGroups,
+    healthCounts: healthCounts,
+    buildFleetFlow: buildFleetFlow,
+    fleetHeadline: fleetHeadline,
+    describeSelection: describeSelection
   };
 });

@@ -11,6 +11,7 @@ const phase3Dir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-3")
 const jobsDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-10");
 const phase5Dir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-11");
 const missionDir = path.join(__dirname, "..", "docs", "screenshots", "1218-hd-14");
+const missionV2Dir = path.join(__dirname, "..", "docs", "screenshots", "1218-rd-01");
 
 function dashboardState(over) {
   const staff = [
@@ -2311,6 +2312,128 @@ async function shotMission(page, name) {
   await page.locator("#v-mission").screenshot({ path: path.join(missionDir, name) });
 }
 
+function missionV2() {
+  const now = Date.now();
+  const iso = (mins) => new Date(now - mins * 60000).toISOString();
+  const day = (offset) => new Date(now + offset * 86400000).toISOString().slice(0, 10);
+  const catalog = [
+    ["ARKEHELP", "Arke Online Support", "Help Desk", "healthy"],
+    ["ARKEIND", "Arke Industries", "Arke Industries", "healthy"],
+    ["ARKEBOT", "Arke Bot", "Arke Bot", "healthy"],
+    ["ARKEAEO", "Arke AEO", "SEO Desk", "healthy"],
+    ["ARKEGUARD", "Arke Guard", "Site Security", "degraded"],
+    ["ARKEHR", "Arke HR", "HR Desk", "healthy"],
+    ["AMPHA", "Ampha", "Lead Pages", "healthy"],
+    ["ANDROPEAK", "AndroPeak", "Lead Pages", "healthy"],
+    ["CINCO", "Cinco", "Lead Pages", "healthy"],
+    ["CSA", "Cass and Suzie", "Cass And Suzie", "healthy"],
+    ["LOWT", "Low T", "Lead Pages", "healthy"],
+    ["PEPTIDEDOC", "Peptide Doc", "Lead Pages", "healthy"],
+    ["REVITACORE", "Revitacore", "Lead Pages", "healthy"],
+    ["THIRDSPRING", "Third Spring", "Third Spring Desk", "healthy"],
+    ["ALIQUOT", "Aliquot", "Aliquot Ops", "down"],
+    ["PRECISELY", "Precisely", "Precisely Ops", "degraded"],
+    ["BLOODWORK", "Bloodwork Studio", "Bloodwork Ops", "healthy"],
+    ["HEALTHWALLET", "Health Wallet", "Third Spring Desk", "healthy"],
+    ["BLOCKSURE", "Blocksure", "Blocksure", "healthy"],
+    ["SUPPORTERHUB", "SupporterHub", "SupporterHub", "healthy"],
+    ["HLC", "HLC", "Fligno Desk", "healthy"],
+    ["SYNAPSTECH", "SynapsTech", "Synaps Ops", "healthy"],
+    ["INFRA_DNS", "DNS", "Server Desk", "paused"],
+    ["INFRA_GHPAGES", "GitHub Pages", "Repo Desk", "healthy"],
+    ["INFRA_RESEND", "Resend", "Server Desk", "healthy"],
+    ["INFRA_SUPABASE", "Supabase", "Server Desk", "healthy"],
+    ["INFRA_LOVABLE", "Lovable", "Grok Lovable", "healthy"]
+  ];
+  const services = catalog.map((row, index) => {
+    const paused = row[3] === "paused";
+    const recent = row[0] === "SYNAPSTECH" || paused ? [] : [0, 1, 2, 3, 4, 5].map((step) => ({
+      checked_at: iso(55 - step * 6),
+      status: row[3],
+      response_ms: 70 + index * 4 + step * 18,
+      http_status: row[3] === "down" ? 503 : 200
+    }));
+    return {
+      id: "svc-" + row[0].toLowerCase(),
+      code: row[0],
+      name: row[1],
+      health_status: paused ? "healthy" : row[3],
+      monitoring_paused: paused,
+      last_http_status: row[3] === "down" ? 503 : 200,
+      last_latency_ms: 90 + index * 8,
+      last_checked_at: iso(12),
+      owner_bot: row[2],
+      domain_expiry_date: row[0] === "ALIQUOT" ? day(18) : day(140),
+      ssl_expiry_date: row[0] === "ALIQUOT" ? day(4) : day(120),
+      open_tickets: row[0] === "ALIQUOT" ? 3 : (row[0] === "ARKEHELP" ? 1 : 0),
+      open_work_items: row[0] === "ALIQUOT" ? 1 : (row[0] === "ARKEHELP" ? 2 : 0),
+      sentry_project_slug: row[0] === "ARKEHELP" ? "arke-help" : null,
+      recent_checks: recent
+    };
+  });
+  return {
+    services: services,
+    movements: [
+      {
+        id: "mv-elon",
+        source_key: "ledger:1",
+        source_type: "ledger",
+        from_bot: "ELON",
+        to_bot: "Help Desk",
+        label: "Route the Aliquot outage",
+        status: "open",
+        priority: true,
+        occurred_at: iso(5)
+      },
+      {
+        id: "mv-down",
+        source_key: "uptime:1",
+        source_type: "uptime",
+        from_bot: "Uptime Monitor",
+        to_bot: "ELON",
+        service_code: "ALIQUOT",
+        label: "Aliquot is down <img src=x onerror=window.__mcxss=1>",
+        status: "down",
+        occurred_at: iso(12)
+      }
+    ],
+    flow_edges: [
+      { from_bot: "Uptime Monitor", to_bot: "ELON", movement_type: "uptime", count: 6, error_count: 2, latest_at: iso(8) },
+      { from_bot: "Sentry", to_bot: "Help Desk", movement_type: "sentry", count: 3, error_count: 3, latest_at: iso(6) },
+      { from_bot: "ELON", to_bot: "Help Desk", movement_type: "handoff", count: 12, error_count: 0, latest_at: iso(4) },
+      { from_bot: "Help Desk", to_bot: "Aliquot Ops", movement_type: "handoff", count: 5, error_count: 1, latest_at: iso(3) },
+      { from_bot: "Aliquot Ops", to_bot: "Repo Desk", movement_type: "handoff", count: 4, error_count: 0, latest_at: iso(2) },
+      { from_bot: "Repo Desk", to_bot: "Cursor Desk", movement_type: "handoff", count: 4, error_count: 0, latest_at: iso(2) },
+      { from_bot: "User Tickets", to_bot: "Help Desk", movement_type: "ticket", count: 2, error_count: 0, latest_at: iso(9) },
+      { from_bot: "Ledger", to_bot: "ELON", movement_type: "ledger", count: 2, error_count: 0, latest_at: iso(7) }
+    ],
+    summary: {
+      healthy: 23,
+      degraded: 2,
+      down: 1,
+      paused: 1,
+      no_url: 0,
+      active_bots_24h: 6,
+      movements_24h: 2,
+      open_tickets: 4,
+      open_work_items: 3,
+      overdue_work_items: 2,
+      generated_at: new Date(now).toISOString()
+    }
+  };
+}
+
+async function shotMissionV2(page, name) {
+  fs.mkdirSync(missionV2Dir, { recursive: true });
+  await page.locator("#v-mission").screenshot({ path: path.join(missionV2Dir, name) });
+}
+
+async function pauseMission(page) {
+  const motion = page.locator("#mc-motion");
+  if ((await motion.innerText()) === "Pause motion") await motion.click();
+  await expect(motion).toHaveText("Resume motion");
+}
+
 async function clickBrainNode(page, id, label) {
   const motion = page.locator("#mc-motion");
   await motion.scrollIntoViewIfNeeded();
@@ -2477,6 +2600,147 @@ test.describe("mission control at 390px", () => {
     await expectNoOverflow(page);
     if ((await page.locator("#mc-motion").innerText()) === "Resume motion") await page.locator("#mc-motion").click();
     await shotMission(page, "mission-control-390.png");
+    expect(errors).toEqual([]);
+  });
+});
+
+test("mission control v2 switches brain, wallboard and fleet flow", async ({ page }) => {
+  const errors = watchPage(page);
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await openDashboard(page, { mission: missionV2(), services: phaseServices() }, null, true, { home: true });
+  await expect(page.locator("#mc-tab-brain")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#mc-panel-brain")).toBeVisible();
+  await expect(page.locator("#mc-panel-wallboard")).toBeHidden();
+  await expect(page.locator("#mc-kpis")).toContainText("Healthy");
+  await expect(page.locator("#mc-livelabel")).toHaveText("Live");
+  await expect(page.locator("#mc-refreshed")).toContainText("AEST");
+  const rings = await page.evaluate(() => {
+    const canvas = document.getElementById("mc-canvas");
+    canvas.__brain.fit();
+    const rect = canvas.getBoundingClientRect();
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    function place(id) {
+      const point = canvas.__brain.screenPoint(id);
+      return { y: point.y, d: Math.hypot(point.x - cx, point.y - cy) };
+    }
+    return { elon: place("bot:ELON"), sentry: place("bot:Sentry"), help: place("bot:Help Desk"), ali: place("svc:svc-aliquot") };
+  });
+  expect(rings.sentry.y).toBeLessThan(rings.elon.y);
+  expect(rings.sentry.y).toBeLessThan(rings.help.y);
+  expect(rings.ali.d).toBeGreaterThan(rings.elon.d);
+  await pauseMission(page);
+  await shotMissionV2(page, "mission-brain-v2-desktop.png");
+
+  await page.locator("#mc-tab-wallboard").click();
+  await expect(page.locator("#mc-tab-wallboard")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#mc-panel-wallboard")).toBeVisible();
+  await expect(page.locator("#mc-panel-brain")).toBeHidden();
+  await expect.poll(() => page.evaluate(() => location.search)).toContain("view=wallboard");
+  await expect.poll(() => page.evaluate(() => location.search)).toContain("tab=mission");
+  for (const name of ["Arke", "Lead Pages", "Health & Medical", "Fligno & Platforms", "Infrastructure"]) {
+    await expect(page.locator("#mc-wall-groups").getByRole("heading", { name: name, exact: true })).toBeVisible();
+  }
+  await expect(page.locator(".mc-tile")).toHaveCount(27);
+  await expect(page.locator("#mc-wall-groups")).toContainText("1 down");
+  await expect(page.locator("[data-service-id='svc:svc-arkehelp'] .mc-spark")).toBeVisible();
+  await expect(page.locator("[data-service-id='svc:svc-arkehelp']")).toContainText("ms");
+  await expect(page.locator("[data-service-id='svc:svc-synapstech']")).toContainText("No checks yet");
+  await expect(page.locator("[data-service-id='svc:svc-aliquot'] .mc-exp-red")).toContainText("SSL");
+  await expect(page.locator("[data-service-id='svc:svc-aliquot'] .mc-exp-amber")).toContainText("Domain");
+  await expect(page.locator("[data-service-id='svc:svc-aliquot']")).toContainText("3 open tickets");
+  await expect(page.locator("[data-service-id='svc:svc-aliquot']")).toContainText("Aliquot Ops");
+  await page.locator("[data-service-id='svc:svc-aliquot']").click();
+  await expect(page.locator("#mc-inspector-body").getByRole("heading", { name: "Aliquot", exact: true })).toBeVisible();
+  await expect(page.locator("#mc-inspector-body")).toContainText("HTTP 503");
+  await page.locator("[data-mc-wall=down]").click();
+  await expect(page.locator(".mc-tile")).toHaveCount(1);
+  await page.locator("#mc-wall-q").fill("dns");
+  await page.locator("[data-mc-wall=all]").click();
+  await expect(page.locator(".mc-tile")).toHaveCount(1);
+  await expect(page.locator(".mc-tile")).toContainText("Paused");
+  await page.locator("#mc-wall-q").fill("");
+  await expect(page.locator(".mc-tile")).toHaveCount(27);
+  await expect(page.locator("#mc-feed-list img")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__mcxss)).toBeUndefined();
+  await shotMissionV2(page, "mission-wallboard-desktop.png");
+
+  await page.locator("#mc-tab-flow").click();
+  await expect(page.locator("#mc-panel-flow")).toBeVisible();
+  await expect(page.locator("#mc-panel-wallboard")).toBeHidden();
+  await expect(page.locator("#mc-feed-list")).toBeVisible();
+  for (const name of ["Triggers", "Front Door", "Ops Desks", "Build & Infra", "Live Services"]) {
+    await expect(page.locator("#mc-panel-flow").getByRole("heading", { name: name, exact: true })).toBeVisible();
+  }
+  await expect(page.locator("[data-flow-id='flow:tickets']")).toBeVisible();
+  await expect(page.locator("[data-flow-id='flow:ledger']")).toBeVisible();
+  await expect(page.locator("[data-flow-id='group:health'] .mc-healthdot")).toHaveClass(/is-down/);
+  await expect.poll(() => page.locator("#mc-panel-flow .mc-ribbon").count()).toBeGreaterThan(3);
+  await expect(page.locator("#mc-motion")).toHaveText("Resume motion");
+  await expect.poll(() => page.locator("#mc-panel-flow .mc-ribbon").first().evaluate((node) => getComputedStyle(node).animationName)).toBe("none");
+  await page.locator("#mc-motion").click();
+  await expect(page.locator("#mc-motion")).toHaveText("Pause motion");
+  await expect.poll(() => page.locator("#mc-panel-flow .mc-ribbon").first().evaluate((node) => getComputedStyle(node).animationName)).toBe("mcflow");
+  await page.locator("#mc-motion").click();
+  await expect(page.locator("#mc-motion")).toHaveText("Resume motion");
+  await page.locator(".mc-flow-row").first().getByRole("button", { name: /Uptime Monitor -> ELON/ }).click();
+  await expect(page.locator("#mc-inspector-body")).toContainText("Errors 2");
+  await page.locator("[data-flow-id='bot:ELON']").click();
+  await expect(page.locator("#mc-inspector-body").getByRole("heading", { name: "ELON", exact: true })).toBeVisible();
+  await page.locator("[data-flow-id='group:health']").click();
+  await expect(page.locator("#mc-inspector-body").getByRole("heading", { name: "Health & Medical", exact: true })).toBeVisible();
+  await expect(page.locator("#mc-inspector-body")).toContainText("Aliquot");
+  const red = await page.locator("#mc-panel-flow .mc-ribbon").evaluateAll((nodes) => nodes.some((node) => node.getAttribute("stroke") === "#EF4444"));
+  expect(red).toBe(true);
+  await pauseMission(page);
+  await shotMissionV2(page, "mission-flow-desktop.png");
+  expect(errors).toEqual([]);
+});
+
+test("mission view deep links keep ticket and tab routes", async ({ page }) => {
+  await openDashboard(page, { mission: missionV2(), services: phaseServices() }, "/admin/?tab=mission&view=wallboard", true, { home: true });
+  await expect(page.locator("#mc-panel-wallboard")).toBeVisible();
+  await expect(page.locator("#mc-panel-brain")).toBeHidden();
+  await expect(page.locator(".mc-tile")).toHaveCount(27);
+  await page.goto("/admin/?tab=mission&view=flow");
+  await expect(page.locator("#app")).toBeVisible();
+  await expect(page.locator("#mc-panel-flow")).toBeVisible();
+  await expect(page.locator("#mc-panel-brain")).toBeHidden();
+  await expect(page.locator("[data-flow-id='bot:Help Desk']")).toBeVisible();
+  await page.goto("/admin/?tab=mission&view=nope");
+  await expect(page.locator("#app")).toBeVisible();
+  await expect(page.locator("#mc-panel-brain")).toBeVisible();
+  await expect(page.locator("#mc-tab-brain")).toHaveAttribute("aria-selected", "true");
+  await page.goto("/admin/?ticket=t1&tab=mission&view=wallboard");
+  await expect(page.locator("#app")).toBeVisible();
+  await expect(page.locator("#v-mission")).toBeVisible();
+  await expect(page.locator("#mc-panel-wallboard")).toBeVisible();
+  await expect(page.locator("#v-services")).toBeHidden();
+  await expect(page.locator("#detail")).not.toHaveClass(/\boff\b/);
+  await expect(page.locator("#dsub")).toHaveText("Cannot sign in");
+});
+
+test.describe("mission control v2 at 390px", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("brain, wallboard and fleet flow stay inside the phone width", async ({ page }) => {
+    const errors = watchPage(page);
+    await openDashboard(page, { mission: missionV2() }, "/admin/?tab=mission&view=brain", true, { home: true });
+    await expect(page.getByRole("tablist", { name: "Mission Control views" })).toBeVisible();
+    const canvas = await page.locator("#mc-canvas").boundingBox();
+    expect(canvas.width).toBeGreaterThan(100);
+    expect(canvas.width).toBeLessThanOrEqual(390);
+    await expectNoOverflow(page);
+    await page.locator("#mc-tab-wallboard").click();
+    await expect(page.locator(".mc-tile").first()).toBeVisible();
+    await expectNoOverflow(page);
+    await page.locator("#mc-tab-flow").click();
+    await expect(page.locator("#mc-panel-flow")).toBeVisible();
+    await expect.poll(() => page.locator("#mc-panel-flow .mc-ribbon").count()).toBeGreaterThan(0);
+    await expectNoOverflow(page);
+    await page.locator("#mc-tab-wallboard").click();
+    await page.locator("#v-mission").scrollIntoViewIfNeeded();
+    await pauseMission(page);
+    await shotMissionV2(page, "mission-v2-390.png");
     expect(errors).toEqual([]);
   });
 });

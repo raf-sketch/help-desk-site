@@ -252,3 +252,146 @@ test("deep links, motion preference and live service patches", () => {
   assert.equal(patched.summary.degraded, 1);
   assert.equal(mg.POLL_MS, 20000);
 });
+
+test("business groups follow service code, then owner bot, then Other", () => {
+  assert.equal(mg.BUSINESS_GROUPS.reduce((sum, group) => sum + group.codes.length, 0), 27);
+  assert.equal(mg.businessGroup("ARKEHELP", "Server Desk"), "arke");
+  assert.equal(mg.businessGroup("ALIQUOT", "Whoever"), "health");
+  assert.equal(mg.businessGroup("PEPTIDEDOC", ""), "leads");
+  assert.equal(mg.businessGroup("BLOCKSURE", ""), "fligno");
+  assert.equal(mg.businessGroup("INFRA_RESEND", ""), "infra");
+  assert.equal(mg.businessGroup("ZZZ", "Aliquot Ops"), "health");
+  assert.equal(mg.businessGroup("ZZZ", "Nobody"), "other");
+  assert.equal(mg.groupLabel("other"), "Other");
+  assert.equal(mg.groupLabel("leads"), "Lead Pages");
+});
+
+test("ring slots keep the core, sentinels, owner desks and outer services aligned", () => {
+  const graph = model();
+  const elon = graph.nodes.find((node) => node.id === "bot:ELON");
+  const help = graph.nodes.find((node) => node.id === "bot:Help Desk");
+  const sentry = graph.nodes.find((node) => node.id === "bot:Sentry");
+  const uptime = graph.nodes.find((node) => node.id === "bot:Uptime Monitor");
+  const aliquot = graph.nodes.find((node) => node.id === "svc:svc-ali");
+  const ops = graph.nodes.find((node) => node.id === "bot:Aliquot Ops");
+  assert.deepEqual(graph.sectors.map((sector) => sector.id), ["arke", "leads", "health", "fligno", "infra"]);
+  assert.equal(elon.ring, "core");
+  assert.equal(help.ring, "core");
+  assert.equal(sentry.ring, "sentinel");
+  assert.equal(uptime.ring, "sentinel");
+  assert.equal(aliquot.ring, "outer");
+  assert.equal(aliquot.groupId, "health");
+  assert.equal(ops.ring, "middle");
+  assert.equal(ops.sector, "health");
+  assert.ok(sentry.anchorY < elon.anchorY);
+  assert.ok(uptime.anchorY < help.anchorY);
+  assert.ok(Math.hypot(aliquot.anchorX, aliquot.anchorY) > Math.hypot(ops.anchorX, ops.anchorY));
+  assert.ok(Math.hypot(ops.anchorX, ops.anchorY) > Math.hypot(elon.anchorX, elon.anchorY));
+  const gap = Math.abs(ops.angle - aliquot.angle);
+  assert.ok(gap < 0.35);
+  const owner = graph.edges.find((edge) => edge.fromId === "bot:Help Desk" && edge.toId === "svc:svc-help");
+  assert.equal(owner.structural, true);
+  assert.equal(owner.count, 0);
+});
+
+test("recent checks and flow edges fall back without dropping directional volume", () => {
+  const bare = mg.buildMissionModel({
+    services: [service()],
+    movements: [movement(), movement({ id: "mv-b", from_bot: "Help Desk", to_bot: "Repo Desk", status: "blocked", occurred_at: "2026-12-18T01:20:00.000Z" })]
+  }, NOW);
+  assert.deepEqual(bare.services[0].recentChecks, []);
+  assert.equal(bare.flowEdgesRaw, null);
+  const repo = bare.flowEdges.find((edge) => edge.fromBot === "Help Desk" && edge.toBot === "Repo Desk");
+  assert.equal(repo.count, 1);
+  assert.equal(repo.errorCount, 1);
+  const checks = [];
+  for (let i = 0; i < 13; i++) checks.push({ checked_at: "2026-12-18T01:00:00.000Z", status: "healthy", response_ms: 40 + i, http_status: 200 });
+  const rich = mg.buildMissionModel({
+    services: [service({ recent_checks: checks })],
+    movements: [movement()],
+    flow_edges: [{ from_bot: "ELON", to_bot: "Help Desk", movement_type: "handoff", count: 9, error_count: 2, latest_at: "2026-12-18T01:40:00.000Z" }]
+  }, NOW);
+  assert.equal(rich.services[0].recentChecks.length, 12);
+  assert.equal(rich.services[0].recentChecks[0].responseMs, 40);
+  assert.equal(rich.services[0].recentChecks[11].responseMs, 51);
+  const dir = rich.edges.find((edge) => edge.count >= 9).directions.find((item) => item.fromId === "bot:ELON" && item.toId === "bot:Help Desk");
+  assert.equal(dir.count, 9);
+  assert.equal(dir.errorCount, 2);
+  const spark = mg.sparklineGeometry(rich.services[0].recentChecks, 96, 28);
+  assert.equal(spark.empty, false);
+  assert.equal(spark.min, 40);
+  assert.equal(spark.max, 51);
+  assert.equal(spark.points.length, 12);
+  assert.equal(mg.sparklineGeometry(null).empty, true);
+  assert.equal(mg.expiryCountdown("2026-12-22", NOW).tone, "red");
+  assert.equal(mg.expiryCountdown("2027-01-10", NOW).tone, "amber");
+  assert.equal(mg.expiryCountdown("2027-06-01", NOW).tone, "ok");
+  assert.equal(mg.expiryCountdown("", NOW).tone, "none");
+  const patched = mg.patchService(rich, { id: "svc-help", health_status: "degraded" }, NOW);
+  assert.equal(patched.services[0].recentChecks.length, 12);
+  assert.equal(patched.flowEdges.find((edge) => edge.fromBot === "ELON").count, 9);
+  const merged = mg.mergeMovement(rich, movement({ id: "mv-new", from_bot: "Sentry", to_bot: "Help Desk", status: "alert", occurred_at: "2026-12-18T01:55:00.000Z" }), NOW);
+  assert.equal(merged.flowEdges.find((edge) => edge.fromBot === "ELON" && edge.toBot === "Help Desk").count, 9);
+  assert.equal(merged.flowEdges.find((edge) => edge.fromBot === "Sentry" && edge.toBot === "Help Desk").count, 1);
+});
+
+test("wallboard groups, fleet lanes and mission view links", () => {
+  const services = [];
+  mg.BUSINESS_GROUPS.forEach((group) => {
+    group.codes.forEach((code, index) => {
+      services.push(service({
+        id: "svc-" + code,
+        code: code,
+        name: group.label + " " + code,
+        health_status: index === 0 && group.id === "health" ? "down" : "healthy",
+        owner_bot: "Help Desk",
+        open_tickets: code === "ALIQUOT" ? 3 : 0,
+        open_work_items: code === "ALIQUOT" ? 1 : 0
+      }));
+    });
+  });
+  const graph = mg.buildMissionModel({
+    services: services,
+    movements: [movement({ from_bot: "Uptime Monitor", to_bot: "ELON", status: "down" })],
+    flow_edges: [
+      { from_bot: "Uptime Monitor", to_bot: "ELON", movement_type: "uptime", count: 4, error_count: 1, latest_at: "2026-12-18T01:00:00.000Z" },
+      { from_bot: "Ledger", to_bot: "ELON", movement_type: "ledger", count: 2, error_count: 0, latest_at: "2026-12-18T01:00:00.000Z" }
+    ]
+  }, NOW);
+  const groups = mg.wallboardGroups(graph.services, "all", "");
+  assert.deepEqual(groups.map((group) => group.id), ["arke", "leads", "health", "fligno", "infra"]);
+  assert.equal(groups.reduce((sum, group) => sum + group.services.length, 0), 27);
+  assert.equal(groups.find((group) => group.id === "health").counts.down, 1);
+  assert.equal(mg.wallboardGroups(graph.services, "down", "").length, 1);
+  assert.equal(mg.wallboardGroups(graph.services, "all", "aliquot")[0].services[0].code, "ALIQUOT");
+  assert.equal(mg.wallboardGroups(graph.services, "paused", "").length, 0);
+  const flow = mg.buildFleetFlow(graph);
+  assert.deepEqual(flow.columns.map((column) => column.id), ["triggers", "front", "ops", "build", "live"]);
+  assert.deepEqual(flow.columns[0].nodes.map((node) => node.label), ["Uptime Monitor", "Sentry", "User Tickets", "Ledger"]);
+  assert.deepEqual(flow.columns[1].nodes.map((node) => node.label), ["ELON", "Help Desk"]);
+  assert.ok(flow.columns[3].nodes.some((node) => node.label === "Blocksure"));
+  assert.ok(flow.columns[3].nodes.some((node) => node.label === "SupporterHub"));
+  assert.equal(flow.columns[4].nodes.length, 5);
+  assert.equal(flow.columns[4].nodes.find((node) => node.id === "group:health").dot, "down");
+  assert.ok(flow.ribbons.some((ribbon) => ribbon.fromId === "bot:Uptime Monitor" && ribbon.toId === "bot:ELON" && ribbon.errorCount === 1));
+  assert.ok(flow.ribbons.some((ribbon) => ribbon.fromId === "flow:ledger" && ribbon.toId === "bot:ELON"));
+  const headline = mg.fleetHeadline(graph);
+  assert.equal(headline.top[0].count, 4);
+  assert.equal(headline.errors[0].fromBot, "Uptime Monitor");
+  assert.equal(headline.busy[0].code, "ALIQUOT");
+  const route = mg.describeSelection(graph, "route:Uptime Monitor|ELON");
+  assert.equal(route.kind, "route");
+  assert.equal(route.errorCount, 1);
+  assert.equal(mg.describeSelection(graph, "group:health").kind, "group");
+  assert.equal(mg.describeSelection(graph, "flow:tickets").label, "User Tickets");
+  assert.equal(mg.missionViewFromSearch("?tab=mission&view=wallboard"), "wallboard");
+  assert.equal(mg.missionViewFromSearch("?tab=mission&view=flow"), "flow");
+  assert.equal(mg.missionViewFromSearch("?tab=mission&view=brain"), "brain");
+  assert.equal(mg.missionViewFromSearch("?tab=mission"), "brain");
+  assert.equal(mg.missionViewFromSearch("?tab=mission&view=../admin"), "brain");
+  assert.equal(mg.viewFromSearch("?ticket=t1&tab=services&view=flow"), "services");
+  const href = mg.missionViewHref("?ticket=t1&tab=services", "flow");
+  assert.equal(href.includes("ticket=t1"), true);
+  assert.equal(href.includes("tab=mission"), true);
+  assert.equal(href.includes("view=flow"), true);
+});

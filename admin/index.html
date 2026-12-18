@@ -66,7 +66,15 @@
 <div class="cards" id="mc-kpis" aria-label="Live monitoring"></div>
 <div class="mc-layout">
 <div class="mc-main">
-<div class="panel mc-card">
+<div class="mc-switchbar">
+<div class="mc-switch" role="tablist" aria-label="Mission Control views">
+<button type="button" role="tab" id="mc-tab-brain" data-mc-view="brain" aria-selected="true" aria-controls="mc-panel-brain">Obsidian Brain</button>
+<button type="button" role="tab" id="mc-tab-wallboard" data-mc-view="wallboard" aria-selected="false" aria-controls="mc-panel-wallboard">27-Service Wallboard</button>
+<button type="button" role="tab" id="mc-tab-flow" data-mc-view="flow" aria-selected="false" aria-controls="mc-panel-flow">Fleet Flow</button>
+</div>
+<button type="button" class="btn sec" id="mc-motion" aria-pressed="true">Pause motion</button>
+</div>
+<div class="panel mc-card" id="mc-panel-brain" role="tabpanel" aria-labelledby="mc-tab-brain">
 <div class="mc-toolbar" role="toolbar" aria-label="Bot brain controls">
 <div class="mc-pills" role="group" aria-label="Graph filter">
 <button type="button" data-mc-filter="all" aria-pressed="true">All</button>
@@ -76,7 +84,6 @@
 <button type="button" data-mc-filter="alerts" aria-pressed="false">Down / Alerts</button>
 </div>
 <button type="button" class="btn sec" id="mc-replay">Replay 24h</button>
-<button type="button" class="btn sec" id="mc-motion" aria-pressed="true">Pause motion</button>
 <span class="mc-zoom">
 <button type="button" class="btn sec" id="mc-zoom-in" aria-label="Zoom in">+</button>
 <button type="button" class="btn sec" id="mc-zoom-out" aria-label="Zoom out">-</button>
@@ -88,6 +95,22 @@
 <canvas id="mc-canvas" aria-label="Bot brain graph"></canvas>
 </div>
 </div>
+<div class="panel mc-card hide" id="mc-panel-wallboard" role="tabpanel" aria-labelledby="mc-tab-wallboard">
+<div class="mc-wallbar">
+<div class="mc-pills" role="group" aria-label="Service health filter">
+<button type="button" data-mc-wall="all" aria-pressed="true">All</button>
+<button type="button" data-mc-wall="healthy" aria-pressed="false">Healthy</button>
+<button type="button" data-mc-wall="degraded" aria-pressed="false">Degraded</button>
+<button type="button" data-mc-wall="down" aria-pressed="false">Down</button>
+<button type="button" data-mc-wall="paused" aria-pressed="false">Paused</button>
+</div>
+<label class="mc-search" for="mc-wall-q">Search services
+<input id="mc-wall-q" type="search" placeholder="Name or code" autocomplete="off">
+</label>
+</div>
+<div id="mc-wall-groups"></div>
+</div>
+<div class="panel mc-card mc-flow hide" id="mc-panel-flow" role="tabpanel" aria-labelledby="mc-tab-flow"></div>
 </div>
 <div class="mc-side">
 <section class="panel" id="mc-inspector" aria-live="polite">
@@ -532,6 +555,8 @@
 <script src="dashboard-helpers.js"></script>
 <script src="mission-graph.js"></script>
 <script src="mission-canvas.js"></script>
+<script src="mission-wallboard.js"></script>
+<script src="mission-flow.js"></script>
 <script src="dashboard.js"></script>
 
 </body>
