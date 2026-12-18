@@ -388,6 +388,11 @@ td.sub2 { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-spa
 }
 .b-new { background: #FFF1EA; color: var(--coral-ink); border-color: #F6C4AE; }
 .b-owner, .b-replied { background: #EEEBFF; color: var(--violet-ink); border-color: #C9C3FF; }
+.b-paused {
+  background: var(--warn-bg);
+  color: var(--amber-ink);
+  border-color: var(--warn-line);
+}
 .b-unknown, .b-backlog, .b-planned, .b-cancelled, .b-closed, .b-viewer {
   background: #F3F4F6;
   color: #374151;
@@ -417,6 +422,11 @@ tr.row.fresh { box-shadow: inset 4px 0 0 var(--amber); background: #FFFCF5; }
   background: var(--bg2);
   color: var(--mute);
   border-color: var(--line);
+}
+.pill.sentry {
+  background: #EEEBFF;
+  color: var(--violet-ink);
+  border-color: #C9C3FF;
 }
 .assignline, .jobcard .acts {
   display: flex;
@@ -498,6 +508,10 @@ td .pill { margin: .1rem 0; }
   overflow-wrap: anywhere;
 }
 .tilebtn:hover { color: var(--coral-ink); }
+.tilebadges, #svceditbadges { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-top: .45rem; }
+.tileacts { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+.tileacts .btn { width: auto; }
+#svcedit { z-index: 110; }
 .metrics { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem .75rem; margin: .6rem 0 0; }
 .metrics dt { color: var(--mute); font-size: .75rem; }
 .metrics dd { margin: 0; font-size: .82rem; font-weight: 700; text-align: right; overflow-wrap: anywhere; }

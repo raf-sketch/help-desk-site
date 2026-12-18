@@ -689,6 +689,74 @@ test("search pagination clamps the window and builds rpc arguments", () => {
     p_active: false,
     p_notify_on_new_ticket: true
   });
+  assert.deepEqual(hd.updateStaffArgs({ staffId: "staff-owner", notifyOnAssignment: false }), {
+    p_staff_id: "staff-owner",
+    p_notify_on_assignment: false
+  });
+  assert.equal(hd.monitoringPaused({ monitoring_paused: true }), true);
+  assert.equal(hd.monitoringPaused({ monitoring_paused: false }), false);
+  assert.equal(hd.monitoringPaused({}), false);
+  assert.equal(hd.sentryPillText({ sentry_project_slug: "arke-help" }), "Sentry: arke-help");
+  assert.equal(hd.sentryPillText({ sentry_project_slug: "<img src=x onerror=window.__xss=1>" }), "Sentry: <img src=x onerror=window.__xss=1>");
+  assert.equal(hd.sentryPillText({ sentry_project_slug: null }), "");
+  assert.equal(hd.sentryPillText({}), "");
+  const cleared = hd.validateServiceEditor({
+    id: "svc-bot",
+    code: "arkebot",
+    name: "Arke Bot",
+    serviceType: "arke_product",
+    ownerBot: "Arke Bot",
+    monitoringPaused: true,
+    sentryProjectSlug: "  ",
+    previousSentrySlug: "arke-bot",
+    active: true
+  });
+  assert.equal(cleared.ok, true);
+  assert.equal(cleared.code, "ARKEBOT");
+  assert.equal(cleared.clearSentryProjectSlug, true);
+  assert.equal(cleared.sentryProjectSlug, null);
+  assert.deepEqual(hd.upsertServiceArgs(cleared), {
+    p_id: "svc-bot",
+    p_code: "ARKEBOT",
+    p_name: "Arke Bot",
+    p_service_type: "arke_product",
+    p_owner_bot: "Arke Bot",
+    p_active: true,
+    p_monitoring_paused: true,
+    p_sentry_project_slug: null,
+    p_clear_sentry_project_slug: true
+  });
+  const renamed = hd.validateServiceEditor({
+    id: "svc-help",
+    code: "ARKEHELP",
+    name: "Arke Online Support",
+    serviceType: "arke_product",
+    ownerBot: "Help Desk",
+    monitoringPaused: false,
+    sentryProjectSlug: "ARKE-HELP",
+    previousSentrySlug: ""
+  });
+  assert.equal(renamed.ok, true);
+  assert.equal(renamed.sentryProjectSlug, "arke-help");
+  assert.equal(renamed.clearSentryProjectSlug, false);
+  assert.equal(hd.upsertServiceArgs(renamed).p_clear_sentry_project_slug, false);
+  assert.equal(hd.upsertServiceArgs(renamed).p_sentry_project_slug, "arke-help");
+  assert.equal(hd.upsertServiceArgs(renamed).p_monitoring_paused, false);
+  const invalid = hd.validateServiceEditor({
+    id: "svc-help",
+    code: "ARKEHELP",
+    name: "Arke Online Support",
+    serviceType: "arke_product",
+    ownerBot: "Help Desk",
+    sentryProjectSlug: "Not A Slug"
+  });
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.errors[0], "Sentry project slug must be lowercase letters, numbers and hyphens.");
+  assert.equal(hd.serviceSaveError({ message: "duplicate_slug", code: "23505" }), "That Sentry project slug is already used by another service.");
+  assert.equal(hd.serviceSaveError({ message: 'duplicate key value violates unique constraint "services_sentry_project_slug_uidx"', code: "23505" }), "That Sentry project slug is already used by another service.");
+  assert.equal(hd.serviceSaveError({ message: 'new row violates check constraint "services_sentry_project_slug_check"', code: "23514" }), "Sentry project slug must be lowercase letters, numbers and hyphens.");
+  assert.equal(hd.serviceSaveError({ message: "duplicate_code", code: "23505" }), "That service code is already used.");
+  assert.equal(hd.serviceDetailArgs("svc-bot").p_service_id, "svc-bot");
 });
 
 test("google sign-in intent strips signin=google and blocks repeat or error loops", () => {

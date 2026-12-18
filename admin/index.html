@@ -68,6 +68,7 @@
 <select id="fsvctype"><option value="">All service types</option><option value="arke_product">Arke products</option><option value="client_platform">Client platforms</option><option value="lead_site">Lead and promo sites</option><option value="shared_infra">Shared infrastructure</option></select></div>
 <div class="chk"><label class="sw" for="fneed"><input id="fneed" type="checkbox"> Needs attention</label></div>
 <button type="button" class="btn sec" id="svcclear">Clear</button>
+<button type="button" class="btn" id="svcnew" data-write>New service</button>
 </div>
 <div id="svcgroups"></div>
 <div id="svcempty" class="empty hide"><b>No services match</b><span>Try another service type or turn off Needs attention.</span></div>
@@ -75,7 +76,10 @@
 </section>
 
 <section id="v-service" class="hide">
+<div class="acts" style="margin:0 0 .8rem">
 <button type="button" class="btn sec back" id="svcback">Back to services</button>
+<button type="button" class="btn sec" id="svceditopen" data-write>Edit service</button>
+</div>
 <h1 class="pt" id="svctitle">Service</h1>
 <p class="sub" id="svcsub"></p>
 <div id="svcbadges"></div>
@@ -154,7 +158,7 @@
 <div><span class="badge b-viewer">Viewer</span><p>Read only. Some ticket details may be hidden. Cannot save drafts.</p></div>
 </div>
 <div class="panel">
-<div class="tw"><table class="fit"><thead><tr><th>Email</th><th>Role</th><th>Access</th><th>New ticket alerts</th><th>Added (Brisbane)</th><th></th></tr></thead><tbody id="urows"></tbody></table></div>
+<div class="tw"><table class="fit"><thead><tr><th>Email</th><th>Role</th><th>Access</th><th>New ticket alerts</th><th>Job assignment alerts</th><th>Added (Brisbane)</th><th></th></tr></thead><tbody id="urows"></tbody></table></div>
 <div class="add">
 <div><label for="uemail">Google account email</label><input id="uemail" type="email" autocomplete="off" placeholder="name@example.com"></div>
 <div><label for="urole">Role</label><select id="urole"><option value="agent">Agent</option><option value="viewer">Viewer</option><option value="owner">Owner</option></select></div>
@@ -448,6 +452,24 @@
 <span id="dmsg" class="note" role="status"></span>
 </div>
 </div>
+</div>
+</div>
+<div class="slide off" id="svcedit" role="dialog" aria-modal="true" aria-labelledby="svcedittitle" tabindex="-1">
+<header><div><h2 id="svcedittitle">Service</h2><div id="svceditbadges"></div></div><button type="button" class="x" id="svceditclose" aria-label="Close service">&times;</button></header>
+<div class="bd" id="svcform" data-write>
+<p id="svcformerr" class="err hide" role="alert"></p>
+<div class="formgrid">
+<div class="wide"><label class="sw" for="svcpause"><input id="svcpause" type="checkbox"> Pause uptime monitoring</label>
+<p class="note">Uptime checks skip a paused service.</p></div>
+<div class="wide"><label for="svcslug">Sentry project slug</label><input id="svcslug" maxlength="80" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="e.g. arke-help">
+<p class="note">Optional. Lowercase letters, numbers and hyphens.</p></div>
+<div><label for="svccode">Code</label><input id="svccode" maxlength="40" autocomplete="off" spellcheck="false" placeholder="ARKEBOT"></div>
+<div><label for="svcname">Name</label><input id="svcname" maxlength="200" autocomplete="off"></div>
+<div><label for="svctype">Service type</label>
+<select id="svctype"><option value="">Choose a type</option><option value="arke_product">Arke products</option><option value="client_platform">Client platforms</option><option value="lead_site">Lead and promo sites</option><option value="shared_infra">Shared infrastructure</option></select></div>
+<div><label for="svcbot">Owner bot</label><select id="svcbot"></select></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="svcsave">Save service</button><span id="svcformmsg" class="note" role="status"></span></div>
 </div>
 </div>
 <div id="toast" class="toast hide" role="status"></div>

@@ -5,7 +5,7 @@ var REDIRECT="https://arkehelp.com/admin/";
 var sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,detectSessionInUrl:true,flowType:"pkce"}});
 var $=function(i){return document.getElementById(i)};
 var me=null,tickets=[],staff=[],siteBots={},current=null,existingDraft=null,LIMIT=500,view="services",sortK="updated_at",sortD=-1,lastFocus=null,tt=null,channel=null,pollTimer=null,refreshTimer=null,painting=false,countKey=null,queueMode=null,fresh={};
-var serviceRows=[],allServices=[],currentService=null,serviceTab="tickets",workItems=[],editingWork=null,draftChecklist=[],releaseRows=[],editingRelease=null,releaseChecks=[],maintRows=[],editingMaint=null,maintChecks=[];
+var serviceRows=[],allServices=[],currentService=null,serviceTab="tickets",editingService=null,serviceEditorPreviousSlug="",svcFocus=null,workItems=[],editingWork=null,draftChecklist=[],releaseRows=[],editingRelease=null,releaseChecks=[],maintRows=[],editingMaint=null,maintChecks=[];
 var ticketOffset=0,ticketTotal=0,workOffset=0,workTotal=0,projectRows=[],editingProject=null,pendingProject=null,failedLoads={};
 function when(v){return hd.formatBrisbane(v)}
 function show(id){["loading","login","denied","app"].forEach(function(x){$(x).classList.toggle("hide",x!==id)})}
@@ -57,6 +57,9 @@ async function boot(){
  if(!canWrite()){
   $("draftbox").classList.add("hide");$("statusbox").classList.add("hide");$("assignbox").classList.add("hide");$("hform").classList.add("hide");
   document.querySelectorAll("[data-write]").forEach(function(node){node.classList.add("hide")});
+  ["svcpause","svcslug","svccode","svcname","svctype","svcbot","svcsave","svcnew","svceditopen"].forEach(function(id){
+   var node=$(id); if(node)node.disabled=true;
+  });
  }
  loadOverview();loadCounts();loadStaff();loadSites();loadServiceChoices();loadServiceView();loadTickets().then(function(ok){if(ok)openLinkedTicket()});subscribeLive();refreshJobsBadge();
 }
@@ -380,8 +383,15 @@ async function openTicket(t){
  }
 }
 $("dclose").addEventListener("click",closeDetail);
-$("scrim").addEventListener("click",closeDetail);
-document.addEventListener("keydown",function(e){if(e.key==="Escape"&&current)closeDetail()});
+$("scrim").addEventListener("click",function(){
+ if($("svcedit")&&!$("svcedit").classList.contains("off")){closeServiceEditor();return}
+ closeDetail();
+});
+document.addEventListener("keydown",function(e){
+ if(e.key!=="Escape")return;
+ if($("svcedit")&&!$("svcedit").classList.contains("off")){closeServiceEditor();return}
+ if(current)closeDetail();
+});
 async function afterStatus(id,msg){
  await loadTickets();
  var nt=tickets.filter(function(x){return x.id===id})[0];
@@ -744,7 +754,18 @@ async function loadUsers(){
    var saved=await saveStaffMember(u.id,{notifyOnNewTicket:notify.checked},"Could not update alerts.");
    if(!saved.error)$("umsg").textContent=notify.checked?"New ticket alerts on.":"New ticket alerts off.";
   });
+  nt.dataset.l="New ticket alerts";
   nlab.appendChild(notify);nlab.appendChild(el("span","Notify"));nt.appendChild(nlab);tr.appendChild(nt);
+  var job=el("td"); job.dataset.l="Job assignment alerts";
+  var jlab=el("label",null,"sw"); jlab.style.margin="0";
+  var assignNotify=document.createElement("input"); assignNotify.type="checkbox";
+  assignNotify.checked=u.notify_on_assignment!==false;
+  assignNotify.setAttribute("aria-label","Email "+u.email+" on job assignment");
+  assignNotify.addEventListener("change",async function(){
+   var saved=await saveStaffMember(u.id,{notifyOnAssignment:assignNotify.checked},"Could not update assignment alerts.");
+   if(!saved.error)$("umsg").textContent=assignNotify.checked?"Job assignment alerts on.":"Job assignment alerts off.";
+  });
+  jlab.appendChild(assignNotify); jlab.appendChild(el("span","Email on job assignment")); job.appendChild(jlab); tr.appendChild(job);
   tr.appendChild(el("td",when(u.created_at),"note"));
   var rm=el("td");
   if(!self){
@@ -838,6 +859,17 @@ function serviceTile(row){
   dl.appendChild(el("dt", pair[0])); dl.appendChild(el("dd", String(pair[1])));
  });
  card.appendChild(dl);
+ var monitors=el("div",null,"tilebadges");
+ paintMonitorBadges(monitors, row);
+ if(monitors.childNodes.length)card.appendChild(monitors);
+ if(canWrite()){
+  var acts=el("div",null,"tileacts");
+  var edit=el("button","Edit service","btn sec");
+  edit.type="button";
+  edit.addEventListener("click",function(){openServiceEditor(row)});
+  acts.appendChild(edit);
+  card.appendChild(acts);
+ }
  return card;
 }
 function addMeta(dl, label, value, asLink){
@@ -853,10 +885,21 @@ async function openService(row){
  markNav("services"); reveal("v-service");
  paintService(row);
  ticketOffset=0;
+ await refreshServiceDetail(row);
+ if(currentService!==row)return;
  await loadTickets({silent:true});
  loadHealthHistory(row);
  if(currentService!==row)return;
  loadServicePanels();
+}
+async function refreshServiceDetail(row){
+ var detail=await sb.rpc("staff_service_detail", hd.serviceDetailArgs(row&&row.id));
+ if(currentService!==row||!detail||detail.error||detail.data==null)return;
+ var next=detail.data;
+ if(Array.isArray(next))next=next[0];
+ if(!next||typeof next!=="object")return;
+ Object.keys(next).forEach(function(key){row[key]=next[key]});
+ paintService(row);
 }
 function paintService(row){
  $("svctitle").textContent=row.name||"Service";
@@ -865,6 +908,7 @@ function paintService(row){
  badges.appendChild(el("span", hd.statusLabel(row.health_status||"unknown"), "badge "+hd.healthClass(row.health_status)));
  badges.appendChild(document.createTextNode(" "));
  badges.appendChild(el("span", hd.serviceTypeLabel(row.service_type), "badge b-closed"));
+ paintMonitorBadges(badges, row);
  paintExpiry(badges, "SSL", row.ssl_expires_at);
  paintExpiry(badges, "Domain", row.domain_expires_at);
  var dl=$("svcmeta"); dl.textContent="";
@@ -898,6 +942,111 @@ async function saveHealth(){
  paintService(currentService);
  loadHealthHistory(currentService);
  $("hvmsg").textContent="Health check saved.";
+}
+function paintMonitorBadges(parent, row){
+ if(!parent||!row)return;
+ if(hd.monitoringPaused(row))parent.appendChild(el("span","Monitoring paused","badge b-paused"));
+ var sentry=hd.sentryPillText(row);
+ if(sentry)parent.appendChild(el("span",sentry,"pill sentry"));
+}
+function clearServiceFormError(){
+ var banner=$("svcformerr");
+ if(!banner)return;
+ banner.textContent="";
+ banner.classList.add("hide");
+}
+function showServiceFormError(message){
+ var banner=$("svcformerr");
+ if(!banner)return;
+ banner.textContent=message||"Could not save this service.";
+ banner.classList.remove("hide");
+}
+function fillServiceBot(){
+ var sel=$("svcbot"); if(!sel||sel.options.length)return;
+ var blank=el("option","Choose a bot"); blank.value=""; sel.appendChild(blank);
+ hd.botOptions().forEach(function(name){var o=el("option", name); o.value=name; sel.appendChild(o)});
+}
+function ensureSelectValue(id, value){
+ var sel=$(id); if(!sel)return;
+ var i, found=false, wanted=value==null?"":String(value);
+ if(!wanted){sel.value="";return}
+ for(i=0;i<sel.options.length;i++)if(sel.options[i].value===wanted)found=true;
+ if(!found){var o=el("option", wanted); o.value=wanted; sel.appendChild(o)}
+ sel.value=wanted;
+}
+function closeServiceEditor(){
+ if(!$("svcedit"))return;
+ $("svcedit").classList.add("off");
+ if(!$("detail")||$("detail").classList.contains("off"))$("scrim").classList.add("hide");
+ if(svcFocus&&typeof svcFocus.focus==="function")svcFocus.focus();
+ svcFocus=null;
+}
+function openServiceEditor(row){
+ if(!canWrite())return;
+ fillServiceBot();
+ editingService=row||null;
+ serviceEditorPreviousSlug=row&&row.sentry_project_slug?String(row.sentry_project_slug):"";
+ $("svcedittitle").textContent=row?"Edit service":"New service";
+ var badges=$("svceditbadges"); badges.textContent="";
+ if(row)paintMonitorBadges(badges, row);
+ $("svccode").value=row?(row.code||""):"";
+ $("svcname").value=row?(row.name||""):"";
+ ensureSelectValue("svctype", row?(row.service_type||""):"");
+ ensureSelectValue("svcbot", row?(row.owner_bot||""):"");
+ $("svcpause").checked=!!(row&&row.monitoring_paused===true);
+ $("svcslug").value=row&&row.sentry_project_slug!=null?String(row.sentry_project_slug):"";
+ clearServiceFormError();
+ $("svcformmsg").textContent="";
+ svcFocus=document.activeElement;
+ $("svcedit").classList.remove("off");
+ $("scrim").classList.remove("hide");
+ $("svcedit").focus();
+}
+async function saveService(){
+ var editing, creating, check, r, savedId;
+ if(!canWrite())return;
+ editing=editingService;
+ creating=!editing;
+ check=hd.validateServiceEditor({
+  id:editing&&editing.id,
+  code:$("svccode").value,
+  name:$("svcname").value,
+  serviceType:$("svctype").value,
+  ownerBot:$("svcbot").value,
+  monitoringPaused:$("svcpause").checked,
+  sentryProjectSlug:$("svcslug").value,
+  previousSentrySlug:serviceEditorPreviousSlug,
+  active:editing?editing.active!==false:true
+ });
+ if(!check.ok){showServiceFormError(check.errors[0]); $("svcformmsg").textContent=""; return}
+ clearServiceFormError();
+ $("svcsave").disabled=true;
+ r=await sb.rpc("staff_upsert_service", hd.upsertServiceArgs(check));
+ $("svcsave").disabled=false;
+ if(!$("svcedit")||$("svcedit").classList.contains("off"))return;
+ if(r.error){showServiceFormError(hd.serviceSaveError(r.error)||"Could not save this service."); $("svcformmsg").textContent=""; return}
+ serviceEditorPreviousSlug=check.sentryProjectSlug||"";
+ savedId=r.data||(editing&&editing.id);
+ if(editing){
+  editing.monitoring_paused=check.monitoringPaused;
+  editing.sentry_project_slug=check.sentryProjectSlug;
+  editing.code=check.code;
+  editing.name=check.name;
+  editing.service_type=check.serviceType;
+  editing.owner_bot=check.ownerBot;
+  if(currentService&&currentService.id===editing.id)paintService(currentService);
+ }
+ $("svcformmsg").textContent=creating?"Service created.":"Service saved.";
+ if(creating)$("svcedittitle").textContent="Edit service";
+ await loadServiceChoices();
+ await loadServiceView();
+ if(creating&&savedId){
+  editingService=(allServices||[]).filter(function(row){return String(row.id)===String(savedId)})[0]||editingService;
+ }
+ var fresh=editingService;
+ var badges=$("svceditbadges");
+ if(badges){badges.textContent=""; if(fresh)paintMonitorBadges(badges, fresh)}
+ if(view==="service"&&currentService)paintService(currentService);
 }
 function paintExpiry(parent, label, value){
  var info=hd.expiryBadge(value);
@@ -1848,6 +1997,16 @@ async function retryLoads(){
  if(view==="service"&&currentService)await loadHealthHistory(currentService);
 }
 function bindPhase1(){
+ fillServiceBot();
+ $("svcnew").addEventListener("click", function(){openServiceEditor(null)});
+ $("svceditopen").addEventListener("click", function(){if(currentService)openServiceEditor(currentService)});
+ $("svcsave").addEventListener("click", saveService);
+ $("svceditclose").addEventListener("click", closeServiceEditor);
+ ["svcpause","svcslug","svccode","svcname","svctype","svcbot"].forEach(function(id){
+  var node=$(id); if(!node)return;
+  node.addEventListener("input", function(){clearServiceFormError(); $("svcformmsg").textContent=""});
+  node.addEventListener("change", function(){clearServiceFormError(); $("svcformmsg").textContent=""});
+ });
  $("fsvctype").addEventListener("change", loadServiceView);
  $("fneed").addEventListener("change", loadServiceView);
  $("svcclear").addEventListener("click", function(){$("fsvctype").value=""; $("fneed").checked=false; loadServiceView()});
