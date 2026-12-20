@@ -833,7 +833,8 @@ test("the admin content security policy lists the pinned script and the lock-dow
   expect(csp).toContain("base-uri 'none'");
   expect(csp).toContain("script-src 'self'");
   expect(csp).not.toContain("cdn.jsdelivr.net");
-  expect(csp).toContain("connect-src 'self' https://otzizwvltiiaaimjnwzd.supabase.co wss://otzizwvltiiaaimjnwzd.supabase.co");
+  expect(csp).not.toMatch(/script-src[^;]*https?:/);
+  expect(csp).toContain("connect-src 'self' https://otzizwvltiiaaimjnwzd.supabase.co wss://otzizwvltiiaaimjnwzd.supabase.co https://*.ingest.us.sentry.io");
   expect(csp).not.toContain("frame-ancestors");
   expect(csp).toContain("style-src 'self' 'unsafe-inline'");
   await expect(page.locator("html")).toHaveCSS("display", "block");
@@ -2309,9 +2310,10 @@ function watchPage(page) {
 }
 
 function watchAdminNetwork(page) {
-  const hits = { jsdelivr: [], csp: [] };
+  const hits = { jsdelivr: [], csp: [], sentry: [] };
   page.on("request", (req) => {
     if (req.url().includes("cdn.jsdelivr.net")) hits.jsdelivr.push(req.url());
+    if (/sentry\.io/i.test(req.url())) hits.sentry.push(req.url());
   });
   page.on("console", (msg) => {
     const text = msg.text();
@@ -2924,6 +2926,7 @@ test("admin loads with no jsDelivr, CSP, console, or unused preload warnings", a
   expect(vendor).toMatch(/^\/assets\/vendor\/supabase-js-2\.120\.1\.min\.js\?v=[a-f0-9]{10}$/);
   await page.waitForTimeout(3500);
   expect(net.jsdelivr).toEqual([]);
+  expect(net.sentry).toEqual([]);
   expect(net.csp).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -2957,6 +2960,7 @@ test.describe("stale monitor banner at 390px", () => {
     await expect(page.locator("#mc-monitor-stale")).toBeHidden();
     await page.waitForTimeout(3500);
     expect(net.jsdelivr).toEqual([]);
+    expect(net.sentry).toEqual([]);
     expect(net.csp).toEqual([]);
     expect(errors).toEqual([]);
   });
