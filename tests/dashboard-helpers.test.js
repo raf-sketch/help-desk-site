@@ -82,6 +82,29 @@ test("formatBrisbane uses Australia/Brisbane and en-AU", () => {
   assert.equal(hd.formatBrisbane("2026-06-15T14:30:00.000Z"), "16 June 2026, 12:30 am");
 });
 
+test("formatMonitorCheck uses Brisbane AEST and a missing-check fallback", () => {
+  assert.equal(hd.formatMonitorCheck(null), "No automated checks recorded yet");
+  assert.equal(hd.formatMonitorCheck(""), "No automated checks recorded yet");
+  assert.equal(hd.formatMonitorCheck("nope"), "No automated checks recorded yet");
+  assert.equal(hd.formatMonitorCheck("2026-12-20T02:05:00.000Z"), "20 Dec 2026, 12:05 pm AEST");
+  assert.equal(hd.formatMonitorCheck("2026-12-20T04:05:00.000Z"), "20 Dec 2026, 2:05 pm AEST");
+});
+
+test("monitorStaleState treats a missing flag as fresh and builds the stale warning", () => {
+  assert.equal(hd.monitorStaleState(null).stale, false);
+  assert.equal(hd.monitorStaleState({}).stale, false);
+  assert.equal(hd.monitorStaleState({ monitor_stale: false, last_check_at: "2026-12-20T02:05:00.000Z" }).stale, false);
+  const stale = hd.monitorStaleState({ monitor_stale: true, last_check_at: "2026-12-20T02:05:00.000Z" });
+  assert.equal(stale.stale, true);
+  assert.equal(stale.lastCheckLabel, "20 Dec 2026, 12:05 pm AEST");
+  assert.match(stale.message, /Automated uptime checks are stale \(>15 min\)/);
+  assert.match(stale.message, /paused or missing the Vault secret/);
+  assert.match(stale.message, /20 Dec 2026, 12:05 pm AEST/);
+  const missing = hd.monitorStaleState({ monitor_stale: true, last_check_at: null });
+  assert.equal(missing.lastCheckLabel, "No automated checks recorded yet");
+  assert.match(missing.message, /No automated checks recorded yet/);
+});
+
 test("owner gating shows decisions only for the owner role", () => {
   assert.equal(hd.canDecideHandoff("owner"), true);
   assert.equal(hd.canDecideHandoff("agent"), false);

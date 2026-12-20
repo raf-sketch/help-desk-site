@@ -2192,8 +2192,22 @@ function syncBrain(){
  missionBrain.setGraph(graph, missionFilter);
  missionBrain.setRunning(view==="mission"&&missionView==="brain"&&missionMotionWanted);
 }
+function paintMonitorStale(summary){
+ var banner=$("mc-monitor-stale");
+ if(!banner)return;
+ var state=hd.monitorStaleState(summary);
+ banner.textContent="";
+ if(!state.stale){
+  banner.classList.add("hide");
+  return;
+ }
+ banner.appendChild(el("strong", "Automated uptime checks are stale"));
+ banner.appendChild(el("p", state.message));
+ banner.classList.remove("hide");
+}
 function paintMission(model){
  missionModel=model;
+ paintMonitorStale(model&&model.summary);
  paintMissionKpis(model);
  paintMissionFeed(model);
  var stamp=mg.formatClock(model.summary&&model.summary.generated_at);

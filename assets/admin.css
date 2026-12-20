@@ -1,14 +1,14 @@
 /* Arke Help staff dashboard. Visual system only. DOM ids and behaviour stay in the page script. */
 @font-face {
   font-family: "Jakarta";
-  src: url("/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2");
+  src: url("/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059") format("woff2");
   font-weight: 200 800;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "InterV";
-  src: url("/assets/fonts/inter-latin-wght-normal.woff2") format("woff2");
+  src: url("/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3") format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -609,6 +609,25 @@ td .pill { margin: .1rem 0; }
   padding: .7rem .9rem;
   margin: 0 0 1rem;
 }
+.mc-stale {
+  background: #FFF4D6;
+  border: 2px solid #E0A100;
+  color: var(--amber-ink);
+  border-radius: 12px;
+  padding: .85rem 1rem;
+  margin: 0 0 1rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.mc-stale strong {
+  display: block;
+  font-family: var(--head);
+  font-size: 1.02rem;
+  font-weight: 800;
+  margin: 0 0 .3rem;
+}
+.mc-stale p { margin: 0; }
 .kv { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: .35rem .75rem; margin: 0 0 1rem; }
 .kv dt { color: var(--mute); font-size: .85rem; }
 .kv dd { margin: 0; overflow-wrap: anywhere; }

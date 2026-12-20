@@ -184,13 +184,13 @@ async function openDashboard(page, over, path, expectApp, options) {
     const request = route.request();
     const url = request.url();
     if (url.includes("supabase.co")) return route.abort();
-    if (url.includes("@supabase/supabase-js")) {
+    if (url.includes("@supabase/supabase-js") || url.includes("/assets/vendor/supabase-js-")) {
       return route.fulfill({ status: 200, contentType: "text/javascript", body: mockJs });
     }
     if (request.resourceType() === "document") {
       const response = await route.fetch();
       const body = (await response.text()).replace(
-        /(<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@[^"]+")[^>]*>/,
+        /(<script src="\/assets\/vendor\/supabase-js-[^"]+")[^>]*>/,
         "$1>"
       );
       return route.fulfill({ status: response.status(), contentType: "text/html", body });
@@ -831,14 +831,14 @@ test("the admin content security policy lists the pinned script and the lock-dow
   expect(csp).toContain("default-src 'self'");
   expect(csp).toContain("object-src 'none'");
   expect(csp).toContain("base-uri 'none'");
-  expect(csp).toContain("script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js");
-  expect(csp).not.toMatch(/script-src 'self' https:\/\/cdn\.jsdelivr\.net;/);
+  expect(csp).toContain("script-src 'self'");
+  expect(csp).not.toContain("cdn.jsdelivr.net");
   expect(csp).toContain("connect-src 'self' https://otzizwvltiiaaimjnwzd.supabase.co wss://otzizwvltiiaaimjnwzd.supabase.co");
   expect(csp).not.toContain("frame-ancestors");
   expect(csp).toContain("style-src 'self' 'unsafe-inline'");
   await expect(page.locator("html")).toHaveCSS("display", "block");
   const firstScript = await page.locator("head script").first().getAttribute("src");
-  expect(firstScript).toBe("frame-guard.js");
+  expect(firstScript).toMatch(/^frame-guard\.js\?v=[a-f0-9]{10}$/);
 });
 
 test("services overview groups tiles and filters needs attention", async ({ page }) => {
@@ -2303,8 +2303,27 @@ function watchPage(page) {
   page.on("pageerror", (err) => errors.push(String(err)));
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(msg.text());
+    if (/preload/i.test(msg.text()) && /not used|unused/i.test(msg.text())) errors.push(msg.text());
   });
   return errors;
+}
+
+function watchAdminNetwork(page) {
+  const hits = { jsdelivr: [], csp: [] };
+  page.on("request", (req) => {
+    if (req.url().includes("cdn.jsdelivr.net")) hits.jsdelivr.push(req.url());
+  });
+  page.on("console", (msg) => {
+    const text = msg.text();
+    if (/content security policy|csp/i.test(text) && /violat|refus/i.test(text)) hits.csp.push(text);
+  });
+  return hits;
+}
+
+function staleMission(over) {
+  const mission = missionFixture();
+  mission.summary = Object.assign({}, mission.summary, over || {});
+  return mission;
 }
 
 async function shotMission(page, name) {
@@ -2841,6 +2860,104 @@ test.describe("mission control v2 at 390px", () => {
     await page.locator("#v-mission").scrollIntoViewIfNeeded();
     await pauseMission(page);
     await shotMissionV2(page, "mission-v2-390.png");
+    expect(errors).toEqual([]);
+  });
+});
+
+async function expectStaleBanner(page, lastCheckText) {
+  const banner = page.locator("#mc-monitor-stale");
+  await expect(banner).toBeVisible();
+  await expect(banner).toHaveAttribute("role", "alert");
+  await expect(banner).toContainText("Automated uptime checks are stale");
+  await expect(banner).toContainText(">15 min");
+  await expect(banner).toContainText("paused or missing the Vault secret");
+  await expect(banner).toContainText(lastCheckText);
+}
+
+test("stale monitor banner shows Brisbane time across Mission Control views", async ({ page }) => {
+  const errors = watchPage(page);
+  const net = watchAdminNetwork(page);
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await openDashboard(page, {
+    mission: staleMission({ monitor_stale: true, last_check_at: "2026-12-20T02:05:00.000Z" }),
+    services: phaseServices()
+  }, null, true, { home: true });
+  await expectStaleBanner(page, "20 Dec 2026, 12:05 pm AEST");
+  await page.locator("#mc-tab-wallboard").click();
+  await expect(page.locator("#mc-panel-wallboard")).toBeVisible();
+  await expectStaleBanner(page, "20 Dec 2026, 12:05 pm AEST");
+  await page.locator("#mc-tab-flow").click();
+  await expect(page.locator("#mc-panel-flow")).toBeVisible();
+  await expectStaleBanner(page, "20 Dec 2026, 12:05 pm AEST");
+  await page.waitForTimeout(3500);
+  expect(net.jsdelivr).toEqual([]);
+  expect(net.csp).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("stale monitor banner falls back when last_check_at is missing and hides when fresh", async ({ page }) => {
+  const errors = watchPage(page);
+  await openDashboard(page, {
+    mission: staleMission({ monitor_stale: true, last_check_at: null })
+  }, null, true, { home: true });
+  await expectStaleBanner(page, "No automated checks recorded yet");
+  await page.evaluate(() => {
+    window.__hdMock.mission.summary.monitor_stale = false;
+    window.__hdMock.mission.summary.last_check_at = "2026-12-20T02:05:00.000Z";
+  });
+  await page.locator("nav").getByRole("button", { name: "Mission Control" }).click();
+  await expect(page.locator("#mc-monitor-stale")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("missing monitor_stale stays hidden for older mission payloads", async ({ page }) => {
+  await openDashboard(page, { mission: missionFixture() }, null, true, { home: true });
+  await expect(page.locator("#mc-monitor-stale")).toBeHidden();
+});
+
+test("admin loads with no jsDelivr, CSP, console, or unused preload warnings", async ({ page }) => {
+  const errors = watchPage(page);
+  const net = watchAdminNetwork(page);
+  await openDashboard(page, { mission: missionFixture() }, null, true, { home: true });
+  await expect(page.locator("#v-mission")).toBeVisible();
+  const vendor = await page.locator("script[src*='supabase-js-']").getAttribute("src");
+  expect(vendor).toMatch(/^\/assets\/vendor\/supabase-js-2\.120\.1\.min\.js\?v=[a-f0-9]{10}$/);
+  await page.waitForTimeout(3500);
+  expect(net.jsdelivr).toEqual([]);
+  expect(net.csp).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test.describe("stale monitor banner at 390px", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("the amber warning stays readable without horizontal overflow", async ({ page }) => {
+    const errors = watchPage(page);
+    const net = watchAdminNetwork(page);
+    await openDashboard(page, {
+      mission: staleMission({ monitor_stale: true, last_check_at: "2026-12-20T02:05:00.000Z" })
+    }, null, true, { home: true });
+    await expectStaleBanner(page, "20 Dec 2026, 12:05 pm AEST");
+    await expectNoOverflow(page);
+    await page.locator("#mc-tab-wallboard").click();
+    await expectStaleBanner(page, "20 Dec 2026, 12:05 pm AEST");
+    await expectNoOverflow(page);
+    await page.locator("#mc-tab-flow").click();
+    await expectStaleBanner(page, "20 Dec 2026, 12:05 pm AEST");
+    await expectNoOverflow(page);
+    await page.evaluate(() => {
+      window.__hdMock.mission.summary.last_check_at = null;
+    });
+    await showNav(page, "Mission Control");
+    await expectStaleBanner(page, "No automated checks recorded yet");
+    await expectNoOverflow(page);
+    await page.evaluate(() => {
+      window.__hdMock.mission.summary.monitor_stale = false;
+    });
+    await showNav(page, "Mission Control");
+    await expect(page.locator("#mc-monitor-stale")).toBeHidden();
+    await page.waitForTimeout(3500);
+    expect(net.jsdelivr).toEqual([]);
+    expect(net.csp).toEqual([]);
     expect(errors).toEqual([]);
   });
 });

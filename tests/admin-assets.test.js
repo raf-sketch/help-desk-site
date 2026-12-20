@@ -1,0 +1,42 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+
+const root = path.join(__dirname, "..");
+const html = fs.readFileSync(path.join(root, "admin/index.html"), "utf8");
+
+function hash10(rel) {
+  return crypto.createHash("sha256").update(fs.readFileSync(path.join(root, rel))).digest("hex").slice(0, 10);
+}
+
+test("admin page self-hosts the pinned supabase bundle and drops jsDelivr from CSP", () => {
+  assert.equal(html.includes("cdn.jsdelivr.net"), false);
+  assert.match(html, /script-src 'self';/);
+  assert.match(html, /\/assets\/vendor\/supabase-js-2\.120\.1\.min\.js\?v=[a-f0-9]{10}/);
+  assert.match(html, /integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21\+ooyn1d4\/w2k41CctUzs4Fn9o3nO11RE7"/);
+  assert.equal(fs.existsSync(path.join(root, "assets/vendor/supabase-js-2.120.1.min.js")), true);
+});
+
+test("admin scripts and stylesheets use content-hash cache busting and matching preloads", () => {
+  const assets = [
+    ["assets/admin.css", "/assets/admin.css"],
+    ["assets/vendor/supabase-js-2.120.1.min.js", "/assets/vendor/supabase-js-2.120.1.min.js"],
+    ["admin/frame-guard.js", "frame-guard.js"],
+    ["admin/dashboard-helpers.js", "dashboard-helpers.js"],
+    ["admin/mission-graph.js", "mission-graph.js"],
+    ["admin/mission-canvas.js", "mission-canvas.js"],
+    ["admin/mission-wallboard.js", "mission-wallboard.js"],
+    ["admin/mission-flow.js", "mission-flow.js"],
+    ["admin/dashboard.js", "dashboard.js"]
+  ];
+  assets.forEach(([rel, href]) => {
+    const token = hash10(rel);
+    assert.match(html, new RegExp(href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\?v=" + token));
+  });
+  assert.match(html, new RegExp('rel="preload" href="/assets/admin\\.css\\?v=' + hash10("assets/admin.css") + '" as="style"'));
+  assert.match(html, new RegExp('rel="preload" href="/assets/vendor/supabase-js-2\\.120\\.1\\.min\\.js\\?v=' + hash10("assets/vendor/supabase-js-2.120.1.min.js") + '" as="script"'));
+  assert.match(html, new RegExp('rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal\\.woff2\\?v=' + hash10("assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2") + '" as="font"'));
+  assert.match(html, new RegExp('rel="preload" href="/assets/fonts/inter-latin-wght-normal\\.woff2\\?v=' + hash10("assets/fonts/inter-latin-wght-normal.woff2") + '" as="font"'));
+});
