@@ -611,7 +611,9 @@
       open_tickets: pick("open_tickets"),
       open_work_items: pick("open_work_items"),
       overdue_work_items: pick("overdue_work_items"),
-      generated_at: src.generated_at || new Date(now).toISOString()
+      generated_at: src.generated_at || new Date(now).toISOString(),
+      monitor_stale: src.monitor_stale === true,
+      last_check_at: src.last_check_at == null || src.last_check_at === "" ? null : src.last_check_at
     };
   }
 

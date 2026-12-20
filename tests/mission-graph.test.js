@@ -142,6 +142,33 @@ test("bot and service nodes are extracted with role colours and health", () => {
   assert.equal(graph.nodes.filter((node) => node.kind === "bot" && node.label === "ELON").length, 1);
   assert.ok(graph.kpis.find((item) => item.label === "Overdue work items").value === 2);
   assert.equal(graph.summary.generated_at, "2026-12-18T01:40:00.000Z");
+  assert.equal(graph.summary.monitor_stale, false);
+  assert.equal(graph.summary.last_check_at, null);
+});
+
+test("mission summary keeps monitor_stale and last_check_at from the payload", () => {
+  const stale = model({
+    summary: {
+      healthy: 1,
+      degraded: 0,
+      down: 1,
+      paused: 1,
+      no_url: 0,
+      active_bots_24h: 3,
+      movements_24h: 3,
+      open_tickets: 4,
+      open_work_items: 3,
+      overdue_work_items: 2,
+      generated_at: "2026-12-18T01:40:00.000Z",
+      monitor_stale: true,
+      last_check_at: "2026-12-20T02:05:00.000Z"
+    }
+  });
+  assert.equal(stale.summary.monitor_stale, true);
+  assert.equal(stale.summary.last_check_at, "2026-12-20T02:05:00.000Z");
+  const missing = model({ summary: { generated_at: "2026-12-18T01:40:00.000Z" } });
+  assert.equal(missing.summary.monitor_stale, false);
+  assert.equal(missing.summary.last_check_at, null);
 });
 
 test("edges are deduped for both directions and repeated service links", () => {

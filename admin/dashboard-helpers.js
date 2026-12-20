@@ -120,6 +120,44 @@
     return brisbaneFmt.format(d);
   }
 
+  var monitorCheckFmt = new Intl.DateTimeFormat("en-AU", {
+    timeZone: "Australia/Brisbane",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true
+  });
+
+  function formatMonitorCheck(value) {
+    if (value == null || value === "") return "No automated checks recorded yet";
+    var d = value instanceof Date ? value : new Date(value);
+    if (isNaN(d.getTime())) return "No automated checks recorded yet";
+    var bag = {};
+    monitorCheckFmt.formatToParts(d).forEach(function (part) {
+      bag[part.type] = part.value;
+    });
+    var hour = String(Number(bag.hour));
+    var minute = bag.minute || "";
+    var period = String(bag.dayPeriod || "").toLowerCase();
+    if (!bag.day || !bag.month || !bag.year || !hour || !minute || !period) {
+      return "No automated checks recorded yet";
+    }
+    return bag.day + " " + bag.month + " " + bag.year + ", " + hour + ":" + minute + " " + period + " AEST";
+  }
+
+  function monitorStaleState(summary) {
+    var src = summary && typeof summary === "object" && !Array.isArray(summary) ? summary : {};
+    var stale = src.monitor_stale === true;
+    var lastCheckLabel = formatMonitorCheck(src.last_check_at);
+    return {
+      stale: stale,
+      lastCheckLabel: lastCheckLabel,
+      message: "Automated uptime checks are stale (>15 min) and may be paused or missing the Vault secret. Last check: " + lastCheckLabel + "."
+    };
+  }
+
   function isChat(ticket) {
     return String((ticket && ticket.channel) || "").toLowerCase() === "chat";
   }
@@ -1513,6 +1551,8 @@
     RPC_ERRORS: RPC_ERRORS,
     WITH_BOT: WITH_BOT,
     formatBrisbane: formatBrisbane,
+    formatMonitorCheck: formatMonitorCheck,
+    monitorStaleState: monitorStaleState,
     isChat: isChat,
     countModel: countModel,
     isAssignedToMe: isAssignedToMe,
