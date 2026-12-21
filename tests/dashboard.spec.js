@@ -177,12 +177,42 @@ async function openDashboard(page, over, path, expectApp, options) {
   page.on("request", (req) => {
     if (req.url().includes("supabase.co")) hits.push(req.url());
   });
-  await page.addInitScript((initial) => {
-    window.__hdMock = initial;
-  }, dashboardState(over));
+  const initial = dashboardState(over);
+  await page.addInitScript((mockState) => {
+    window.__hdMock = mockState;
+  }, initial);
   await page.route("**/*", async (route) => {
     const request = route.request();
     const url = request.url();
+    if (url.includes("/functions/v1/staff-attachment-url")) {
+      let body = {};
+      try { body = request.postDataJSON() || {}; } catch (err) { body = {}; }
+      if (initial.failAttachmentUrl) {
+        return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "server" }) });
+      }
+      const attachment = (initial.ticketAttachments || []).filter((row) => row.id === body.attachment_id)[0];
+      const filename = (attachment && attachment.original_filename) || "file";
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true,
+          url: "https://otzizwvltiiaaimjnwzd.supabase.co/storage/v1/object/sign/ticket-attachments/" + encodeURIComponent(filename) + "?token=test",
+          filename: filename,
+          mime_type: (attachment && attachment.mime_type) || "application/octet-stream",
+          size_bytes: (attachment && attachment.size_bytes) || 0,
+          expires_in: 60
+        })
+      });
+    }
+    if (url.includes("/storage/v1/object/sign/ticket-attachments/")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/octet-stream",
+        headers: { "Content-Disposition": "attachment; filename=\"download\"" },
+        body: "file"
+      });
+    }
     if (url.includes("supabase.co")) return route.abort();
     if (url.includes("@supabase/supabase-js") || url.includes("/assets/vendor/supabase-js-")) {
       return route.fulfill({ status: 200, contentType: "text/javascript", body: mockJs });
@@ -3216,4 +3246,200 @@ test.describe("non-owner my jobs at 390px", () => {
     await expect(page.locator("nav").getByRole("button", { name: "Mission Control" })).toHaveCount(0);
     await expect(page.locator("nav").getByRole("button", { name: /^My jobs/ })).toBeVisible();
   });
+});
+
+const TINY_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+const TINY_PDF = Buffer.from("%PDF-1.1\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+
+const publicTurnstileStub = `
+window.turnstile = {
+  render: function (el) {
+    var node = typeof el === "string" ? document.querySelector(el) : el;
+    if (node && !node.querySelector('[name="cf-turnstile-response"]')) {
+      var input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "cf-turnstile-response";
+      input.value = "test-token";
+      node.appendChild(input);
+    }
+    return "stub";
+  },
+  reset: function () {}
+};
+`;
+
+async function stubPublicTurnstile(page) {
+  await page.route("https://challenges.cloudflare.com/**", async (route) => {
+    if (route.request().resourceType() === "script") {
+      await route.fulfill({ status: 200, contentType: "application/javascript", body: publicTurnstileStub });
+      return;
+    }
+    await route.fulfill({ status: 204, body: "" });
+  });
+}
+
+async function fillPublicTicket(page) {
+  await page.locator("#site").fill("Aliquot");
+  await page.locator("#role").selectOption("patient");
+  await page.locator("#type").selectOption("login");
+  await page.locator("#msg").fill("Need help signing in today");
+  await page.locator("#email").fill("alex@example.com");
+}
+
+test("public ticket form accepts PNG and PDF attachments and submits multipart", async ({ page }) => {
+  await stubPublicTurnstile(page);
+  const submits = [];
+  await page.route("**/submit-ticket", async (route) => {
+    const request = route.request();
+    submits.push({
+      contentType: request.headers()["content-type"] || "",
+      body: request.postDataBuffer()
+    });
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true, number: "HD-ALI-099", attachments_count: 2 })
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator("#attachments")).toHaveAttribute("accept", ".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf");
+  await expect(page.locator("#attach-help")).toContainText("Up to 3 files");
+  await expect(page.locator("#attach-help")).toContainText("Do not attach passwords, PINs or health details");
+  await page.locator("#attachments").setInputFiles([
+    { name: "shot.png", mimeType: "image/png", buffer: TINY_PNG },
+    { name: "notes.pdf", mimeType: "application/pdf", buffer: TINY_PDF }
+  ]);
+  await expect(page.locator("#attach-list")).toContainText("shot.png");
+  await expect(page.locator("#attach-list")).toContainText("notes.pdf");
+  await expect(page.locator("#attach-list")).toContainText("PDF");
+  await expect(page.locator("#attach-list img")).toHaveCount(1);
+  await expect(page.locator("#attach-list img")).toHaveAttribute("src", /^data:image\/png/);
+  await fillPublicTicket(page);
+  await page.locator("#send").click();
+  await expect(page.locator("#tnum")).toHaveText("HD-ALI-099");
+  expect(submits).toHaveLength(1);
+  expect(submits[0].contentType).toMatch(/^multipart\/form-data;/);
+  const payload = submits[0].body.toString("latin1");
+  expect(payload).toContain('name="attachments"');
+  expect(payload).toContain("shot.png");
+  expect(payload).toContain("notes.pdf");
+  expect(payload).toContain('name="site"');
+  expect(payload).toContain('name="turnstile_token"');
+});
+
+test("public ticket form rejects SVG oversized and extra files and can remove a file", async ({ page }) => {
+  await stubPublicTurnstile(page);
+  await page.goto("/");
+  await page.locator("#attachments").setInputFiles({ name: "icon.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg></svg>") });
+  await expect(page.locator("#e-attachments")).toHaveText("Only PNG, JPEG, WebP and PDF files are allowed.");
+  await expect(page.locator("#attach-list li")).toHaveCount(0);
+  await page.locator("#attachments").setInputFiles({
+    name: "huge.png",
+    mimeType: "image/png",
+    buffer: Buffer.alloc(5 * 1024 * 1024 + 1, 1)
+  });
+  await expect(page.locator("#e-attachments")).toHaveText("Each file must be 5 MB or smaller.");
+  await page.locator("#attachments").setInputFiles([
+    { name: "a.png", mimeType: "image/png", buffer: TINY_PNG },
+    { name: "b.png", mimeType: "image/png", buffer: TINY_PNG },
+    { name: "c.png", mimeType: "image/png", buffer: TINY_PNG },
+    { name: "d.png", mimeType: "image/png", buffer: TINY_PNG }
+  ]);
+  await expect(page.locator("#attach-list li")).toHaveCount(3);
+  await expect(page.locator("#e-attachments")).toHaveText("You can attach up to 3 files.");
+  await page.getByRole("button", { name: "Remove a.png" }).click();
+  await expect(page.locator("#attach-list")).not.toContainText("a.png");
+  await expect(page.locator("#attach-list li")).toHaveCount(2);
+});
+
+test("public ticket form keeps JSON submit when no files are attached", async ({ page }) => {
+  await stubPublicTurnstile(page);
+  const submits = [];
+  await page.route("**/submit-ticket", async (route) => {
+    const request = route.request();
+    submits.push({
+      contentType: request.headers()["content-type"] || "",
+      body: request.postDataJSON()
+    });
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true, number: "HD-ALI-100" })
+    });
+  });
+  await page.goto("/");
+  await fillPublicTicket(page);
+  await page.locator("#send").click();
+  await expect(page.locator("#tnum")).toHaveText("HD-ALI-100");
+  expect(submits[0].contentType).toContain("application/json");
+  expect(submits[0].body.site).toBe("Aliquot");
+});
+
+test("public ticket form shows the attachments field error from the API", async ({ page }) => {
+  await stubPublicTurnstile(page);
+  await page.route("**/submit-ticket", async (route) => {
+    await route.fulfill({
+      status: 400,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "validation", fields: { attachments: "too_large" } })
+    });
+  });
+  await page.goto("/");
+  await page.locator("#attachments").setInputFiles({ name: "shot.png", mimeType: "image/png", buffer: TINY_PNG });
+  await fillPublicTicket(page);
+  await page.locator("#send").click();
+  await expect(page.locator("#e-attachments")).toHaveText("Each file must be 5 MB or smaller.");
+  await expect(page.locator("#err")).toBeVisible();
+});
+
+test("ticket drawer lists attachments and downloads through staff-attachment-url", async ({ page }) => {
+  const downloads = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/functions/v1/staff-attachment-url")) {
+      downloads.push({
+        authorization: req.headers().authorization || "",
+        body: req.postDataJSON()
+      });
+    }
+  });
+  await openDashboard(page, {
+    ticketAttachments: [
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        ticket_id: "t1",
+        original_filename: "<b>shot.png</b>",
+        mime_type: "image/png",
+        size_bytes: 2048,
+        created_at: "2026-12-16T00:50:00.000Z"
+      },
+      {
+        id: "22222222-2222-4222-8222-222222222222",
+        ticket_id: "t1",
+        original_filename: "notes.pdf",
+        mime_type: "application/pdf",
+        size_bytes: 4096,
+        created_at: "2026-12-16T00:51:00.000Z"
+      }
+    ]
+  });
+  await page.getByRole("cell", { name: "HD-ALI-001" }).click();
+  await expect(page.locator("#dtitle")).toContainText("HD-ALI-001");
+  await expect(page.locator("#tattach")).toContainText("<b>shot.png</b>");
+  await expect(page.locator("#tattach")).toContainText("PNG");
+  await expect(page.locator("#tattach")).toContainText("2 KB");
+  await expect(page.locator("#tattach")).toContainText("notes.pdf");
+  await expect(page.locator("#tattach")).toContainText("PDF");
+  await expect(page.locator("#tattach b")).toHaveCount(0);
+  await page.getByRole("button", { name: "Download <b>shot.png</b>" }).click();
+  await expect.poll(() => downloads.length).toBe(1);
+  expect(downloads[0].authorization).toBe("Bearer test-access-token");
+  expect(downloads[0].body).toEqual({ attachment_id: "11111111-1111-4111-8111-111111111111" });
+});
+
+test("ticket drawer still opens when ticket attachments fail to load", async ({ page }) => {
+  await openDashboard(page, { failTicketAttachments: true });
+  await page.getByRole("cell", { name: "HD-ALI-001" }).click();
+  await expect(page.locator("#dtitle")).toContainText("HD-ALI-001");
+  await expect(page.locator("#detail")).not.toHaveClass(/\boff\b/);
+  await expect(page.locator("#tattach")).toContainText("Could not load ticket attachments.");
 });

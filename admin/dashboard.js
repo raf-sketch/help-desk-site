@@ -409,7 +409,7 @@ async function openTicket(t){
  $("dbody").textContent=t.body||"(no message to show)";
  $("dflags").textContent=(t.redaction_flags&&t.redaction_flags.length?"Redaction flags: "+t.redaction_flags.join(", ")+". ":"")+(t.page_path?"Page: "+t.page_path:"");
  $("dtext").value="";$("dmsg").textContent="";$("smsg").textContent="";$("amsg").textContent="";
- paintAssignee(t);paintReplyButtons(t);resetHandoffForm(t);loadAssignment(t.id);loadHandoffs(t.id);loadTimeline(t.id);loadHandoffEvents({ticketId:t.id},$("hevents"));loadAttachments({ticketId:t.id},$("tfiles"),$("tmsg"));
+ paintAssignee(t);paintReplyButtons(t);resetHandoffForm(t);loadAssignment(t.id);loadHandoffs(t.id);loadTimeline(t.id);loadHandoffEvents({ticketId:t.id},$("hevents"));loadTicketAttachments(t.id);loadAttachments({ticketId:t.id},$("tfiles"),$("tmsg"));
  $("detail").classList.remove("off");$("scrim").classList.remove("hide");$("detail").focus();
  if(canWrite()){
   var r=await sb.from("reply_drafts").select("id,channel,body,updated_at").eq("ticket_id",t.id).eq("author_id",me.id).maybeSingle();
@@ -1383,6 +1383,69 @@ async function sendWorkHandoff(){
  $("whstep").value="1"; $("whparent").value="";
  $("whmsg").textContent="Handoff queued.";
  loadWorkHandoffs(id); loadCounts();
+}
+async function loadTicketAttachments(ticketId){
+ var box=$("tattach");
+ if(!box)return;
+ box.textContent="";
+ try{
+  var r=await sb.from("ticket_attachments").select(hd.TICKET_ATTACHMENT_SELECT).eq("ticket_id", ticketId).order("created_at", { ascending: true });
+  if(!current||current.id!==ticketId)return;
+  if(r.error){box.appendChild(el("p","Could not load ticket attachments.","note")); return}
+  var rows=hd.ticketAttachmentRows(r.data);
+  if(!rows.length){box.appendChild(el("p","No ticket attachments.","note")); return}
+  rows.forEach(function(row){
+   var line=el("div", null, "tattach-row");
+   line.appendChild(el("span", row.name, "tattach-name"));
+   line.appendChild(el("span", row.badge, "badge"));
+   line.appendChild(el("span", row.sizeLabel, "tattach-size"));
+   var btn=el("button", "Download", "btn sec");
+   btn.type="button";
+   btn.setAttribute("aria-label", "Download "+row.name);
+   var status=el("span", "", "tattach-err");
+   status.hidden=true;
+   btn.addEventListener("click", function(){downloadTicketAttachment(row, btn, status)});
+   line.appendChild(btn);
+   line.appendChild(status);
+   box.appendChild(line);
+  });
+ }catch(e){
+  if(!current||current.id!==ticketId)return;
+  box.textContent="";
+  box.appendChild(el("p","Could not load ticket attachments.","note"));
+ }
+}
+async function downloadTicketAttachment(row, btn, status){
+ if(!row||!row.id)return;
+ var original=btn.textContent;
+ btn.disabled=true;btn.textContent="Downloading...";
+ if(status){status.hidden=true;status.textContent="";}
+ try{
+  var sess=await sb.auth.getSession();
+  var token=sess&&sess.data&&sess.data.session&&sess.data.session.access_token;
+  if(!token){throw new Error("missing session")}
+  var res=await fetch(hd.staffAttachmentUrl(SB_URL),{
+   method:"POST",
+   headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+   body:JSON.stringify({attachment_id:row.id})
+  });
+  var json=await res.json().catch(function(){return {};});
+  var url=json&&hd.staffSignedDownloadUrl(SB_URL, json.url);
+  if(res.status!==200||!json||json.ok!==true||!url){throw new Error("download failed")}
+  var a=document.createElement("a");
+  a.href=url;
+  a.download=row.name||json.filename||"attachment";
+  a.rel="noopener noreferrer";
+  a.style.display="none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  btn.textContent="Download";
+ }catch(e){
+  btn.textContent=original;
+  if(status){status.hidden=false;status.textContent="Could not download this file.";}
+ }
+ btn.disabled=false;
 }
 async function loadAttachments(target, box, msg){
  if(!box)return;

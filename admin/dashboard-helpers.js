@@ -710,6 +710,62 @@
     return { p_ticket_id: src.ticketId || null, p_work_item_id: src.workItemId || null };
   }
 
+  var TICKET_ATTACHMENT_SELECT = "id, ticket_id, original_filename, mime_type, size_bytes, created_at";
+  var TICKET_ATTACHMENT_BADGES = {
+    "image/png": "PNG",
+    "image/jpeg": "JPEG",
+    "image/webp": "WebP",
+    "application/pdf": "PDF"
+  };
+
+  function displayAttachmentName(name) {
+    return String(name == null ? "" : name);
+  }
+
+  function formatFileSize(bytes) {
+    var n = Number(bytes);
+    if (!isFinite(n) || n < 0) return "0 B";
+    if (n < 1024) return Math.round(n) + " B";
+    if (n < 1024 * 1024) {
+      var kb = n / 1024;
+      return (kb >= 10 ? Math.round(kb) : Math.round(kb * 10) / 10) + " KB";
+    }
+    var mb = n / (1024 * 1024);
+    return (mb >= 10 ? Math.round(mb) : Math.round(mb * 10) / 10) + " MB";
+  }
+
+  function ticketAttachmentBadge(mime) {
+    return TICKET_ATTACHMENT_BADGES[String(mime || "")] || "File";
+  }
+
+  function ticketAttachmentRows(data) {
+    return asRows(data).map(function (row) {
+      var src = row || {};
+      return {
+        id: src.id || "",
+        ticketId: src.ticket_id || "",
+        name: displayAttachmentName(src.original_filename || "File"),
+        mime: src.mime_type || "",
+        badge: ticketAttachmentBadge(src.mime_type),
+        size: src.size_bytes,
+        sizeLabel: formatFileSize(src.size_bytes),
+        createdAt: src.created_at || ""
+      };
+    }).filter(function (row) { return !!row.id; });
+  }
+
+  function staffAttachmentUrl(base) {
+    var root = String(base || "").replace(/\/+$/, "");
+    return root + "/functions/v1/staff-attachment-url";
+  }
+
+  function staffSignedDownloadUrl(base, value) {
+    var url = httpsUrl(value);
+    var prefix = String(base || "").replace(/\/+$/, "") + "/storage/v1/";
+    if (!url || url.indexOf(prefix) !== 0) return "";
+    return url;
+  }
+
   function workloadRows(data) {
     return asRows(data).map(function (row) {
       var src = row || {};
@@ -1682,6 +1738,13 @@
     validateAttachment: validateAttachment,
     registerAttachmentArgs: registerAttachmentArgs,
     listAttachmentsArgs: listAttachmentsArgs,
+    TICKET_ATTACHMENT_SELECT: TICKET_ATTACHMENT_SELECT,
+    displayAttachmentName: displayAttachmentName,
+    formatFileSize: formatFileSize,
+    ticketAttachmentBadge: ticketAttachmentBadge,
+    ticketAttachmentRows: ticketAttachmentRows,
+    staffAttachmentUrl: staffAttachmentUrl,
+    staffSignedDownloadUrl: staffSignedDownloadUrl,
     workloadRows: workloadRows,
     listReleasesArgs: listReleasesArgs,
     validateRelease: validateRelease,

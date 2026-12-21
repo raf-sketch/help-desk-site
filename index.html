@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Contact us | Arke Help</title>
 <meta name="description" content="Contact Arke Online Support.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-SpTEzfEX119H2w0MozaTpd5WYPZ5mZwYdXSMMjkI4Do=' https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://challenges.cloudflare.com https://otzizwvltiiaaimjnwzd.supabase.co https://*.ingest.us.sentry.io; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-IvQaB5H+TpL+Zp8cdhW726igHFRdtsa0iRbd2Wdmy40=' https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://challenges.cloudflare.com https://otzizwvltiiaaimjnwzd.supabase.co https://*.ingest.us.sentry.io; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:">
 <link rel="stylesheet" href="/assets/arke.css">
 <script src="/assets/sentry-config.js?v=9e34349f6e"></script>
 <script src="/assets/sentry-reporter.js?v=83886cc880"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+<script src="/assets/ticket-attachments.js"></script>
 </head>
 <body>
 <header class="top"><div class="bar"><a class="brand" href="/"><svg class="mark" viewBox="0 0 36 36" width="32" height="32" aria-hidden="true" focusable="false"><path fill="none" stroke="#0A0F1E" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="butt" d="M6.2 32 18 4.2 29.8 32"/><rect x="6.4" y="16.6" width="23.2" height="4.6" rx=".6" fill="#F26A1B"/></svg><span>Arke Help</span></a><nav class="nav" aria-label="Site"><a class="l" href="/" aria-current="page">Support</a><a class="l" href="/faq">FAQ</a><a class="l" href="/privacy">Privacy</a><a class="l staff" href="/admin/?signin=google">Staff sign in</a></nav></div></header>
@@ -41,6 +42,16 @@
 <textarea id="msg" name="message" rows="6" minlength="10" maxlength="2000" required aria-describedby="e-msg msg-count"></textarea>
 <p class="fe" id="e-msg" hidden>Please write at least 10 characters.</p><p class="count" id="msg-count" aria-hidden="true">0 / 2000</p></div>
 <div class="warn full"><strong>Do not include passwords, PINs or health details.</strong> We will never ask for them. Personal details such as email addresses, phone numbers and ID numbers typed into the message are automatically removed.</div>
+<div class="f full">
+<label for="attachments">Screenshots or files <span class="opt">(optional)</span></label>
+<div class="drop" id="dropzone">
+<input id="attachments" name="attachments" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf" multiple aria-describedby="attach-help e-attachments">
+<p class="drop-title">Drop files here or choose files</p>
+<p class="note" id="attach-help">Up to 3 files. PNG, JPEG, WebP or PDF only. Max 5 MB per file. Do not attach passwords, PINs or health details.</p>
+</div>
+<p class="fe" id="e-attachments" hidden role="alert"></p>
+<ul id="attach-list" class="attach-list" hidden></ul>
+</div>
 <div class="f"><label for="name">Your name <span class="opt">(optional, recommended)</span></label>
 <input id="name" name="name" type="text" maxlength="80" autocomplete="name"></div>
 <div class="f"><label for="email">Contact email</label>
@@ -106,9 +117,44 @@ var rules=[["site","e-site",function(v){v=v.trim();return v.length>=2&&v.length<
 function check(r,quiet){var f=document.getElementById(r[0]),e=document.getElementById(r[1]),good=r[2](f.value);
  if(!quiet||good){e.hidden=good;f.classList.toggle("invalid",!good);f.setAttribute("aria-invalid",String(!good));}return good;}
 rules.forEach(function(r){var f=document.getElementById(r[0]);f.addEventListener("blur",function(){check(r,false);});f.addEventListener("input",function(){check(r,true);});f.addEventListener("change",function(){check(r,true);});});
+var files=[],fileInput=document.getElementById("attachments"),drop=document.getElementById("dropzone"),fileErr=document.getElementById("e-attachments"),fileList=document.getElementById("attach-list");
+var attachApi=window.ArkeAttachments;
+function showFileErr(m){fileErr.textContent=m||"";fileErr.hidden=!m;fileInput.classList.toggle("invalid",!!m);fileInput.setAttribute("aria-invalid",String(!!m));}
+function renderFiles(){
+ fileList.textContent="";
+ files.forEach(function(file,idx){
+  var li=document.createElement("li");li.className="attach-item";
+  var thumb=document.createElement("span");thumb.className="attach-thumb";thumb.setAttribute("aria-hidden","true");
+  if(attachApi&&attachApi.isImageMime(file.type)){
+   var img=document.createElement("img");img.className="attach-thumb";img.alt="";
+   var reader=new FileReader();
+   reader.onload=function(){if(typeof reader.result==="string"&&reader.result.indexOf("data:")===0)img.src=reader.result;};
+   reader.readAsDataURL(file);li.appendChild(img);
+  }else{thumb.textContent=attachApi&&attachApi.typeBadge(file.type)?attachApi.typeBadge(file.type):"FILE";li.appendChild(thumb);}
+  var meta=document.createElement("div");meta.className="attach-meta";
+  var nm=document.createElement("span");nm.className="attach-name";nm.textContent=attachApi?attachApi.displayFileName(file.name):String(file.name||"");
+  var sz=document.createElement("span");sz.className="attach-size";sz.textContent=attachApi?attachApi.formatFileSize(file.size):String(file.size||0);
+  meta.appendChild(nm);meta.appendChild(sz);li.appendChild(meta);
+  var rm=document.createElement("button");rm.type="button";rm.className="attach-remove";rm.textContent="Remove";rm.setAttribute("aria-label","Remove "+(file.name||"file"));
+  rm.addEventListener("click",function(){files.splice(idx,1);showFileErr("");renderFiles();fileInput.focus();});
+  li.appendChild(rm);fileList.appendChild(li);
+ });
+ fileList.hidden=!files.length;
+}
+function addFiles(list){
+ if(!attachApi){showFileErr("Attachments are unavailable. Please try again.");return;}
+ var incoming=Array.prototype.slice.call(list||[]);
+ var checkFiles=attachApi.validatePublicFiles(incoming,files);
+ files=checkFiles.files;showFileErr(checkFiles.ok?"":checkFiles.error);renderFiles();
+}
+fileInput.addEventListener("change",function(){addFiles(fileInput.files);fileInput.value="";});
+["dragenter","dragover"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add("over");});});
+["dragleave","drop"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove("over");});});
+drop.addEventListener("drop",function(e){addFiles(e.dataTransfer&&e.dataTransfer.files);});
 form.addEventListener("submit",function(e){
  e.preventDefault();err.hidden=true;
  var first=null;rules.forEach(function(r){if(!check(r,false)&&!first)first=document.getElementById(r[0]);});
+ if(files.length&&attachApi){var ready=attachApi.validatePublicFiles([],files);if(!ready.ok){showFileErr(ready.error);if(!first)first=fileInput;}}
  if(first){first.focus();return;}
  if(!form.checkValidity()){form.reportValidity();return;}
  var tok=form.querySelector('[name="cf-turnstile-response"]');
@@ -117,14 +163,24 @@ form.addEventListener("submit",function(e){
   phone:document.getElementById("phone").value.trim(),website:document.getElementById("website").value,
   page_path:location.pathname,turnstile_token:tok?tok.value:""};
  btn.disabled=true;btn.textContent="Sending...";
- fetch(API_BASE_URL+"/submit-ticket",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)})
- .then(function(r){return r.json().then(function(j){return{s:r.status,j:j};});})
+ var req;
+ if(files.length){
+  var fd=new FormData();
+  Object.keys(payload).forEach(function(k){fd.append(k,payload[k]);});
+  files.forEach(function(file){fd.append("attachments",file);});
+  req=fetch(API_BASE_URL+"/submit-ticket",{method:"POST",body:fd});
+ }else req=fetch(API_BASE_URL+"/submit-ticket",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+ req.then(function(r){return r.json().then(function(j){return{s:r.status,j:j};});})
  .then(function(o){
   if(o.s===200&&o.j.number){
    document.getElementById("tnum").textContent=o.j.number;
    document.getElementById("hw").hidden=!o.j.health_warning;
    form.hidden=true;var ok=document.getElementById("success");ok.hidden=false;ok.scrollIntoView({behavior:"smooth"});ok.focus();
-  }else{err.textContent=MSGS[o.j&&o.j.error]||MSGS.server;err.hidden=false;if(window.turnstile)turnstile.reset("#ts-form");}
+  }else{
+   var attachMsg=o.j&&o.j.fields&&o.j.fields.attachments;
+   if(attachMsg)showFileErr(attachApi?attachApi.attachmentErrorMessage(attachMsg):"Please check your attached files and try again.");
+   err.textContent=MSGS[o.j&&o.j.error]||MSGS.server;err.hidden=false;if(window.turnstile)turnstile.reset("#ts-form");
+  }
  })
  .catch(function(){err.textContent=MSGS.server;err.hidden=false;})
  .then(function(){btn.disabled=false;btn.textContent="Send request";});
