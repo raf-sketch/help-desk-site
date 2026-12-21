@@ -1500,6 +1500,52 @@
     return { personId: value, unassigned: false };
   }
 
+  var OWNER_TABS = ["mission", "jobs", "tickets", "work", "services", "projects", "releases", "chats", "approvals", "with_bot", "workload", "staff"];
+  var STAFF_TABS = ["jobs", "tickets", "work", "services", "projects", "releases", "chats"];
+  var OWNER_ONLY_TABS = ["mission", "workload", "approvals", "with_bot", "staff"];
+  var MY_JOBS_OWNER_SUB = "Work assigned to one person. Owners can still see every service, ticket and project.";
+  var MY_JOBS_SCOPED_SUB = "Tickets, work items and projects assigned to you. Related services and releases appear with those jobs.";
+
+  function isOwnerRole(role) {
+    return role === "owner";
+  }
+
+  function defaultDashboardTab(role) {
+    return isOwnerRole(role) ? "mission" : "jobs";
+  }
+
+  function allowedDashboardTabs(role) {
+    return (isOwnerRole(role) ? OWNER_TABS : STAFF_TABS).slice();
+  }
+
+  function hiddenDashboardTabs(role) {
+    return isOwnerRole(role) ? [] : OWNER_ONLY_TABS.slice();
+  }
+
+  function tabAllowed(role, tab) {
+    var name = String(tab || "").trim();
+    if (!name) return false;
+    return allowedDashboardTabs(role).indexOf(name) >= 0;
+  }
+
+  function resolveDashboardTab(role, requested) {
+    var name = String(requested || "").trim();
+    if (tabAllowed(role, name)) return name;
+    return defaultDashboardTab(role);
+  }
+
+  function myJobsSubtitle(role) {
+    return isOwnerRole(role) ? MY_JOBS_OWNER_SUB : MY_JOBS_SCOPED_SUB;
+  }
+
+  function canAssignJobs(role) {
+    return isOwnerRole(role);
+  }
+
+  function canManageCatalog(role) {
+    return isOwnerRole(role);
+  }
+
   function assignedPillText(row, staff) {
     if (!row || !row.assigned_to) return "Unassigned";
     return "Assigned: " + assigneeLabel(row, staff);
@@ -1683,6 +1729,20 @@
     assigneeQuery: assigneeQuery,
     myJobsQuery: myJobsQuery,
     assignedPillText: assignedPillText,
-    ownerPillText: ownerPillText
+    ownerPillText: ownerPillText,
+    OWNER_TABS: OWNER_TABS,
+    STAFF_TABS: STAFF_TABS,
+    OWNER_ONLY_TABS: OWNER_ONLY_TABS,
+    MY_JOBS_OWNER_SUB: MY_JOBS_OWNER_SUB,
+    MY_JOBS_SCOPED_SUB: MY_JOBS_SCOPED_SUB,
+    isOwnerRole: isOwnerRole,
+    defaultDashboardTab: defaultDashboardTab,
+    allowedDashboardTabs: allowedDashboardTabs,
+    hiddenDashboardTabs: hiddenDashboardTabs,
+    tabAllowed: tabAllowed,
+    resolveDashboardTab: resolveDashboardTab,
+    myJobsSubtitle: myJobsSubtitle,
+    canAssignJobs: canAssignJobs,
+    canManageCatalog: canManageCatalog
   };
 });

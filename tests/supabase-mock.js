@@ -8,7 +8,7 @@
     var m = window.__hdMock || {};
     var rows = [];
     if (state.table === "staff_users") rows = (m.staff || []).slice();
-    else if (state.table === "staff_tickets_v") rows = (m.tickets || []).slice();
+    else if (state.table === "staff_tickets_v") rows = visibleTickets(m);
     else if (state.table === "sites") rows = (m.sites || []).slice();
     else if (state.table === "ticket_handoffs") rows = (m.handoffs || []).slice();
     else if (state.table === "ticket_assignments") rows = (m.assignments || []).slice();
@@ -59,8 +59,149 @@
   }
 
   function currentRole(mock) {
-    var person = (mock.staff || []).filter(function (row) { return row.email === mock.email; })[0];
+    var person = currentStaff(mock);
     return person ? person.role : "";
+  }
+
+  function currentStaff(mock) {
+    return (mock.staff || []).filter(function (row) { return row.email === mock.email; })[0] || null;
+  }
+
+  function currentStaffId(mock) {
+    var person = currentStaff(mock);
+    return person ? person.id : null;
+  }
+
+  function isOwner(mock) {
+    return currentRole(mock) === "owner";
+  }
+
+  function forbidden() {
+    return result(null, { message: "forbidden", code: "42501" });
+  }
+
+  function visibleTickets(mock) {
+    var rows = mock.tickets || [];
+    if (isOwner(mock)) return rows.slice();
+    var id = currentStaffId(mock);
+    return rows.filter(function (row) { return row.assigned_to === id; });
+  }
+
+  function visibleWorkItems(mock) {
+    var rows = mock.workItems || [];
+    if (isOwner(mock)) return rows.slice();
+    var id = currentStaffId(mock);
+    return rows.filter(function (row) { return row.assigned_to === id; });
+  }
+
+  function visibleProjects(mock) {
+    var rows = mock.projects || [];
+    if (isOwner(mock)) return rows.slice();
+    var id = currentStaffId(mock);
+    var related = {};
+    visibleWorkItems(mock).forEach(function (row) {
+      if (row.project_id) related[row.project_id] = true;
+    });
+    return rows.filter(function (row) { return row.owner_id === id || related[row.id]; });
+  }
+
+  function visibleServiceIds(mock) {
+    var ids = {};
+    if (isOwner(mock)) {
+      (mock.services || []).forEach(function (row) { if (row && row.id) ids[row.id] = true; });
+      return ids;
+    }
+    visibleWorkItems(mock).forEach(function (row) { if (row.service_id) ids[row.service_id] = true; });
+    visibleProjects(mock).forEach(function (row) { if (row.service_id) ids[row.service_id] = true; });
+    var tickets = visibleTickets(mock);
+    (mock.services || []).forEach(function (service) {
+      tickets.forEach(function (ticket) {
+        if (ticket.site_tag && ticket.site_tag === service.code) ids[service.id] = true;
+        if (ticket.site_code && ticket.site_code === service.code) ids[service.id] = true;
+        if (ticket.site_id && (ticket.site_id === service.site_id || ticket.site_id === service.id)) ids[service.id] = true;
+      });
+    });
+    return ids;
+  }
+
+  function visibleServices(mock) {
+    var ids = visibleServiceIds(mock);
+    return (mock.services || []).filter(function (row) { return ids[row.id]; });
+  }
+
+  function ticketVisible(mock, ticketId) {
+    return visibleTickets(mock).some(function (row) { return row.id === ticketId; });
+  }
+
+  function workVisible(mock, workItemId) {
+    return visibleWorkItems(mock).some(function (row) { return row.id === workItemId; });
+  }
+
+  function serviceVisible(mock, serviceId) {
+    return !!visibleServiceIds(mock)[serviceId];
+  }
+
+  function visibleHandoffs(mock) {
+    var rows = mock.handoffs || [];
+    if (isOwner(mock)) return rows.slice();
+    return rows.filter(function (row) {
+      if (row.ticket_id) return ticketVisible(mock, row.ticket_id);
+      if (row.work_item_id) return workVisible(mock, row.work_item_id);
+      return false;
+    });
+  }
+
+  function scopedCounts(mock) {
+    var tickets = visibleTickets(mock);
+    var handoffs = visibleHandoffs(mock);
+    var now = Date.now();
+    return {
+      new: tickets.filter(function (row) { return row.status === "new"; }).length,
+      assigned: tickets.filter(function (row) {
+        return row.assigned_to && (row.status === "new" || row.status === "open" || row.status === "waiting");
+      }).length,
+      with_bot: handoffs.filter(function (row) {
+        return row.status === "queued" || row.status === "sent" || row.status === "in_progress";
+      }).length,
+      awaiting_approval: handoffs.filter(function (row) { return row.status === "proposed"; }).length,
+      overdue: tickets.filter(function (row) {
+        if (row.is_overdue === true) return true;
+        if (row.status !== "open" && row.status !== "new") return false;
+        var created = new Date(row.created_at).getTime();
+        return !isNaN(created) && now - created >= 24 * 60 * 60 * 1000 && row.status === "open";
+      }).length,
+      stale_handoffs: handoffs.filter(function (row) { return row.is_stale === true; }).length
+    };
+  }
+
+  function scopedOverview(mock) {
+    var tickets = visibleTickets(mock);
+    var bySite = {};
+    tickets.forEach(function (ticket) {
+      var code = ticket.site_tag || ticket.site_code || ticket.site_name || "unknown";
+      if (!bySite[code]) {
+        bySite[code] = {
+          site_code: code,
+          site_name: ticket.site_name || code,
+          total: 0,
+          new_count: 0,
+          open_count: 0,
+          waiting_count: 0,
+          resolved_count: 0,
+          closed_count: 0,
+          health_flagged: 0
+        };
+      }
+      var row = bySite[code];
+      row.total += 1;
+      if (ticket.status === "new") row.new_count += 1;
+      if (ticket.status === "open") row.open_count += 1;
+      if (ticket.status === "waiting") row.waiting_count += 1;
+      if (ticket.status === "resolved") row.resolved_count += 1;
+      if (ticket.status === "closed") row.closed_count += 1;
+      if (ticket.health_flag) row.health_flagged += 1;
+    });
+    return Object.keys(bySite).map(function (key) { return bySite[key]; });
   }
 
   function includesQuery(parts, query) {
@@ -85,9 +226,10 @@
     m.calls.push({ name: name, args: args });
     if (m.failRpc && m.failRpc[name]) return result(null, { message: m.failRpc[name], code: m.failRpc[name] });
     if (m.rpcError && m.rpcError[name]) return result(null, { message: m.rpcError[name], code: "22023" });
-    if (name === "staff_overview") return result(m.overview || []);
-    if (name === "staff_dashboard_counts") return result(m.counts || {});
+    if (name === "staff_overview") return result(isOwner(m) ? (m.overview || []) : scopedOverview(m));
+    if (name === "staff_dashboard_counts") return result(isOwner(m) ? (m.counts || {}) : scopedCounts(m));
     if (name === "staff_assign_ticket") {
+      if (!isOwner(m)) return forbidden();
       var ticket = (m.tickets || []).filter(function (row) { return row.id === args.p_ticket_id; })[0];
       var person = (m.staff || []).filter(function (row) { return row.id === args.p_staff_id; })[0];
       var staffId = person ? person.id : null;
@@ -106,6 +248,8 @@
       return result(null);
     }
     if (name === "staff_create_handoff") {
+      if (currentRole(m) === "viewer") return forbidden();
+      if (!isOwner(m) && !ticketVisible(m, args.p_ticket_id)) return forbidden();
       m.handoffs = m.handoffs || [];
       var created = {
         id: "h-new-" + String(m.handoffs.length + 1),
@@ -125,6 +269,7 @@
       return result(created.id);
     }
     if (name === "staff_decide_handoff") {
+      if (!isOwner(m)) return forbidden();
       var handoff = (m.handoffs || []).filter(function (row) { return row.id === args.p_handoff_id; })[0];
       if (handoff && (args.p_decision === "approved" || args.p_decision === "rejected")) {
         handoff.status = args.p_decision;
@@ -135,19 +280,26 @@
       return result(null);
     }
     if (name === "staff_list_assignees") {
-      return result((m.staff || []).filter(function (row) {
+      if (currentRole(m) === "viewer") return forbidden();
+      var assignees = (m.staff || []).filter(function (row) {
         return row.active !== false && (row.role === "owner" || row.role === "agent");
-      }).map(function (row) { return { id: row.id, email: row.email }; }));
+      });
+      if (!isOwner(m)) {
+        assignees = assignees.filter(function (row) { return row.id === currentStaffId(m); });
+      }
+      return result(assignees.map(function (row) { return { id: row.id, email: row.email }; }));
     }
     if (name === "staff_list_handoffs") {
-      var listed = (m.handoffs || []).slice();
+      var listed = visibleHandoffs(m);
       if (args.p_status && args.p_status.length) {
         listed = listed.filter(function (row) { return args.p_status.indexOf(row.status) >= 0; });
       }
       return result(listed);
     }
     if (name === "staff_cancel_handoff") {
-      var cancelling = (m.handoffs || []).filter(function (row) { return row.id === args.p_handoff_id; })[0];
+      if (currentRole(m) === "viewer") return forbidden();
+      var cancelling = visibleHandoffs(m).filter(function (row) { return row.id === args.p_handoff_id; })[0];
+      if (!cancelling) return forbidden();
       if (cancelling) {
         cancelling.status = "cancelled";
         cancelling.decision_note = args.p_reason;
@@ -158,7 +310,9 @@
       return result(null);
     }
     if (name === "staff_requeue_handoff") {
-      var source = (m.handoffs || []).filter(function (row) { return row.id === args.p_handoff_id; })[0];
+      if (currentRole(m) === "viewer") return forbidden();
+      var source = visibleHandoffs(m).filter(function (row) { return row.id === args.p_handoff_id; })[0];
+      if (!source) return forbidden();
       m.handoffs = m.handoffs || [];
       var again = {
         id: "h-re-" + String(m.handoffs.length + 1),
@@ -178,26 +332,38 @@
       m.handoffs.unshift(again);
       return result(again.id);
     }
-    if (name === "staff_send_chat_reply") return result("msg-1");
+    if (name === "staff_send_chat_reply") {
+      if (currentRole(m) === "viewer" || (!isOwner(m) && !ticketVisible(m, args.p_ticket_id))) return forbidden();
+      return result("msg-1");
+    }
     if (name === "staff_ticket_timeline") {
+      if (!ticketVisible(m, args.p_ticket_id)) return result([]);
       return result((m.timeline || []).filter(function (row) { return row.ticket_id === args.p_ticket_id; }));
     }
     if (name === "staff_set_ticket_status") {
+      if (currentRole(m) === "viewer") return forbidden();
+      if (!isOwner(m) && !ticketVisible(m, args.p_ticket_id)) return forbidden();
       var statusTicket = (m.tickets || []).filter(function (row) { return row.id === args.p_ticket_id; })[0];
       if (statusTicket && args.p_status) statusTicket.status = args.p_status;
       return result({ number: statusTicket ? statusTicket.number : "HD", status: args.p_status, changed: true });
     }
-    if (name === "staff_mark_replied") return result({ status: "waiting" });
+    if (name === "staff_mark_replied") {
+      if (currentRole(m) === "viewer") return forbidden();
+      return result({ status: "waiting" });
+    }
     if (name === "staff_save_reply_draft") {
+      if (currentRole(m) === "viewer") return forbidden();
       return result({ id: "draft-1", channel: args.p_channel, body: args.p_body, updated_at: "2026-12-16T02:00:00.000Z" });
     }
     if (name === "staff_list_services") {
-      var services = (m.services || []).slice();
+      var services = visibleServices(m);
       if (args.p_service_type) services = services.filter(function (row) { return row.service_type === args.p_service_type; });
       if (args.p_needs_attention === true) services = services.filter(function (row) { return row.needs_attention === true; });
       return result(services);
     }
     if (name === "staff_record_service_health") {
+      if (currentRole(m) === "viewer") return forbidden();
+      if (!serviceVisible(m, args.p_service_id)) return forbidden();
       var checked = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0];
       if (checked) {
         checked.health_status = args.p_health_status;
@@ -208,7 +374,7 @@
       return result("health-1");
     }
     if (name === "staff_list_work_items") {
-      var items = (m.workItems || []).slice();
+      var items = visibleWorkItems(m);
       if (args.p_service_id) items = items.filter(function (row) { return row.service_id === args.p_service_id; });
       if (args.p_status) items = items.filter(function (row) { return row.status === args.p_status; });
       if (args.p_kind) items = items.filter(function (row) { return row.kind === args.p_kind; });
@@ -216,6 +382,7 @@
       return result(items);
     }
     if (name === "staff_create_work_item") {
+      if (!isOwner(m)) return forbidden();
       m.workItems = m.workItems || [];
       var service = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0] || {};
       var assignee = (m.staff || []).filter(function (row) { return row.id === args.p_assigned_to; })[0];
@@ -248,7 +415,12 @@
       return result(createdItem.id);
     }
     if (name === "staff_update_work_item") {
+      if (currentRole(m) === "viewer") return forbidden();
       var editing = (m.workItems || []).filter(function (row) { return row.id === args.p_id; })[0];
+      if (!isOwner(m)) {
+        if (!editing || editing.assigned_to !== currentStaffId(m)) return forbidden();
+        if (args.p_assigned_to || args.p_clear_assignee) return forbidden();
+      }
       if (editing) {
         if (args.p_status) editing.status = args.p_status;
         if (args.p_priority) editing.priority = args.p_priority;
@@ -273,6 +445,7 @@
       return result(null);
     }
     if (name === "staff_add_work_item_comment") {
+      if (currentRole(m) === "viewer" || (!isOwner(m) && !workVisible(m, args.p_work_item_id))) return forbidden();
       m.comments = m.comments || [];
       var comment = {
         id: "c-new-" + String(m.comments.length + 1),
@@ -286,10 +459,17 @@
       return result(comment.id);
     }
     if (name === "staff_list_work_item_comments") {
+      if (!workVisible(m, args.p_work_item_id)) return result([]);
       return result((m.comments || []).filter(function (row) { return row.work_item_id === args.p_work_item_id; }));
     }
-    if (name === "staff_workload_summary") return result(m.workload || []);
+    if (name === "staff_workload_summary") {
+      if (!isOwner(m)) return forbidden();
+      return result(m.workload || []);
+    }
     if (name === "staff_register_attachment") {
+      if (currentRole(m) === "viewer") return forbidden();
+      if (args.p_ticket_id && !ticketVisible(m, args.p_ticket_id)) return forbidden();
+      if (args.p_work_item_id && !workVisible(m, args.p_work_item_id)) return forbidden();
       m.attachments = m.attachments || [];
       var attachment = {
         id: "file-" + String(m.attachments.length + 1),
@@ -306,6 +486,8 @@
       return result(attachment.id);
     }
     if (name === "staff_list_attachments") {
+      if (args.p_ticket_id && !ticketVisible(m, args.p_ticket_id)) return result([]);
+      if (args.p_work_item_id && !workVisible(m, args.p_work_item_id)) return result([]);
       return result((m.attachments || []).filter(function (row) {
         if (args.p_ticket_id) return row.ticket_id === args.p_ticket_id;
         if (args.p_work_item_id) return row.work_item_id === args.p_work_item_id;
@@ -313,12 +495,13 @@
       }));
     }
     if (name === "staff_list_releases") {
-      var releases = (m.releases || []).slice();
+      var releases = (m.releases || []).filter(function (row) { return serviceVisible(m, row.service_id); });
       if (args.p_service_id) releases = releases.filter(function (row) { return row.service_id === args.p_service_id; });
       if (args.p_environment) releases = releases.filter(function (row) { return row.environment === args.p_environment; });
       return result(releases);
     }
     if (name === "staff_create_release") {
+      if (!isOwner(m)) return forbidden();
       m.releases = m.releases || [];
       var releaseService = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0] || {};
       var release = {
@@ -342,6 +525,7 @@
       return result(release.id);
     }
     if (name === "staff_update_release") {
+      if (!isOwner(m)) return forbidden();
       var existingRelease = (m.releases || []).filter(function (row) { return row.id === args.p_id; })[0];
       if (existingRelease) {
         ["status", "pr_url", "commit_sha", "deploy_url", "release_notes", "verification_checklist", "rollback_note", "deployed_at"].forEach(function (key) {
@@ -352,11 +536,12 @@
       return result(null);
     }
     if (name === "staff_list_maintenance_templates") {
-      var templates = (m.templates || []).slice();
+      var templates = (m.templates || []).filter(function (row) { return !row.service_id || serviceVisible(m, row.service_id); });
       if (args.p_service_id) templates = templates.filter(function (row) { return row.service_id === args.p_service_id; });
       return result(templates);
     }
     if (name === "staff_upsert_maintenance_template") {
+      if (!isOwner(m)) return forbidden();
       m.templates = m.templates || [];
       var templateService = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0] || {};
       var template = (m.templates || []).filter(function (row) { return row.id === args.p_id; })[0];
@@ -375,8 +560,12 @@
       template.enabled = args.p_enabled !== false;
       return result(template.id);
     }
-    if (name === "staff_generate_due_maintenance") return result(m.generateCount == null ? 1 : m.generateCount);
+    if (name === "staff_generate_due_maintenance") {
+      if (!isOwner(m)) return forbidden();
+      return result(m.generateCount == null ? 1 : m.generateCount);
+    }
     if (name === "staff_create_work_item_handoff") {
+      if (currentRole(m) === "viewer" || (!isOwner(m) && !workVisible(m, args.p_work_item_id))) return forbidden();
       m.handoffs = m.handoffs || [];
       var work = (m.workItems || []).filter(function (row) { return row.id === args.p_work_item_id; })[0] || {};
       var linked = (m.services || []).filter(function (row) { return row.id === work.service_id; })[0] || {};
@@ -405,7 +594,7 @@
       return result(handoff.id);
     }
     if (name === "staff_search_tickets") {
-      var foundTickets = (m.tickets || []).filter(function (row) {
+      var foundTickets = visibleTickets(m).filter(function (row) {
         if (args.p_status && row.status !== args.p_status) return false;
         if (args.p_site_id && row.site_id !== args.p_site_id && row.site_tag !== args.p_site_id) return false;
         if (args.p_assigned_to && row.assigned_to !== args.p_assigned_to) return false;
@@ -427,7 +616,7 @@
       return result(pageOf(foundTickets, args.p_limit, args.p_offset));
     }
     if (name === "staff_search_work_items") {
-      var foundWork = (m.workItems || []).filter(function (row) {
+      var foundWork = visibleWorkItems(m).filter(function (row) {
         if (args.p_service_id && row.service_id !== args.p_service_id) return false;
         if (args.p_project_id && row.project_id !== args.p_project_id) return false;
         if (args.p_status && row.status !== args.p_status) return false;
@@ -438,7 +627,7 @@
       return result(pageOf(foundWork, args.p_limit, args.p_offset));
     }
     if (name === "staff_list_projects") {
-      var projects = (m.projects || []).filter(function (row) {
+      var projects = visibleProjects(m).filter(function (row) {
         if (args.p_service_id && row.service_id !== args.p_service_id) return false;
         if (args.p_status && row.status !== args.p_status) return false;
         return true;
@@ -446,6 +635,7 @@
       return result(projects);
     }
     if (name === "staff_create_project") {
+      if (!isOwner(m)) return forbidden();
       m.projects = m.projects || [];
       var projectService = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0] || {};
       var projectOwner = (m.staff || []).filter(function (row) { return row.id === args.p_owner_id; })[0];
@@ -473,6 +663,7 @@
       return result(project.id);
     }
     if (name === "staff_update_project") {
+      if (!isOwner(m)) return forbidden();
       var projectRow = (m.projects || []).filter(function (row) { return row.id === args.p_id; })[0];
       if (projectRow) {
         if (args.p_name) projectRow.name = args.p_name;
@@ -492,6 +683,7 @@
       return result(null);
     }
     if (name === "staff_list_service_health_checks") {
+      if (!serviceVisible(m, args.p_service_id)) return result([]);
       var checks = (m.healthChecks || []).filter(function (row) { return row.service_id === args.p_service_id; });
       checks.sort(function (a, b) { return String(a.checked_at) < String(b.checked_at) ? 1 : -1; });
       var checkLimit = Math.min(100, Math.max(1, parseInt(args.p_limit, 10) || 20));
@@ -499,6 +691,10 @@
     }
     if (name === "staff_list_handoff_events") {
       var events = (m.handoffEvents || []).filter(function (row) {
+        if (!isOwner(m)) {
+          if (row.ticket_id && !ticketVisible(m, row.ticket_id)) return false;
+          if (row.work_item_id && !workVisible(m, row.work_item_id)) return false;
+        }
         if (args.p_ticket_id) return row.ticket_id === args.p_ticket_id;
         if (args.p_work_item_id) return row.work_item_id === args.p_work_item_id;
         if (args.p_handoff_id) return row.handoff_id === args.p_handoff_id;
@@ -511,6 +707,7 @@
       return result(events);
     }
     if (name === "staff_list_staff") {
+      if (!isOwner(m)) return forbidden();
       return result((m.staff || []).map(function (row) {
         return {
           id: row.id,
@@ -537,12 +734,13 @@
       return result(null);
     }
     if (name === "staff_service_detail") {
+      if (!serviceVisible(m, args.p_service_id)) return result(null, { message: "not_found", code: "P0002" });
       var detail = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0];
       if (!detail) return result(null, { message: "not_found", code: "P0002" });
       return result(Object.assign({}, detail));
     }
     if (name === "staff_upsert_service") {
-      if (currentRole(m) === "viewer") return result(null, { message: "forbidden", code: "42501" });
+      if (!isOwner(m)) return forbidden();
       var slug = args.p_sentry_project_slug == null ? "" : String(args.p_sentry_project_slug).trim();
       if (slug && !/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) return result(null, { message: "invalid_slug", code: "22023" });
       if (slug) {
@@ -585,6 +783,7 @@
       return result(target.id);
     }
     if (name === "staff_get_mission_control") {
+      if (!isOwner(m)) return forbidden();
       if (m.mission) return result(m.mission);
       var missionServices = (m.services || []).map(function (row) {
         return {
@@ -687,6 +886,11 @@
             m.calls.push({ name: name, args: body });
             if (m.emailError && name === "staff-send-email-reply") {
               return Promise.resolve({ data: null, error: { message: m.emailError } });
+            }
+            if (name === "staff-send-email-reply") {
+              if (currentRole(m) === "viewer" || (!isOwner(m) && body && !ticketVisible(m, body.ticket_id))) {
+                return Promise.resolve({ data: null, error: { message: "forbidden" } });
+              }
             }
             return Promise.resolve({ data: { ok: true }, error: null });
           }
