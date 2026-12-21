@@ -91,15 +91,33 @@ test("/ allows Turnstile and the Supabase Edge Functions origin", () => {
   assert.equal((dirs.get("connect-src") || []).includes("https://otzizwvltiiaaimjnwzd.supabase.co"), true);
 });
 
-test("/faq/ and /privacy/ keep connect-src 'self' without Turnstile or Supabase origins", () => {
+test("/ and /faq/ allow same-origin Sentry scripts and the Sentry ingest origin", () => {
+  const home = directiveMap(cspContent(readPage("index.html")));
+  assert.equal((home.get("script-src") || []).includes("'self'"), true);
+  assert.equal((home.get("script-src") || []).includes("'sha256-SpTEzfEX119H2w0MozaTpd5WYPZ5mZwYdXSMMjkI4Do='"), true);
+  assert.equal((home.get("connect-src") || []).includes("https://*.ingest.us.sentry.io"), true);
+
+  const faq = directiveMap(cspContent(readPage("faq/index.html")));
+  assert.equal((faq.get("script-src") || []).includes("'self'"), true);
+  assert.equal((faq.get("script-src") || []).includes("'sha256-ccTAcP8ZV6gjkjDlVOt/c3ruEsmrGQqNBKAhkhvbVeg='"), true);
+  assert.deepEqual(faq.get("connect-src"), ["'self'", "https://*.ingest.us.sentry.io"]);
+});
+
+test("/faq/ and /privacy/ omit Turnstile and Supabase origins", () => {
   ["faq/index.html", "privacy/index.html"].forEach((file) => {
-    const html = readPage(file);
-    const csp = cspContent(html);
-    const dirs = directiveMap(csp);
-    assert.deepEqual(dirs.get("connect-src"), ["'self'"]);
+    const csp = cspContent(readPage(file));
     assert.equal(csp.includes("challenges.cloudflare.com"), false);
     assert.equal(csp.includes("otzizwvltiiaaimjnwzd.supabase.co"), false);
   });
+});
+
+test("/privacy/ stays locked down without Sentry", () => {
+  const html = readPage("privacy/index.html");
+  const dirs = directiveMap(cspContent(html));
+  assert.deepEqual(dirs.get("script-src"), ["'none'"]);
+  assert.deepEqual(dirs.get("connect-src"), ["'self'"]);
+  assert.equal(html.includes("sentry-reporter.js"), false);
+  assert.equal(html.includes("ingest.us.sentry.io"), false);
 });
 
 test("/privacy/ uses style-src 'self' because the page has no inline styles", () => {

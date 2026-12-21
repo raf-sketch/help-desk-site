@@ -14,6 +14,7 @@ function hash10(rel) {
 test("admin page self-hosts the pinned supabase bundle and drops jsDelivr from CSP", () => {
   assert.equal(html.includes("cdn.jsdelivr.net"), false);
   assert.match(html, /script-src 'self';/);
+  assert.match(html, /https:\/\/\*\.ingest\.us\.sentry\.io/);
   assert.match(html, /\/assets\/vendor\/supabase-js-2\.120\.1\.min\.js\?v=[a-f0-9]{10}/);
   assert.match(html, /integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21\+ooyn1d4\/w2k41CctUzs4Fn9o3nO11RE7"/);
   assert.equal(fs.existsSync(path.join(root, "assets/vendor/supabase-js-2.120.1.min.js")), true);
@@ -29,7 +30,9 @@ test("admin scripts and stylesheets use content-hash cache busting and matching 
     ["admin/mission-canvas.js", "mission-canvas.js"],
     ["admin/mission-wallboard.js", "mission-wallboard.js"],
     ["admin/mission-flow.js", "mission-flow.js"],
-    ["admin/dashboard.js", "dashboard.js"]
+    ["admin/dashboard.js", "dashboard.js"],
+    ["assets/sentry-config.js", "/assets/sentry-config.js"],
+    ["assets/sentry-reporter.js", "/assets/sentry-reporter.js"]
   ];
   assets.forEach(([rel, href]) => {
     const token = hash10(rel);

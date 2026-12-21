@@ -73,6 +73,19 @@ async function assertCleanLoad(page, route, heading) {
   expect(csp).toContain("default-src 'self'");
   expect(csp).not.toContain("frame-ancestors");
   if (route === "/") {
+    expect(csp).toContain("script-src 'self' 'sha256-SpTEzfEX119H2w0MozaTpd5WYPZ5mZwYdXSMMjkI4Do=' https://challenges.cloudflare.com");
+    expect(csp).toContain("connect-src 'self' https://challenges.cloudflare.com https://otzizwvltiiaaimjnwzd.supabase.co https://*.ingest.us.sentry.io");
+  }
+  if (route === "/faq/") {
+    expect(csp).toContain("script-src 'self' 'sha256-ccTAcP8ZV6gjkjDlVOt/c3ruEsmrGQqNBKAhkhvbVeg='");
+    expect(csp).toContain("connect-src 'self' https://*.ingest.us.sentry.io");
+  }
+  if (route === "/privacy/") {
+    expect(csp).toContain("script-src 'none'");
+    expect(csp).toContain("connect-src 'self'");
+    expect(csp).not.toContain("ingest.us.sentry.io");
+  }
+  if (route === "/") {
     await expect.poll(() => page.evaluate(() => typeof window.turnstile)).toBe("object");
     await expect(page.locator("#ts-form [name='cf-turnstile-response']")).toHaveCount(1);
     await page.locator("#msg").fill("Need help signing in today");
