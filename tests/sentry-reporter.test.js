@@ -57,7 +57,9 @@ test("beforeSend scrubs secrets and user PII across message, exception, breadcru
       id: "staff-1",
       email: "alex@example.com",
       ip_address: "203.0.113.10",
-      username: "alex"
+      ip: "203.0.113.11",
+      username: "alex",
+      name: "Alex Example"
     }
   };
 
@@ -65,8 +67,11 @@ test("beforeSend scrubs secrets and user PII across message, exception, breadcru
   const blob = JSON.stringify(clean);
   assert.equal(clean.user.email, undefined);
   assert.equal(clean.user.ip_address, undefined);
+  assert.equal(clean.user.ip, undefined);
   assert.equal(clean.user.username, undefined);
+  assert.equal(clean.user.name, undefined);
   assert.equal(clean.user.id, "staff-1");
+  assert.equal(blob.includes("Alex Example"), false);
   assert.equal(blob.includes("alex@example.com"), false);
   assert.equal(blob.includes("abc.def-123"), false);
   assert.equal(blob.includes("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"), false);
@@ -127,6 +132,66 @@ test("rate-limit cap stops sending after the session limit", () => {
   assert.equal(sentry.sentCount(), sentry.MAX_EVENTS);
   assert.equal(sent[0].opts.keepalive, true);
   assert.equal(sent[0].opts.credentials, "omit");
+  sentry.resetForTests();
+});
+
+test("beforeSend scrubs hash fragments and extra secret parameter names", () => {
+  const clean = sentry.beforeSend({
+    message: "auth callback https://arkehelp.com/admin/#access_token=HASHSECRET&refresh_token=HASHREFRESH",
+    request: {
+      url: "https://arkehelp.com/admin/?api_key=APIKEYSECRET&auth=AUTHSECRET&sig=SIGSECRET&signature=SIGNATURESECRET&session=SESSIONSECRET"
+    },
+    user: { id: "staff-2", ip: "198.51.100.20", name: "Casey Example" }
+  });
+  const blob = JSON.stringify(clean);
+  assert.equal(blob.includes("HASHSECRET"), false);
+  assert.equal(blob.includes("HASHREFRESH"), false);
+  assert.equal(blob.includes("APIKEYSECRET"), false);
+  assert.equal(blob.includes("AUTHSECRET"), false);
+  assert.equal(blob.includes("SIGSECRET"), false);
+  assert.equal(blob.includes("SIGNATURESECRET"), false);
+  assert.equal(blob.includes("SESSIONSECRET"), false);
+  assert.match(clean.message, /access_token=\[Filtered\]/);
+  assert.match(clean.message, /refresh_token=\[Filtered\]/);
+  assert.match(clean.request.url, /api_key=\[Filtered\]/);
+  assert.match(clean.request.url, /auth=\[Filtered\]/);
+  assert.match(clean.request.url, /sig=\[Filtered\]/);
+  assert.match(clean.request.url, /session=\[Filtered\]/);
+  assert.equal(clean.user.ip, undefined);
+  assert.equal(clean.user.name, undefined);
+  assert.equal(clean.user.id, "staff-2");
+});
+
+test("fetch receives a scrubbed envelope payload", () => {
+  const sent = [];
+  sentry.resetForTests();
+  assert.equal(sentry.init({
+    dsn: VALID_DSN,
+    allowLocal: true,
+    hostname: "arkehelp.com",
+    fetchImpl: fakeFetch(sent),
+    skipListeners: true,
+    window: {
+      location: {
+        hostname: "arkehelp.com",
+        href: "https://arkehelp.com/admin/#access_token=ENVELOPEACCESS&refresh_token=ENVELOPEREFRESH"
+      }
+    }
+  }), true);
+  assert.equal(sentry.captureException(new Error("login failed ?api_key=ENVELOPEKEY&auth=ENVELOPEAUTH&sig=ENVELOPESIG&session=ENVELOPESESSION")), true);
+  assert.equal(sent.length, 1);
+  const body = sent[0].opts.body;
+  assert.equal(body.includes("ENVELOPEACCESS"), false);
+  assert.equal(body.includes("ENVELOPEREFRESH"), false);
+  assert.equal(body.includes("ENVELOPEKEY"), false);
+  assert.equal(body.includes("ENVELOPEAUTH"), false);
+  assert.equal(body.includes("ENVELOPESIG"), false);
+  assert.equal(body.includes("ENVELOPESESSION"), false);
+  const event = JSON.parse(body.trim().split("\n")[2]);
+  assert.match(event.request.url, /access_token=\[Filtered\]/);
+  assert.match(event.request.url, /refresh_token=\[Filtered\]/);
+  assert.match(event.exception.values[0].value, /api_key=\[Filtered\]/);
+  assert.match(event.message, /session=\[Filtered\]/);
   sentry.resetForTests();
 });
 

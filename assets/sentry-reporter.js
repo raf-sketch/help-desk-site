@@ -9,7 +9,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   var MAX_EVENTS = 10;
   var SDK = { name: "arke.help.sentry-reporter", version: "1.0.0" };
-  var QUERY_KEYS = "token|code|access_token|refresh_token|key|apikey|secret|email|password";
+  var QUERY_KEYS = "access_token|refresh_token|api_key|apikey|signature|password|session|secret|token|email|auth|code|sig|key";
   var state = { ready: false, sent: 0, dsn: null, parsed: null, fetchImpl: null, win: null };
 
   function isLocalHost(hostname) {
@@ -35,7 +35,7 @@
 
   function scrubText(value) {
     var text = String(value);
-    text = text.replace(new RegExp("([?&](?:" + QUERY_KEYS + ")=)[^&#]*", "gi"), "$1[Filtered]");
+    text = text.replace(new RegExp("([?&#](?:" + QUERY_KEYS + ")=)[^&#]*", "gi"), "$1[Filtered]");
     text = text.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[Filtered]");
     text = text.replace(/Bearer\s+[A-Za-z0-9._\-+=\/]+/gi, "Bearer [Filtered]");
     text = text.replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9._-]+\.[A-Za-z0-9._-]+\b/g, "[Filtered]");
@@ -90,7 +90,9 @@
     if (next.user && typeof next.user === "object") {
       delete next.user.email;
       delete next.user.ip_address;
+      delete next.user.ip;
       delete next.user.username;
+      delete next.user.name;
       if (!Object.keys(next.user).length) delete next.user;
     }
     return next;

@@ -2,7 +2,7 @@
   "name": "help-desk-site",
   "private": true,
   "scripts": {
-    "test": "node --test tests/dashboard-helpers.test.js tests/frame-guard.test.js tests/mission-graph.test.js tests/admin-assets.test.js tests/sentry-reporter.test.js",
+    "test": "node --test tests/dashboard-helpers.test.js tests/frame-guard.test.js tests/mission-graph.test.js tests/admin-assets.test.js tests/public-csp.test.js tests/sentry-reporter.test.js",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
