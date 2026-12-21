@@ -35,7 +35,7 @@
 <aside id="side">
 <div class="brand"><svg class="mark" viewBox="0 0 36 36" width="32" height="32" aria-hidden="true" focusable="false"><path fill="none" stroke="#0A0F1E" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="butt" d="M6.2 32 18 4.2 29.8 32"/><rect x="6.4" y="16.6" width="23.2" height="4.6" rx=".6" fill="#F26A1B"/></svg><span>Arke Help</span></div>
 <nav aria-label="Main">
-<button type="button" data-view="mission" aria-current="page">Mission Control</button>
+<button type="button" data-view="mission" class="owner-only" aria-current="page">Mission Control</button>
 <button type="button" data-view="jobs">My jobs <span class="c" id="n-jobs">0</span></button>
 <button type="button" data-view="tickets">Tickets <span class="c" id="n-tickets">0</span></button>
 <button type="button" data-view="work">Work items</button>
@@ -43,10 +43,10 @@
 <button type="button" data-view="projects">Projects</button>
 <button type="button" data-view="releases">Releases</button>
 <button type="button" data-view="chats">Chats <span class="c" id="n-chats">0</span></button>
-<button type="button" data-view="approvals">Approvals</button>
-<button type="button" data-view="with_bot">With a bot</button>
-<button type="button" data-view="workload">Workload</button>
-<button type="button" data-view="staff" id="nav-staff" class="hide">Staff</button>
+<button type="button" data-view="approvals" class="owner-only">Approvals</button>
+<button type="button" data-view="with_bot" class="owner-only">With a bot</button>
+<button type="button" data-view="workload" class="owner-only">Workload</button>
+<button type="button" data-view="staff" id="nav-staff" class="hide owner-only">Staff</button>
 </nav>
 <div class="me"><div id="whotxt"></div><span class="note">Times in Brisbane time</span><button id="signout" type="button" class="btn sec">Sign out</button></div>
 </aside>
@@ -153,7 +153,7 @@
 <select id="fsvctype"><option value="">All service types</option><option value="arke_product">Arke products</option><option value="client_platform">Client platforms</option><option value="lead_site">Lead and promo sites</option><option value="shared_infra">Shared infrastructure</option></select></div>
 <div class="chk"><label class="sw" for="fneed"><input id="fneed" type="checkbox"> Needs attention</label></div>
 <button type="button" class="btn sec" id="svcclear">Clear</button>
-<button type="button" class="btn" id="svcnew" data-write>New service</button>
+<button type="button" class="btn" id="svcnew" data-write data-owner>New service</button>
 </div>
 <div id="svcgroups"></div>
 <div id="svcempty" class="empty hide"><b>No services match</b><span>Try another service type or turn off Needs attention.</span></div>
@@ -163,7 +163,7 @@
 <section id="v-service" class="hide">
 <div class="acts" style="margin:0 0 .8rem">
 <button type="button" class="btn sec back" id="svcback">Back to services</button>
-<button type="button" class="btn sec" id="svceditopen" data-write>Edit service</button>
+<button type="button" class="btn sec" id="svceditopen" data-write data-owner>Edit service</button>
 </div>
 <h1 class="pt" id="svctitle">Service</h1>
 <p class="sub" id="svcsub"></p>
@@ -255,7 +255,7 @@
 
 <section id="v-jobs" class="hide">
 <h1 class="pt">My jobs</h1>
-<p class="sub">Work assigned to one person. Staff can still see every service, ticket and project.</p>
+<p class="sub" id="jobssub">Work assigned to one person. Owners can still see every service, ticket and project.</p>
 <div class="panel">
 <div class="bar">
 <div><label for="jobsperson">Viewing jobs for</label>
@@ -290,7 +290,7 @@
 <div class="tw"><table class="fit"><thead><tr><th>Project</th><th>Service</th><th>Status</th><th>Progress</th><th>Owner</th><th>Target date</th><th>Open, blocked, overdue</th><th></th></tr></thead><tbody id="prows"></tbody></table></div>
 <div id="pempty" class="empty hide"><b>No projects yet</b><span>Add a project, then attach work items to it.</span></div>
 </div>
-<div id="pform" class="panel stack" data-write>
+<div id="pform" class="panel stack" data-write data-owner>
 <div class="hform" style="margin:0">
 <h3 id="pformtitle">New project</h3>
 <div class="formgrid">
@@ -333,7 +333,7 @@
 <div><label for="wkind">Kind</label><select id="wkind"><option value="feature">Feature</option><option value="bug">Bug</option><option value="change">Change</option><option value="maintenance">Maintenance</option><option value="project">Project</option></select></div>
 <div id="wstatuswrap" class="hide"><label for="wstatus">Status</label><select id="wstatus"><option value="backlog">Backlog</option><option value="in_progress">In progress</option><option value="waiting_review">Waiting review</option><option value="blocked">Blocked</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></div>
 <div><label for="wpriority">Priority</label><select id="wpriority"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>
-<div><label for="wassign">Assign to</label><select id="wassign"></select><button type="button" class="btn sec" id="wassignme">Assign to me</button></div>
+<div id="wassignbox" data-owner><label for="wassign">Assign to</label><select id="wassign"></select><button type="button" class="btn sec" id="wassignme">Assign to me</button></div>
 <div><label for="wdue">Due (Brisbane time)</label><input id="wdue" type="datetime-local"></div>
 <div><label for="wticket">Linked ticket</label><select id="wticket"></select></div>
 <div class="wide"><label for="wtitle">Title</label><input id="wtitle" maxlength="300"></div>
@@ -341,7 +341,7 @@
 <div class="wide"><label for="wchecktext">Checklist</label><div id="wchecks"></div>
 <div class="acts"><input id="wchecktext" type="text" maxlength="300" placeholder="Checklist step"><button type="button" class="btn sec" id="wcheckadd">Add checklist step</button></div></div>
 </div>
-<div class="acts"><button type="button" class="btn" id="wsave">Create work item</button><button type="button" class="btn sec" id="wnew">New work item</button><span id="wmsg" class="note" role="status"></span></div>
+<div class="acts"><button type="button" class="btn" id="wsave">Create work item</button><button type="button" class="btn sec" id="wnew" data-owner>New work item</button><span id="wmsg" class="note" role="status"></span></div>
 </div>
 </div>
 <div id="wextra" class="panel stack hide">
@@ -396,7 +396,7 @@
 <div class="tw"><table><thead><tr><th>Service</th><th>Environment</th><th>Status</th><th>Commit</th><th>Deployed</th></tr></thead><tbody id="rrows"></tbody></table></div>
 <div id="rempty" class="empty hide"><b>No releases match</b><span>Add a release or change the filters.</span></div>
 </div>
-<div id="rform" class="panel stack" data-write>
+<div id="rform" class="panel stack" data-write data-owner>
 <div class="hform" style="margin:0">
 <h3 id="rformtitle">Add release</h3>
 <div class="formgrid">
@@ -421,9 +421,9 @@
 <p class="sub" style="padding:0 1rem">Recurring checks. Generate due maintenance creates work items for templates that are due. Nothing runs on a timer.</p>
 <div class="tw"><table><thead><tr><th>Title</th><th>Service</th><th>Cadence</th><th>Owner bot</th><th>Next due</th><th>Enabled</th></tr></thead><tbody id="mrows"></tbody></table></div>
 <div id="mempty" class="empty hide"><b>No maintenance templates</b><span>Add a template for a service you look after.</span></div>
-<div class="foot"><button type="button" class="btn" id="mgenerate" data-write>Generate due maintenance</button><span id="mgenmsg" class="note" role="status"></span></div>
+<div class="foot"><button type="button" class="btn" id="mgenerate" data-write data-owner>Generate due maintenance</button><span id="mgenmsg" class="note" role="status"></span></div>
 </div>
-<div id="mform" class="panel stack" data-write>
+<div id="mform" class="panel stack" data-write data-owner>
 <div class="hform" style="margin:0">
 <h3 id="mformtitle">Add template</h3>
 <div class="formgrid">
@@ -475,7 +475,7 @@
 <label>Message</label>
 <pre class="msgbox" id="dbody"></pre>
 <p class="note" id="dflags"></p>
-<div id="assignbox" class="statusbox">
+<div id="assignbox" class="statusbox" data-owner>
 <div><label for="dassign">Assign to</label>
 <select id="dassign"><option value="">Unassigned</option></select></div>
 <button type="button" class="btn sec" id="dassignme">Assign to me</button>
@@ -541,7 +541,7 @@
 </div>
 <div class="slide off" id="svcedit" role="dialog" aria-modal="true" aria-labelledby="svcedittitle" tabindex="-1">
 <header><div><h2 id="svcedittitle">Service</h2><div id="svceditbadges"></div></div><button type="button" class="x" id="svceditclose" aria-label="Close service">&times;</button></header>
-<div class="bd" id="svcform" data-write>
+<div class="bd" id="svcform" data-write data-owner>
 <p id="svcformerr" class="err hide" role="alert"></p>
 <div class="formgrid">
 <div class="wide"><label class="sw" for="svcpause"><input id="svcpause" type="checkbox"> Pause uptime monitoring</label>
@@ -559,12 +559,12 @@
 </div>
 <div id="toast" class="toast hide" role="status"></div>
 <script src="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-<script src="dashboard-helpers.js?v=8971fe7a94"></script>
+<script src="dashboard-helpers.js?v=c838eb9b11"></script>
 <script src="mission-graph.js?v=6ca0363c77"></script>
 <script src="mission-canvas.js?v=cece024829"></script>
 <script src="mission-wallboard.js?v=35d16e7134"></script>
 <script src="mission-flow.js?v=8187f7b628"></script>
-<script src="dashboard.js?v=cc78094744"></script>
+<script src="dashboard.js?v=c0893753f8"></script>
 
 </body>
 </html>

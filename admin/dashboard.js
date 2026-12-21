@@ -15,6 +15,9 @@ function el(tag,text,cls){var e=document.createElement(tag);if(text!=null)e.text
 function err(m){var b=$("apperr");b.textContent=m;b.classList.remove("hide")}
 function toast(m){var t=$("toast");t.textContent=m;t.classList.remove("hide");clearTimeout(tt);tt=setTimeout(function(){t.classList.add("hide")},3500)}
 function canWrite(){return me&&(me.role==="owner"||me.role==="agent")}
+function canAssign(){return !!(me&&hd.canAssignJobs(me.role))}
+function canCatalog(){return !!(me&&hd.canManageCatalog(me.role))}
+function isOwner(){return !!(me&&hd.isOwnerRole(me.role))}
 function cap(s){return s?s.charAt(0).toUpperCase()+s.slice(1):""}
 function badge(status){return el("span",status,"badge b-"+status)}
 var googleAutoStarted=false;
@@ -57,7 +60,9 @@ async function boot(){
  $("hdestnote").textContent=hd.DESTRUCTIVE_NOTE;
  show("app");
  $("livestate").textContent=hd.liveLabel(me.role);
- if(me.role==="owner"){$("nav-staff").classList.remove("hide");loadUsers();loadOps()}
+ applyRoleChrome();
+ if(!isOwner())setView("jobs");
+ if(isOwner()){loadUsers();loadOps()}
  if(!canWrite()){
   $("draftbox").classList.add("hide");$("statusbox").classList.add("hide");$("assignbox").classList.add("hide");$("hform").classList.add("hide");
   document.querySelectorAll("[data-write]").forEach(function(node){node.classList.add("hide")});
@@ -66,12 +71,10 @@ async function boot(){
   });
  }
  loadOverview();loadCounts();loadStaff();loadSites();loadServiceChoices();loadServiceView();loadTickets().then(function(ok){if(ok)openLinkedTicket()});subscribeLive();refreshJobsBadge();
- var startTab=mg.viewFromSearch(location.search);
+ var startTab=hd.resolveDashboardTab(me.role, mg.viewFromSearch(location.search));
  missionView=mg.missionViewFromSearch(location.search);
- if(startTab==="staff"&&me.role!=="owner")startTab="";
  if(startTab&&startTab!=="mission")setView(startTab);
- loadMission();
- subscribeMission();
+ if(isOwner()){loadMission();subscribeMission()}
 }
 
 /* navigation */
@@ -84,14 +87,32 @@ function reveal(id){
   $(sec).classList.toggle("hide",sec!==id);
  });
 }
+function applyRoleChrome(){
+ var owner=isOwner();
+ document.querySelectorAll("nav button.owner-only").forEach(function(btn){
+  if(btn.id==="nav-staff"){
+   btn.classList.toggle("hide", !owner);
+   return;
+  }
+  btn.classList.toggle("hide", !owner);
+ });
+ document.querySelectorAll("[data-owner]").forEach(function(node){node.classList.toggle("hide", !owner)});
+ if($("jobssub"))$("jobssub").textContent=hd.myJobsSubtitle(me.role);
+ if($("jobsperson"))$("jobsperson").disabled=!owner;
+ if(!owner){
+  if($("assignbox"))$("assignbox").classList.add("hide");
+  if($("weditor")&&canWrite())$("weditor").classList.add("hide");
+ }
+}
 function setView(v){
+ if(v!=="service"&&v!=="stale"&&!hd.tabAllowed(me&&me.role, v))v=hd.defaultDashboardTab(me&&me.role);
  view=v;
  if(v==="approvals"||v==="with_bot"||v==="stale"){showQueue(v);return}
  queueMode=null;
  if(v==="tickets"||v==="chats")countKey=null;
  markNav(v);
  if(missionBrain)missionBrain.setRunning(v==="mission"&&missionView==="brain"&&missionMotionWanted);
- if(v==="mission"){reveal("v-mission");loadMission();return}
+ if(v==="mission"){reveal("v-mission");if(isOwner())loadMission();return}
  if(v==="services"){reveal("v-services");loadServiceView();return}
  if(v==="projects"){reveal("v-projects");loadProjects();return}
  if(v==="work"){reveal("v-work");loadWorkItems();loadProjects();return}
@@ -159,9 +180,9 @@ async function loadCounts(){
  });
 }
 function openCount(key){
- if(key==="with_bot"){showQueue("with_bot");return}
- if(key==="awaiting_approval"){showQueue("approvals");return}
- if(key==="stale_handoffs"){showQueue("stale");return}
+ if(key==="with_bot"){if(!isOwner()){setView("jobs");return}showQueue("with_bot");return}
+ if(key==="awaiting_approval"){if(!isOwner()){setView("jobs");return}showQueue("approvals");return}
+ if(key==="stale_handoffs"){if(!isOwner()){setView("jobs");return}showQueue("stale");return}
  queueMode=null;
  countKey=countKey===key?null:key;
  view="tickets";
@@ -175,6 +196,7 @@ function openCount(key){
  loadCounts();
 }
 async function showQueue(mode){
+ if(!isOwner()){setView(hd.defaultDashboardTab(me&&me.role));return}
  queueMode=mode;view=mode;countKey=null;
  markNav(mode==="with_bot"?"with_bot":mode);
  reveal("v-queues");
@@ -242,7 +264,7 @@ function refreshLive(){
  if(queueMode)showQueue(queueMode);
  loadTickets({silent:true}).then(function(){if(openId&&current&&current.id===openId)return refreshOpen(openId)});
  if(view==="jobs")loadMyJobs();
- if(view==="mission"&&!missionLive)loadMission();
+ if(view==="mission"&&!missionLive&&isOwner())loadMission();
  refreshJobsBadge();
 }
 
@@ -689,7 +711,7 @@ async function loadHandoffEvents(target, box){
  });
 }
 $("dassign").addEventListener("change",async function(){
- if(painting||!current||!canWrite())return;
+ if(painting||!current||!canAssign())return;
  var id=current.id,staffId=this.value||null;this.disabled=true;
  var r=await sb.rpc("staff_assign_ticket",hd.assignTicketArgs(id,staffId));
  this.disabled=false;
@@ -875,7 +897,7 @@ function serviceTile(row){
  var monitors=el("div",null,"tilebadges");
  paintMonitorBadges(monitors, row);
  if(monitors.childNodes.length)card.appendChild(monitors);
- if(canWrite()){
+ if(canCatalog()){
   var acts=el("div",null,"tileacts");
   var edit=el("button","Edit service","btn sec");
   edit.type="button";
@@ -995,7 +1017,7 @@ function closeServiceEditor(){
  svcFocus=null;
 }
 function openServiceEditor(row){
- if(!canWrite())return;
+ if(!canCatalog())return;
  fillServiceBot();
  editingService=row||null;
  serviceEditorPreviousSlug=row&&row.sentry_project_slug?String(row.sentry_project_slug):"";
@@ -1017,7 +1039,7 @@ function openServiceEditor(row){
 }
 async function saveService(){
  var editing, creating, check, r, savedId;
- if(!canWrite())return;
+ if(!canCatalog())return;
  editing=editingService;
  creating=!editing;
  check=hd.validateServiceEditor({
@@ -1224,6 +1246,7 @@ function resetWorkForm(){
  editingWork=null; draftChecklist=[];
  $("wformtitle").textContent="New work item";
  $("wsave").textContent="Create work item";
+ if($("weditor")&&me&&!canCatalog())$("weditor").classList.add("hide");
  $("wstatuswrap").classList.add("hide");
  $("wkind").value="feature"; $("wpriority").value="normal"; $("wtitle").value=""; $("wdesc").value="";
  $("wassign").value=""; $("wdue").value=""; $("wticket").value=""; $("wservice").value="";
@@ -1241,6 +1264,7 @@ function toBrisbaneInput(value){
 }
 function editWorkItem(row){
  editingWork=row;
+ if($("weditor")&&canWrite())$("weditor").classList.remove("hide");
  draftChecklist=Array.isArray(row.checklist)?row.checklist.map(function(item){return {id:item.id, text:item.text, done:item.done===true}}):[];
  $("wformtitle").textContent="Edit work item";
  $("wsave").textContent="Save work item";
@@ -1280,6 +1304,7 @@ async function saveWorkChecklist(){
 async function saveWorkItem(){
  if(!canWrite())return;
  var editing=editingWork;
+ if(!editing&&!canCatalog())return;
  var projectId=$("wproject")?$("wproject").value:"";
  var item=hd.validateWorkItem({
   serviceId:$("wservice").value, kind:$("wkind").value, title:$("wtitle").value, description:$("wdesc").value,
@@ -1292,7 +1317,7 @@ async function saveWorkItem(){
  if(editing&&hd.needsCloseWarning("work", item.status, editing.open_handoffs)&&!confirm(hd.HANDOFF_CLOSE_WORK)){$("wmsg").textContent="Status was not changed."; return}
  $("wsave").disabled=true;
  var r=editing&&editing.id
-  ?await sb.rpc("staff_update_work_item", hd.updateWorkItemArgs({id:editing.id, status:item.status, priority:item.priority, assignedTo:item.assignedTo, clearAssignee:item.clearAssignee, dueAt:item.dueAt, clearDueAt:item.clearDueAt, title:item.title, description:item.description, checklist:item.checklist, projectId:item.projectId, clearProject:!!(editing.project_id&&!item.projectId)}))
+  ?await sb.rpc("staff_update_work_item", hd.updateWorkItemArgs({id:editing.id, status:item.status, priority:item.priority, assignedTo:canAssign()?item.assignedTo:null, clearAssignee:canAssign()?item.clearAssignee:false, dueAt:item.dueAt, clearDueAt:item.clearDueAt, title:item.title, description:item.description, checklist:item.checklist, projectId:item.projectId, clearProject:!!(editing.project_id&&!item.projectId)}))
   :await sb.rpc("staff_create_work_item", hd.createWorkItemArgs(item));
  $("wsave").disabled=false;
  if(r.error){showActionError($("wmsg"), r.error, editing?"Could not save the work item.":"Could not create the work item."); return}
@@ -1460,7 +1485,7 @@ function editRelease(row){
  renderChecklist($("rchecks"), releaseChecks, toggleReleaseCheck);
 }
 async function saveRelease(){
- if(!canWrite())return;
+ if(!canCatalog())return;
  var editing=editingRelease;
  var item=hd.validateRelease({
   serviceId:$("rservice").value, environment:$("renv").value, status:$("rstatus").value, workItemId:$("rwork").value,
@@ -1524,7 +1549,7 @@ function editMaintenance(row){
  renderChecklist($("mchecks"), maintChecks, toggleMaintCheck);
 }
 async function saveMaintenance(){
- if(!canWrite())return;
+ if(!canCatalog())return;
  var item=hd.validateMaintenance({
   id:editingMaint&&editingMaint.id, serviceId:$("mservice").value, title:$("mtitle").value, cadence:$("mcadence").value,
   ownerBot:$("mbot").value, defaultAssignee:$("massign").value, nextDueAt:$("mdue").value, checklist:maintChecks, enabled:$("menabled").checked
@@ -1539,7 +1564,7 @@ async function saveMaintenance(){
  $("mmsg").textContent="Template saved.";
 }
 async function generateMaintenance(){
- if(!canWrite())return;
+ if(!canCatalog())return;
  $("mgenerate").disabled=true;
  var r=await sb.rpc("staff_generate_due_maintenance");
  $("mgenerate").disabled=false;
@@ -1607,7 +1632,7 @@ function projectRow(row){
  tr.appendChild(el("td", row.target_date||"-"));
  tr.appendChild(el("td", hd.formatProjectCounts(row)));
  var acts=el("td");
- if(canWrite()){
+ if(canCatalog()){
   var edit=el("button","Edit","btn sec"); edit.type="button";
   edit.addEventListener("click", function(ev){ev.stopPropagation(); editProject(row)});
   var add=el("button","Add work item to project","btn"); add.type="button"; add.setAttribute("data-write","true");
@@ -1661,7 +1686,7 @@ function editProject(row){
  $("pmsg").textContent="";
 }
 async function saveProject(){
- if(!canWrite())return;
+ if(!canCatalog())return;
  var editing=editingProject;
  var item=hd.validateProject({
   id:editing&&editing.id, name:$("pname").value, serviceId:$("pservice").value,
@@ -1721,6 +1746,11 @@ function gateWrite(node){
  if(!canWrite())node.classList.add("hide");
  return node;
 }
+function gateAssign(node){
+ node.setAttribute("data-owner", "");
+ if(!canAssign())node.classList.add("hide");
+ return node;
+}
 function stopRowClick(node){
  node.addEventListener("click", function(ev){ev.stopPropagation()});
  node.addEventListener("keydown", function(ev){ev.stopPropagation()});
@@ -1740,13 +1770,16 @@ function fillAssigneeFilter(id){
  var sel=$(id); if(!sel)return;
  var keep=sel.value;
  sel.textContent="";
- [["","All people"],["me","Assigned to me"],["unassigned","Unassigned"]].forEach(function(pair){
+ var choices=isOwner()?[["","All people"],["me","Assigned to me"],["unassigned","Unassigned"]]:[["","All people"],["me","Assigned to me"]];
+ choices.forEach(function(pair){
   var o=el("option", pair[1]); o.value=pair[0]; sel.appendChild(o);
  });
- (staff||[]).forEach(function(u){
-  if(!u||!u.id)return;
-  var o=el("option", u.email||"Staff"); o.value=u.id; sel.appendChild(o);
- });
+ if(isOwner()){
+  (staff||[]).forEach(function(u){
+   if(!u||!u.id)return;
+   var o=el("option", u.email||"Staff"); o.value=u.id; sel.appendChild(o);
+  });
+ }
  if(keep)sel.value=keep;
 }
 function fillJobsPerson(){
@@ -1754,12 +1787,15 @@ function fillJobsPerson(){
  var keep=sel.value;
  sel.textContent="";
  var mine=el("option", "Me ("+me.email+")"); mine.value=me.staffId; sel.appendChild(mine);
- (staff||[]).forEach(function(u){
-  if(!u||!u.id||u.id===me.staffId)return;
-  var o=el("option", u.email||"Staff"); o.value=u.id; sel.appendChild(o);
- });
- var un=el("option", "Unassigned"); un.value="unassigned"; sel.appendChild(un);
- if(keep&&Array.prototype.some.call(sel.options, function(o){return o.value===keep}))sel.value=keep;
+ if(isOwner()){
+  (staff||[]).forEach(function(u){
+   if(!u||!u.id||u.id===me.staffId)return;
+   var o=el("option", u.email||"Staff"); o.value=u.id; sel.appendChild(o);
+  });
+  var un=el("option", "Unassigned"); un.value="unassigned"; sel.appendChild(un);
+ }
+ sel.disabled=!isOwner();
+ if(isOwner()&&keep&&Array.prototype.some.call(sel.options, function(o){return o.value===keep}))sel.value=keep;
  else sel.value=me.staffId;
 }
 function ensureJobOption(staffId, email){
@@ -1781,7 +1817,7 @@ function assigneePill(row){
  return el("span", text, row&&row.assigned_to?"pill":"pill is-empty");
 }
 function inlineAssign(row, kind){
- var box=gateWrite(el("div", null, "assignline"));
+ var box=gateAssign(el("div", null, "assignline"));
  stopRowClick(box);
  var cap=el("span", kind==="project"?"Owner":"Assign to", "assigncap");
  cap.setAttribute("aria-hidden", "true");
@@ -1858,7 +1894,7 @@ async function refreshAfterAssign(){
  refreshJobsBadge();
 }
 async function assignWorkItem(row, staffId){
- if(!canWrite()||!row)return;
+ if(!canAssign()||!row)return;
  var r=await sb.rpc("staff_update_work_item", hd.updateWorkItemArgs({id:row.id, assignedTo:staffId||null, clearAssignee:!staffId}));
  if(r.error){toast(hd.rpcErrorMessage(r.error)||"Could not assign this work item."); await refreshAfterAssign(); return}
  if(editingWork&&editingWork.id===row.id){
@@ -1870,7 +1906,7 @@ async function assignWorkItem(row, staffId){
  await refreshAfterAssign();
 }
 async function assignTicketRow(row, staffId){
- if(!canWrite()||!row)return;
+ if(!canAssign()||!row)return;
  var r=await sb.rpc("staff_assign_ticket", hd.assignTicketArgs(row.id, staffId||null));
  if(r.error){toast(hd.rpcErrorMessage(r.error)||"Could not assign this ticket."); return}
  toast(staffId?"Assignee updated.":"Ticket is unassigned.");
@@ -1883,7 +1919,7 @@ async function assignTicketRow(row, staffId){
  refreshJobsBadge();
 }
 async function setProjectOwner(row, ownerId){
- if(!canWrite()||!row)return;
+ if(!canAssign()||!row)return;
  var item=hd.validateProject({
   id:row.id, name:row.name, serviceId:row.service_id, summary:row.summary,
   status:row.status||"planned", ownerId:ownerId||null, clearOwner:!ownerId&&!!row.owner_id, targetDate:row.target_date
@@ -2004,7 +2040,7 @@ async function retryLoads(){
  await loadCounts();
  await loadTickets({silent:true});
  if(view==="services")await loadServiceView();
- if(view==="mission")await loadMission();
+ if(view==="mission"&&isOwner())await loadMission();
  if(view==="projects")await loadProjects();
  if(view==="work")await loadWorkItems();
  if(view==="jobs")await loadMyJobs();
@@ -2447,12 +2483,12 @@ function bindPhase1(){
  if($("fassignee"))$("fassignee").addEventListener("change", function(){ticketOffset=0; loadTickets()});
  if($("jobsperson"))$("jobsperson").addEventListener("change", function(){if(view==="jobs")loadMyJobs()});
  if($("wassignme"))$("wassignme").addEventListener("click", function(){
-  if(!canWrite()||!me)return;
+  if(!canAssign()||!me)return;
   $("wassign").value=me.staffId;
   if(editingWork&&editingWork.id)assignWorkItem(editingWork, me.staffId);
  });
  if($("dassignme"))$("dassignme").addEventListener("click", function(){
-  if(!canWrite()||!me||!current)return;
+  if(!canAssign()||!me||!current)return;
   $("dassign").value=me.staffId;
   $("dassign").dispatchEvent(new Event("change"));
  });

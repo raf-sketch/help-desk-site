@@ -572,7 +572,11 @@ test("owner can approve a proposed handoff", async ({ page }) => {
 });
 
 test("approve is hidden for non-owner staff", async ({ page }) => {
-  const hits = await openDashboard(page, { email: "agent@example.com", userId: "auth-agent" });
+  const hits = await openDashboard(page, {
+    email: "agent@example.com",
+    userId: "auth-agent",
+    tickets: dashboardState().tickets.map((ticket) => ticket.id === "t2" ? Object.assign({}, ticket, { assigned_to: "staff-agent", assigned_to_email: "agent@example.com" }) : ticket)
+  });
   await expect(page.locator("#whotxt")).toContainText("agent");
   await page.getByRole("cell", { name: "HD-BLD-014" }).click();
   await expect(page.locator("#handoffs")).toContainText("Proposed");
@@ -674,16 +678,17 @@ test("cancel needs a reason and rejected handoffs can be queued again", async ({
   expect(hits).toEqual([]);
 });
 
-test("an agent can assign a colleague and the email stays visible", async ({ page }) => {
+test("an agent cannot assign a colleague or open unassigned tickets", async ({ page }) => {
   const hits = await openDashboard(page, { email: "agent@example.com", userId: "auth-agent" });
-  await page.getByRole("cell", { name: "HD-ALI-001" }).click();
-  await expect(page.locator("#dassign")).toContainText("owner@example.com");
-  await expect(page.locator("#dassign")).toContainText("agent@example.com");
-  await page.locator("#dassign").selectOption("staff-owner");
-  await expect(page.locator("#dassignee")).toHaveText("owner@example.com");
-  await expect(page.locator("#rows")).toContainText("owner@example.com");
-  const args = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_assign_ticket").map((call) => call.args));
-  expect(args).toEqual([{ p_ticket_id: "t1", p_staff_id: "staff-owner" }]);
+  await expect(page.getByRole("cell", { name: "HD-ALI-001" })).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "HD-BLD-014" })).toHaveCount(0);
+  await showNav(page, /^Chats/);
+  await expect(page.getByRole("cell", { name: "HD-CHAT-003" })).toBeVisible();
+  await page.getByRole("cell", { name: "HD-CHAT-003" }).click();
+  await expect(page.locator("#assignbox")).toBeHidden();
+  await expect(page.locator("#dassign")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Assign to me" })).toHaveCount(0);
+  await expect(page.locator("#rows").getByRole("button", { name: "Assign to me" })).toHaveCount(0);
   expect(hits).toEqual([]);
 });
 
@@ -727,7 +732,11 @@ test("chats tab, chat reply, email reply, customer replied and a live inbound al
 });
 
 test("a viewer sees no write buttons", async ({ page }) => {
-  const hits = await openDashboard(page, { email: "viewer@example.com", userId: "auth-viewer" });
+  const hits = await openDashboard(page, {
+    email: "viewer@example.com",
+    userId: "auth-viewer",
+    tickets: dashboardState().tickets.map((ticket) => ticket.id === "t2" ? Object.assign({}, ticket, { assigned_to: "staff-viewer", assigned_to_email: "viewer@example.com" }) : ticket)
+  });
   await page.getByRole("cell", { name: "HD-BLD-014" }).click();
   await expect(page.locator("#assignbox")).toBeHidden();
   await expect(page.locator("#hform")).toBeHidden();
@@ -1113,6 +1122,18 @@ test("a non owner does not see work item approval buttons", async ({ page }) => 
     email: "agent@example.com",
     userId: "auth-agent",
     services: phaseServices(),
+    workItems: [{
+      id: "w1",
+      service_id: "svc-aliquot",
+      service_name: "Aliquot",
+      title: "Refresh the sign in copy",
+      status: "in_progress",
+      kind: "change",
+      priority: "normal",
+      assigned_to: "staff-agent",
+      assigned_to_email: "agent@example.com",
+      checklist: []
+    }],
     handoffs: [{
       id: "h-work",
       ticket_id: null,
@@ -1130,10 +1151,11 @@ test("a non owner does not see work item approval buttons", async ({ page }) => 
       age_minutes: 4,
       created_at: "2026-12-17T01:00:00.000Z"
     }]
-  });
-  await page.locator("nav").getByRole("button", { name: "Approvals" }).click();
-  await expect(page.locator("#queue")).toContainText("Branch is ready.");
-  await expect(page.locator("#queue")).toContainText("Work item: Refresh the sign in copy");
+  }, null, true, { home: true });
+  await expect(page.locator("nav").getByRole("button", { name: "Approvals" })).toHaveCount(0);
+  await showNav(page, "Work items");
+  await page.locator("#wrows tr", { hasText: "Refresh the sign in copy" }).click();
+  await expect(page.locator("#whlist")).toContainText("Branch is ready.");
   await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reject" })).toHaveCount(0);
 });
@@ -1455,6 +1477,7 @@ test("a viewer auto-refreshes, hides internal notes, and can retry stale counts"
     email: "viewer@example.com",
     userId: "auth-viewer",
     failRpc: { staff_dashboard_counts: "forbidden" },
+    tickets: dashboardState().tickets.map((ticket) => ticket.id === "t2" ? Object.assign({}, ticket, { assigned_to: "staff-viewer", assigned_to_email: "viewer@example.com" }) : ticket),
     handoffEvents: [{
       id: "ev-1",
       handoff_id: "h1",
@@ -1479,7 +1502,7 @@ test("a viewer auto-refreshes, hides internal notes, and can retry stale counts"
   await page.locator("#dclose").click();
   await page.evaluate(() => { delete window.__hdMock.failRpc; });
   await page.locator("#staleretry").click();
-  await expect(page.locator("#count-new b")).toHaveText("4");
+  await expect(page.locator("#count-new b")).toHaveText("0");
   await expect(page.locator("#stalebanner")).toBeHidden();
 });
 
@@ -1939,28 +1962,31 @@ test("a viewer cannot use inline assignment controls", async ({ page }) => {
     email: "viewer@example.com",
     userId: "auth-viewer",
     services: phaseServices(),
-    workItems: jobsWorkItems(),
-    projects: jobsProjects()
+    tickets: dashboardState().tickets.map((ticket) => ticket.id === "t2" ? Object.assign({}, ticket, { assigned_to: "staff-viewer", assigned_to_email: "viewer@example.com" }) : ticket),
+    workItems: jobsWorkItems().map((row) => row.id === "w-over" ? Object.assign({}, row, { assigned_to: "staff-viewer", assigned_to_email: "viewer@example.com" }) : row),
+    projects: jobsProjects().map((row) => row.id === "prj-1" ? Object.assign({}, row, { owner_id: "staff-viewer", owner_name: "viewer@example.com" }) : row)
   }, null, true, { home: true });
   await showNav(page, /^My jobs/);
-  await page.locator("#jobsperson").selectOption("staff-owner");
+  await expect(page.locator("#jobsperson")).toBeDisabled();
+  await expect(page.locator("#jobsperson option")).toHaveCount(1);
   await expect(page.locator("#job-work")).toContainText("Fix the overdue checkout");
   await expect(page.locator("#job-work").getByRole("button", { name: /^Open / }).first()).toBeVisible();
   await expect(page.locator("#job-work").getByRole("button", { name: "Assign to me" })).toHaveCount(0);
-  await expect(page.locator("#job-work").getByRole("combobox")).toHaveCount(0);
+  await expect(page.locator("#job-work").getByRole("combobox", { name: /Assign to|Owner for/ })).toHaveCount(0);
   await expect(page.locator("#job-tickets").getByRole("button", { name: "Assign to me" })).toHaveCount(0);
   await expect(page.locator("#job-projects").getByRole("combobox")).toHaveCount(0);
-  const jobsHidden = await page.locator("#v-jobs [data-write]").evaluateAll((nodes) => nodes.length > 0 && nodes.every((node) => node.classList.contains("hide")));
+  const jobsHidden = await page.locator("#v-jobs [data-write]").evaluateAll((nodes) => nodes.length === 0 || nodes.every((node) => node.classList.contains("hide")));
   expect(jobsHidden).toBe(true);
 
   await showNav(page, "Work items");
-  await expect(page.locator("#wrows")).toContainText("Assigned: owner@example.com");
+  await expect(page.locator("#wrows")).toContainText("Assigned: viewer@example.com");
+  await expect(page.locator("#wrows")).not.toContainText("Write the release note");
   await expect(page.locator("#wrows").getByRole("button", { name: "Assign to me" })).toHaveCount(0);
   await expect(page.locator("#weditor")).toBeHidden();
   await expect(page.locator("#wassignme")).toBeHidden();
 
   await showNav(page, /^Tickets/);
-  await expect(page.locator("#rows")).toContainText("Assigned: owner@example.com");
+  await expect(page.locator("#rows")).toContainText("Assigned: viewer@example.com");
   await expect(page.locator("#rows").getByRole("button", { name: "Assign to me" })).toHaveCount(0);
   await page.getByRole("cell", { name: "HD-BLD-014" }).click();
   await expect(page.locator("#assignbox")).toBeHidden();
@@ -1968,7 +1994,8 @@ test("a viewer cannot use inline assignment controls", async ({ page }) => {
   await page.locator("#dclose").click();
 
   await showNav(page, "Projects");
-  await expect(page.locator("#prows")).toContainText("Owner: owner@example.com");
+  await expect(page.locator("#prows")).toContainText("Owner: viewer@example.com");
+  await expect(page.locator("#prows")).not.toContainText("Agent rollout");
   await expect(page.locator("#prows").getByRole("combobox")).toHaveCount(0);
   await expect(page.locator("#pform")).toBeHidden();
 });
@@ -2094,16 +2121,46 @@ test("service cards and the editor show monitoring and sentry controls", async (
 });
 
 test("a viewer cannot edit monitoring or sentry controls", async ({ page }) => {
-  await openDashboard(page, { email: "agent@example.com", userId: "auth-agent", services: monitorServices() }, null, true, { home: true });
+  await openDashboard(page, {
+    email: "agent@example.com",
+    userId: "auth-agent",
+    services: monitorServices(),
+    workItems: [{
+      id: "w-bot",
+      service_id: "svc-bot",
+      service_name: "Arke Bot",
+      title: "Watch the bot service",
+      status: "in_progress",
+      kind: "maintenance",
+      priority: "normal",
+      assigned_to: "staff-agent",
+      assigned_to_email: "agent@example.com",
+      checklist: []
+    }]
+  }, null, true, { home: true });
   await showNav(page, /^Services/);
-  await expect(page.getByRole("button", { name: "New service" })).toBeVisible();
-  await serviceCard(page, "Arke Bot").getByRole("button", { name: "Edit service" }).click();
-  await expect(page.locator("#svcpause")).toBeEnabled();
-  await expect(page.locator("#svcslug")).toBeEnabled();
-  await page.locator("#svceditclose").click();
+  await expect(page.getByRole("button", { name: "New service" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit service" })).toHaveCount(0);
+  await expect(page.locator("#svcnew")).toBeHidden();
 
   await page.goto("about:blank");
-  await openDashboard(page, { email: "viewer@example.com", userId: "auth-viewer", services: monitorServices() }, null, true, { home: true });
+  await openDashboard(page, {
+    email: "viewer@example.com",
+    userId: "auth-viewer",
+    services: monitorServices(),
+    workItems: [{
+      id: "w-bot",
+      service_id: "svc-bot",
+      service_name: "Arke Bot",
+      title: "Watch the bot service",
+      status: "in_progress",
+      kind: "maintenance",
+      priority: "normal",
+      assigned_to: "staff-viewer",
+      assigned_to_email: "viewer@example.com",
+      checklist: []
+    }]
+  }, null, true, { home: true });
   await showNav(page, /^Services/);
   await expect(serviceCard(page, "Arke Bot").getByText("Monitoring paused", { exact: true })).toBeVisible();
   await expect(serviceCard(page, "Arke Bot").getByText("Sentry: arke-bot", { exact: true })).toBeVisible();
@@ -2963,5 +3020,200 @@ test.describe("stale monitor banner at 390px", () => {
     expect(net.sentry).toEqual([]);
     expect(net.csp).toEqual([]);
     expect(errors).toEqual([]);
+  });
+});
+
+test("owner keeps Mission Control, all tabs, and My jobs switching", async ({ page }) => {
+  await openDashboard(page, {
+    services: phaseServices(),
+    workItems: jobsWorkItems(),
+    projects: jobsProjects(),
+    mission: missionFixture()
+  }, null, true, { home: true });
+  await expect(page.locator("nav").getByRole("button", { name: "Mission Control" })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#v-mission")).toBeVisible();
+  for (const name of ["Mission Control", /^My jobs/, /^Tickets/, "Work items", /^Services/, "Projects", "Releases", /^Chats/, "Approvals", "With a bot", "Workload", "Staff"]) {
+    await expect(page.locator("nav").getByRole("button", { name })).toBeVisible();
+  }
+  await showNav(page, /^My jobs/);
+  await expect(page.locator("#jobssub")).toHaveText("Work assigned to one person. Owners can still see every service, ticket and project.");
+  await expect(page.locator("#jobsperson")).toBeEnabled();
+  await page.locator("#jobsperson").selectOption("staff-agent");
+  await expect(page.locator("#job-work")).toContainText("Review the agent queue");
+  await page.locator("#jobsperson").selectOption("unassigned");
+  await expect(page.locator("#job-tickets")).toContainText("HD-ALI-001");
+  await showNav(page, /^Tickets/);
+  await expect(page.locator("#rows").getByRole("button", { name: "Assign to me" }).first()).toBeVisible();
+});
+
+test("an agent defaults to My jobs and only sees assigned work", async ({ page }) => {
+  await openDashboard(page, {
+    email: "agent@example.com",
+    userId: "auth-agent",
+    services: phaseServices(),
+    workItems: jobsWorkItems(),
+    projects: jobsProjects(),
+    releases: [{
+      id: "rel-ali",
+      service_id: "svc-aliquot",
+      service_name: "Aliquot",
+      environment: "staging",
+      status: "deployed",
+      commit_sha: "abc123",
+      deployed_at: "2026-12-14T02:00:00.000Z"
+    }, {
+      id: "rel-help",
+      service_id: "svc-arke",
+      service_name: "Arke Online Support",
+      environment: "production",
+      status: "verified",
+      commit_sha: "def456",
+      deployed_at: "2026-12-15T14:30:00.000Z"
+    }]
+  }, null, true, { home: true });
+  await expect(page.locator("nav").getByRole("button", { name: /^My jobs/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#v-jobs")).toBeVisible();
+  await expect(page.locator("#v-mission")).toBeHidden();
+  for (const name of ["Mission Control", "Approvals", "With a bot", "Workload", "Staff"]) {
+    await expect(page.locator("nav").getByRole("button", { name })).toHaveCount(0);
+  }
+  for (const name of [/^My jobs/, /^Tickets/, "Work items", /^Services/, "Projects", "Releases", /^Chats/]) {
+    await expect(page.locator("nav").getByRole("button", { name })).toBeVisible();
+  }
+  const missionCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_get_mission_control").length);
+  expect(missionCalls).toBe(0);
+  const workloadCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_workload_summary").length);
+  expect(workloadCalls).toBe(0);
+  await expect(page.locator("#jobssub")).toHaveText("Tickets, work items and projects assigned to you. Related services and releases appear with those jobs.");
+  await expect(page.locator("#jobssub")).not.toContainText("Staff can still see every service, ticket and project.");
+  await expect(page.locator("#jobsperson")).toBeDisabled();
+  await expect(page.locator("#jobsperson option:checked")).toHaveText("Me (agent@example.com)");
+  await expect(page.locator("#jobsperson option")).toHaveCount(1);
+  await expect(page.locator("#job-work")).toContainText("Review the agent queue");
+  await expect(page.locator("#job-work")).not.toContainText("Fix the overdue checkout");
+  await expect(page.locator("#job-tickets")).toContainText("HD-CHAT-003");
+  await expect(page.locator("#job-tickets")).not.toContainText("HD-BLD-014");
+  await expect(page.locator("#job-projects")).toContainText("Agent rollout");
+  await expect(page.locator("#job-projects")).not.toContainText("Sign in refresh");
+  await expect(page.locator("#job-work").getByRole("button", { name: "Assign to me" })).toHaveCount(0);
+  await expect(page.locator("#n-jobs")).toHaveText("2");
+
+  await showNav(page, /^Tickets/);
+  await expect(page.getByRole("cell", { name: "HD-ALI-001" })).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "HD-CHAT-003" })).toHaveCount(0);
+  await expect(page.locator("#n-tickets")).toHaveText("0");
+  await expect(page.locator("#n-chats")).toHaveText("1");
+  await showNav(page, /^Chats/);
+  await expect(page.getByRole("cell", { name: "HD-CHAT-003" })).toBeVisible();
+  await page.getByRole("cell", { name: "HD-CHAT-003" }).click();
+  await page.locator("#dstatus").selectOption("waiting");
+  await expect(page.locator("#smsg")).toHaveText("Status set to waiting.");
+  await page.locator("#dtext").fill("Thanks, I am checking the order.");
+  await page.getByRole("button", { name: "Send as chat reply" }).click();
+  await expect(page.locator("#dmsg")).toHaveText("Chat reply sent.");
+  await page.locator("#dclose").click();
+
+  await showNav(page, "Work items");
+  await expect(page.locator("#wrows")).toContainText("Review the agent queue");
+  await expect(page.locator("#wrows")).not.toContainText("Triage the contact form");
+  await expect(page.locator("#wnew")).toBeHidden();
+  await expect(page.getByRole("button", { name: "New work item" })).toHaveCount(0);
+  await page.locator("#wrows tr", { hasText: "Review the agent queue" }).click();
+  await page.locator("#wstatus").selectOption("blocked");
+  await page.getByRole("button", { name: "Save work item" }).click();
+  await expect(page.locator("#wmsg")).toHaveText("Work item saved.");
+  await page.locator("#wcomment").fill("Checked the agent queue.");
+  await page.getByRole("button", { name: "Add comment" }).click();
+  await expect(page.locator("#wcomments")).toContainText("Checked the agent queue.");
+
+  await showNav(page, "Projects");
+  await expect(page.locator("#prows")).toContainText("Agent rollout");
+  await expect(page.locator("#prows")).not.toContainText("Sign in refresh");
+  await expect(page.locator("#pform")).toBeHidden();
+  await expect(page.getByRole("button", { name: "New project" })).toHaveCount(0);
+
+  await showNav(page, /^Services/);
+  await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Arke Online Support" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Peptide Doctor" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New service" })).toHaveCount(0);
+
+  await showNav(page, "Releases");
+  await expect(page.locator("#rrows")).toContainText("Aliquot");
+  await expect(page.locator("#rrows")).toContainText("Arke Online Support");
+  await expect(page.locator("#rform")).toBeHidden();
+});
+
+test("owner-only tab params fall back to My jobs for an agent", async ({ page }) => {
+  for (const tab of ["mission", "workload", "approvals", "with_bot", "staff"]) {
+    await page.goto("about:blank");
+    await openDashboard(page, { email: "agent@example.com", userId: "auth-agent" }, "/admin/?tab=" + tab, true, { home: true });
+    await expect(page.locator("#v-jobs")).toBeVisible();
+    await expect(page.locator("nav").getByRole("button", { name: /^My jobs/ })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#v-mission")).toBeHidden();
+    const missionCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_get_mission_control").length);
+    expect(missionCalls).toBe(0);
+  }
+});
+
+test("an agent opening another person's ticket sees Ticket not found", async ({ page }) => {
+  await openDashboard(page, { email: "agent@example.com", userId: "auth-agent" }, "/admin/?ticket=t2", true, { home: true });
+  await expect(page.locator("#apperr")).toHaveText("Ticket not found");
+  await expect(page.locator("#detail")).toHaveClass(/\boff\b/);
+  await expect(page.locator("#dtitle")).not.toContainText("HD-BLD-014");
+  await expect(page.locator("#dsub")).not.toHaveText("Report page is blank");
+});
+
+test("a viewer defaults to My jobs and stays read only", async ({ page }) => {
+  await openDashboard(page, {
+    email: "viewer@example.com",
+    userId: "auth-viewer",
+    services: phaseServices(),
+    tickets: dashboardState().tickets.map((ticket) => ticket.id === "t-chat" ? Object.assign({}, ticket, { assigned_to: "staff-viewer", assigned_to_email: "viewer@example.com" }) : ticket),
+    workItems: jobsWorkItems().map((row) => row.id === "w-agent" ? Object.assign({}, row, { assigned_to: "staff-viewer", assigned_to_email: "viewer@example.com" }) : row),
+    projects: jobsProjects().map((row) => row.id === "prj-agent" ? Object.assign({}, row, { owner_id: "staff-viewer", owner_name: "viewer@example.com" }) : row)
+  }, null, true, { home: true });
+  await expect(page.locator("nav").getByRole("button", { name: /^My jobs/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#v-jobs")).toBeVisible();
+  for (const name of ["Mission Control", "Approvals", "With a bot", "Workload", "Staff"]) {
+    await expect(page.locator("nav").getByRole("button", { name })).toHaveCount(0);
+  }
+  const missionCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_get_mission_control").length);
+  expect(missionCalls).toBe(0);
+  await expect(page.locator("#jobsperson")).toBeDisabled();
+  await expect(page.locator("#jobsperson option:checked")).toHaveText("Me (viewer@example.com)");
+  await expect(page.locator("#job-work")).toContainText("Review the agent queue");
+  await expect(page.locator("#job-work")).not.toContainText("Fix the overdue checkout");
+  await expect(page.locator("#job-projects")).toContainText("Agent rollout");
+  await expect(page.locator("#job-work").getByRole("combobox")).toHaveCount(0);
+  await expect(page.locator("#job-work").getByRole("button", { name: "Assign to me" })).toHaveCount(0);
+  await showNav(page, "Work items");
+  await expect(page.locator("#weditor")).toBeHidden();
+  await expect(page.locator("#wcommentbox")).toBeHidden();
+  await showNav(page, "Projects");
+  await expect(page.locator("#pform")).toBeHidden();
+  await showNav(page, /^Services/);
+  await expect(page.getByRole("button", { name: "Arke Online Support" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New service" })).toHaveCount(0);
+});
+
+test.describe("non-owner my jobs at 390px", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("agent My jobs stays usable without overflow", async ({ page }) => {
+    await openDashboard(page, {
+      email: "agent@example.com",
+      userId: "auth-agent",
+      services: phaseServices(),
+      workItems: jobsWorkItems(),
+      projects: jobsProjects()
+    }, null, true, { home: true });
+    await expect(page.locator("#v-jobs")).toBeVisible();
+    await expect(page.locator("#jobsperson")).toBeDisabled();
+    await expect(page.locator("#job-work")).toContainText("Review the agent queue");
+    await expectNoOverflow(page);
+    await page.locator("#menu").click();
+    await expect(page.locator("nav").getByRole("button", { name: "Mission Control" })).toHaveCount(0);
+    await expect(page.locator("nav").getByRole("button", { name: /^My jobs/ })).toBeVisible();
   });
 });
