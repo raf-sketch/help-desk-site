@@ -759,6 +759,13 @@
     return root + "/functions/v1/staff-attachment-url";
   }
 
+  function staffSignedDownloadUrl(base, value) {
+    var url = httpsUrl(value);
+    var prefix = String(base || "").replace(/\/+$/, "") + "/storage/v1/";
+    if (!url || url.indexOf(prefix) !== 0) return "";
+    return url;
+  }
+
   function workloadRows(data) {
     return asRows(data).map(function (row) {
       var src = row || {};
@@ -1737,6 +1744,7 @@
     ticketAttachmentBadge: ticketAttachmentBadge,
     ticketAttachmentRows: ticketAttachmentRows,
     staffAttachmentUrl: staffAttachmentUrl,
+    staffSignedDownloadUrl: staffSignedDownloadUrl,
     workloadRows: workloadRows,
     listReleasesArgs: listReleasesArgs,
     validateRelease: validateRelease,

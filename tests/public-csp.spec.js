@@ -73,7 +73,7 @@ async function assertCleanLoad(page, route, heading) {
   expect(csp).toContain("default-src 'self'");
   expect(csp).not.toContain("frame-ancestors");
   if (route === "/") {
-    expect(csp).toContain("script-src 'self' 'sha256-ZDo8ipHgqK/kEdU3q5f1jAtu96SmiBpBaMJwxiwvUzc=' https://challenges.cloudflare.com");
+    expect(csp).toContain("script-src 'self' 'sha256-IvQaB5H+TpL+Zp8cdhW726igHFRdtsa0iRbd2Wdmy40=' https://challenges.cloudflare.com");
     expect(csp).toContain("connect-src 'self' https://challenges.cloudflare.com https://otzizwvltiiaaimjnwzd.supabase.co https://*.ingest.us.sentry.io");
   }
   if (route === "/faq/") {

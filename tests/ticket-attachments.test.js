@@ -66,3 +66,25 @@ test("filename rendering stays plain text", () => {
   assert.equal(hd.TICKET_ATTACHMENT_SELECT, "id, ticket_id, original_filename, mime_type, size_bytes, created_at");
   assert.equal(hd.staffAttachmentUrl("https://otzizwvltiiaaimjnwzd.supabase.co"), "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/staff-attachment-url");
 });
+
+test("backend attachment error codes map to plain user messages", () => {
+  assert.equal(attach.attachmentErrorMessage("too_large"), "Each file must be 5 MB or smaller.");
+  assert.equal(attach.attachmentErrorMessage("too_many"), "You can attach up to 3 files.");
+  assert.equal(attach.attachmentErrorMessage("empty"), "Empty files cannot be attached.");
+  assert.equal(attach.attachmentErrorMessage("unsupported_type"), "Only PNG, JPEG, WebP and PDF files are allowed.");
+  assert.equal(attach.attachmentErrorMessage("mime_mismatch"), "Only PNG, JPEG, WebP and PDF files are allowed.");
+  assert.equal(attach.attachmentErrorMessage("request_too_large"), "Total upload size is too large. Please attach smaller files.");
+  assert.equal(attach.attachmentErrorMessage("nope"), "Please check your attached files and try again.");
+  assert.equal(attach.attachmentErrorMessage(""), "Please check your attached files and try again.");
+});
+
+test("staff signed download URLs stay on the Supabase storage origin", () => {
+  const base = "https://otzizwvltiiaaimjnwzd.supabase.co";
+  assert.equal(
+    hd.staffSignedDownloadUrl(base, base + "/storage/v1/object/sign/ticket-attachments/shot.png?token=test"),
+    base + "/storage/v1/object/sign/ticket-attachments/shot.png?token=test"
+  );
+  assert.equal(hd.staffSignedDownloadUrl(base, "https://evil.example/storage/v1/object/sign/file"), "");
+  assert.equal(hd.staffSignedDownloadUrl(base, "https://otzizwvltiiaaimjnwzd.supabase.co.evil.example/storage/v1/file"), "");
+  assert.equal(hd.staffSignedDownloadUrl(base, "http://otzizwvltiiaaimjnwzd.supabase.co/storage/v1/file"), "");
+});

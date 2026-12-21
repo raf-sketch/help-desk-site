@@ -3381,7 +3381,7 @@ test("public ticket form shows the attachments field error from the API", async 
     await route.fulfill({
       status: 400,
       contentType: "application/json",
-      body: JSON.stringify({ error: "validation", fields: { attachments: "Each file must be 5 MB or smaller." } })
+      body: JSON.stringify({ error: "validation", fields: { attachments: "too_large" } })
     });
   });
   await page.goto("/");

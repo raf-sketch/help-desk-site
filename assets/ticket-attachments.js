@@ -94,6 +94,21 @@
     return { ok: true, error: "", files: current.concat(accepted) };
   }
 
+  var ATTACHMENT_ERROR_FALLBACK = "Please check your attached files and try again.";
+  var ATTACHMENT_ERRORS = {
+    too_large: "Each file must be 5 MB or smaller.",
+    too_many: "You can attach up to 3 files.",
+    empty: "Empty files cannot be attached.",
+    unsupported_type: "Only PNG, JPEG, WebP and PDF files are allowed.",
+    mime_mismatch: "Only PNG, JPEG, WebP and PDF files are allowed.",
+    request_too_large: "Total upload size is too large. Please attach smaller files."
+  };
+
+  function attachmentErrorMessage(code) {
+    var key = String(code == null ? "" : code).trim();
+    return ATTACHMENT_ERRORS[key] || ATTACHMENT_ERROR_FALLBACK;
+  }
+
   return {
     MAX_FILES: MAX_FILES,
     MAX_BYTES: MAX_BYTES,
@@ -105,6 +120,7 @@
     isImageMime: isImageMime,
     fileKey: fileKey,
     validateOne: validateOne,
-    validatePublicFiles: validatePublicFiles
+    validatePublicFiles: validatePublicFiles,
+    attachmentErrorMessage: attachmentErrorMessage
   };
 });

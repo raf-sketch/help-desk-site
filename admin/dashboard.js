@@ -1430,7 +1430,7 @@ async function downloadTicketAttachment(row, btn, status){
    body:JSON.stringify({attachment_id:row.id})
   });
   var json=await res.json().catch(function(){return {};});
-  var url=json&&hd.httpsUrl(json.url);
+  var url=json&&hd.staffSignedDownloadUrl(SB_URL, json.url);
   if(res.status!==200||!json||json.ok!==true||!url){throw new Error("download failed")}
   var a=document.createElement("a");
   a.href=url;
