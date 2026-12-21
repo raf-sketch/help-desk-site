@@ -13,6 +13,15 @@
     else if (state.table === "ticket_handoffs") rows = (m.handoffs || []).slice();
     else if (state.table === "ticket_assignments") rows = (m.assignments || []).slice();
     else if (state.table === "reply_drafts") rows = (m.drafts || []).slice();
+    else if (state.table === "ticket_attachments") {
+      m.calls = m.calls || [];
+      m.calls.push({ table: state.table, op: state.op, filters: state.filters.slice(), order: state.order });
+      if (m.failTicketAttachments) return result(null, { message: "ticket_attachments unavailable", code: "42P01" });
+      rows = (m.ticketAttachments || []).slice();
+      if (!isOwner(m)) {
+        rows = rows.filter(function (row) { return ticketVisible(m, row.ticket_id); });
+      }
+    }
     if (state.op !== "select") {
       m.calls = m.calls || [];
       m.calls.push({ table: state.table, op: state.op, payload: state.payload, filters: state.filters });
@@ -845,7 +854,7 @@
             if (m && (m.signedOut || m.session === null)) {
               return Promise.resolve({ data: { session: null }, error: null });
             }
-            return Promise.resolve({ data: { session: { user: { id: m.userId, email: m.email } } }, error: null });
+            return Promise.resolve({ data: { session: { access_token: m.accessToken || "test-access-token", user: { id: m.userId, email: m.email } } }, error: null });
           },
           signInWithOAuth: function (options) {
             var m = window.__hdMock || {};

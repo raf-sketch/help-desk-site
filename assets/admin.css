@@ -667,6 +667,21 @@ td .pill { margin: .1rem 0; }
 }
 .statusbox > div { flex: 1; min-width: 160px; }
 .acts { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; margin-top: .75rem; }
+.tattach { display: grid; gap: .55rem; margin: 0 0 .8rem; }
+.tattach-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem .7rem;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: .55rem .7rem;
+  background: #fff;
+}
+.tattach-name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; flex: 1 1 10rem; }
+.tattach-size { color: var(--mute); font-size: .85rem; }
+.tattach .btn { width: auto; min-height: 40px; padding: .4rem .9rem; }
+.tattach-err { color: var(--bad); font-size: .85rem; flex-basis: 100%; }
 .add { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: .75rem; align-items: end; padding: 1rem; border-top: 1px solid var(--line); }
 .roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .75rem; margin-bottom: 1.15rem; }
 .roles div { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: .85rem 1rem; box-shadow: var(--shadow); }
