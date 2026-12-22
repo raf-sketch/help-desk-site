@@ -1071,6 +1071,7 @@ test("buildServiceChecks covers packages, paused monitoring, missing links, SSL 
       "Sentry error monitoring",
       "SSL certificate expiry",
       "Security & maintenance audit",
+      "Daily off-site backup",
       "Weekly SSL check",
       "Fortnightly review"
     ]);
@@ -1091,9 +1092,12 @@ test("buildServiceChecks covers packages, paused monitoring, missing links, SSL 
     assert.equal(rows[3].state, "active");
     assert.equal(rows[3].whenAt, null);
     assert.equal(rows[3].status, "Scheduled");
-    assert.equal(rows[4].schedule, "Weekly");
-    assert.equal(rows[4].whenAt, "2026-12-23T00:00:00.000Z");
-    assert.equal(rows[5].schedule, "Fortnightly");
+    assert.equal(rows[4].schedule, "Daily");
+    assert.equal(rows[4].state, "not_configured");
+    assert.equal(rows[4].status, "Not configured");
+    assert.equal(rows[5].schedule, "Weekly");
+    assert.equal(rows[5].whenAt, "2026-12-23T00:00:00.000Z");
+    assert.equal(rows[6].schedule, "Fortnightly");
   });
 
   const pausedPkg = hd.buildServiceChecks(Object.assign({}, base, { maintenance_package: "paused" }), checks, templates, now);
@@ -1104,7 +1108,8 @@ test("buildServiceChecks covers packages, paused monitoring, missing links, SSL 
   assert.equal(pausedPkg[2].whenAt, "2026-12-22T01:55:00.000Z");
   assert.equal(pausedPkg[3].state, "paused");
   assert.equal(pausedPkg[3].status, "-");
-  assert.equal(pausedPkg[4].state, "active");
+  assert.equal(pausedPkg[4].state, "not_configured");
+  assert.equal(pausedPkg[5].state, "active");
 
   const pausedMonitor = hd.buildServiceChecks(Object.assign({}, base, { monitoring_paused: true }), checks, [], now);
   assert.equal(pausedMonitor[0].state, "paused");
@@ -1145,4 +1150,83 @@ test("buildServiceChecks covers packages, paused monitoring, missing links, SSL 
   const copy = hd.buildServiceChecks(base, checks, templates, now).map((row) => [row.name, row.schedule, row.stateLabel, row.status].join(" ")).join(" ");
   assert.equal(copy.includes("\u2014"), false);
   assert.equal(copy.includes("\u2013"), false);
+  assert.equal(fallback[4].name, "Daily off-site backup");
+  assert.equal(fallback[4].state, "not_configured");
+  assert.equal(fallback[4].status, "Not configured");
+});
+
+test("account status and subscription tier labels fall back when omitted", () => {
+  assert.equal(hd.accountStatusLabel("active"), "Active");
+  assert.equal(hd.accountStatusLabel("client_managed"), "Client-managed");
+  assert.equal(hd.accountStatusLabel("paused"), "Paused");
+  assert.equal(hd.accountStatusLabel(""), "");
+  assert.equal(hd.accountStatusLabel(null), "");
+  assert.equal(hd.accountStatusLabel("gold"), "");
+  assert.equal(hd.subscriptionTierLabel("essential"), "Essential");
+  assert.equal(hd.subscriptionTierLabel("business"), "Business");
+  assert.equal(hd.subscriptionTierLabel("pro"), "Pro");
+  assert.equal(hd.subscriptionTierLabel("enterprise"), "Enterprise");
+  assert.equal(hd.subscriptionTierLabel("internal"), "Internal");
+  assert.equal(hd.subscriptionTierLabel("standard"), "Standard");
+  assert.equal(hd.subscriptionTierLabel(""), "");
+  assert.equal(hd.subscriptionTierLabel(undefined), "");
+  assert.equal(hd.accountStatusClass("paused"), "b-paused");
+  assert.equal(hd.subscriptionTierClass("enterprise"), "b-owner");
+  const labels = [
+    hd.accountStatusLabel("active"),
+    hd.accountStatusLabel("client_managed"),
+    hd.subscriptionTierLabel("standard")
+  ].join(" ");
+  assert.equal(labels.includes("\u2014"), false);
+  assert.equal(labels.includes("\u2013"), false);
+});
+
+test("buildServiceChecks shows custom degraded threshold and daily backup status", () => {
+  const now = Date.parse("2026-12-22T02:00:00.000Z");
+  const recent = hd.buildServiceChecks({
+    id: "svc-1",
+    live_url: "https://arkehelp.com",
+    active: true,
+    health_status: "healthy",
+    last_health_check_at: "2026-12-22T01:50:00.000Z",
+    degraded_ms_threshold: 1500,
+    last_backup_at: "2026-12-22T00:00:00.000Z",
+    last_backup_status: "success"
+  }, [], [], now);
+  assert.equal(recent[0].status.includes("Degraded > 1,500 ms"), true);
+  assert.equal(recent[4].name, "Daily off-site backup");
+  assert.equal(recent[4].state, "active");
+  assert.equal(recent[4].status, "Success");
+  assert.equal(recent[4].whenAt, "2026-12-22T00:00:00.000Z");
+
+  const overdue = hd.buildServiceChecks({
+    id: "svc-1",
+    live_url: "https://arkehelp.com",
+    active: true,
+    last_backup_at: "2026-12-20T20:00:00.000Z",
+    last_backup_status: "success"
+  }, [], [], now);
+  assert.equal(overdue[4].state, "overdue");
+  assert.equal(overdue[4].stateLabel, "Overdue");
+  assert.equal(overdue[4].status, "Overdue (>26h)");
+
+  const inactiveOld = hd.buildServiceChecks({
+    id: "svc-1",
+    live_url: "https://arkehelp.com",
+    active: false,
+    last_backup_at: "2026-12-20T20:00:00.000Z",
+    last_backup_status: "failed"
+  }, [], [], now);
+  assert.equal(inactiveOld[4].state, "active");
+  assert.equal(inactiveOld[4].status, "Failed");
+
+  const missing = hd.buildServiceChecks({
+    id: "svc-1",
+    live_url: "https://arkehelp.com",
+    active: true
+  }, [], [], now);
+  assert.equal(missing[0].status.includes("Degraded >"), false);
+  assert.equal(missing[4].status, "Not configured");
+  assert.equal(hd.formatMsThreshold(1500), "Degraded > 1,500 ms");
+  assert.equal(hd.formatMsThreshold(null), "");
 });

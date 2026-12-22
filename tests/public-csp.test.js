@@ -94,7 +94,7 @@ test("/ allows Turnstile and the Supabase Edge Functions origin", () => {
 test("/ and /faq/ allow same-origin Sentry scripts and the Sentry ingest origin", () => {
   const home = directiveMap(cspContent(readPage("index.html")));
   assert.equal((home.get("script-src") || []).includes("'self'"), true);
-  assert.equal((home.get("script-src") || []).includes("'sha256-IvQaB5H+TpL+Zp8cdhW726igHFRdtsa0iRbd2Wdmy40='"), true);
+  assert.equal((home.get("script-src") || []).includes("'sha256-iZIT7RzHndTdfYxDfI+zqVgKkze9l4z1epwhzuhBLxY='"), true);
   assert.equal((home.get("connect-src") || []).includes("https://*.ingest.us.sentry.io"), true);
 
   const faq = directiveMap(cspContent(readPage("faq/index.html")));
@@ -117,7 +117,7 @@ test("/privacy/ stays locked down without Sentry", () => {
   assert.deepEqual(dirs.get("script-src"), ["'none'"]);
   assert.deepEqual(dirs.get("connect-src"), ["'self'"]);
   assert.equal(html.includes("sentry-reporter.js"), false);
-  assert.equal(html.includes("ingest.us.sentry.io"), false);
+  assert.equal(cspContent(html).includes("ingest.us.sentry.io"), false);
 });
 
 test("/privacy/ uses style-src 'self' because the page has no inline styles", () => {

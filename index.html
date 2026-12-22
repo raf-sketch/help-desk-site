@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Contact us | Arke Help</title>
 <meta name="description" content="Contact Arke Online Support.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-IvQaB5H+TpL+Zp8cdhW726igHFRdtsa0iRbd2Wdmy40=' https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://challenges.cloudflare.com https://otzizwvltiiaaimjnwzd.supabase.co https://*.ingest.us.sentry.io; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-iZIT7RzHndTdfYxDfI+zqVgKkze9l4z1epwhzuhBLxY=' https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://challenges.cloudflare.com https://otzizwvltiiaaimjnwzd.supabase.co https://*.ingest.us.sentry.io; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:">
 <link rel="stylesheet" href="/assets/arke.css">
 <script src="/assets/sentry-config.js?v=9e34349f6e"></script>
 <script src="/assets/sentry-reporter.js?v=83886cc880"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
-<script src="/assets/ticket-attachments.js"></script>
+<script src="/assets/ticket-attachments.js?v=fe09903a07"></script>
+<script src="/assets/healthcare-privacy.js?v=6eee6fd30c"></script>
 </head>
 <body>
 <header class="top"><div class="bar"><a class="brand" href="/"><svg class="mark" viewBox="0 0 36 36" width="32" height="32" aria-hidden="true" focusable="false"><path fill="none" stroke="#0A0F1E" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="butt" d="M6.2 32 18 4.2 29.8 32"/><rect x="6.4" y="16.6" width="23.2" height="4.6" rx=".6" fill="#F26A1B"/></svg><span>Arke Help</span></a><nav class="nav" aria-label="Site"><a class="l" href="/" aria-current="page">Support</a><a class="l" href="/faq">FAQ</a><a class="l" href="/privacy">Privacy</a><a class="l staff" href="/admin/?signin=google">Staff sign in</a></nav></div></header>
@@ -40,9 +41,11 @@
 <select id="type" name="type" required aria-describedby="e-type"><option value="">Select an issue type</option><option>login</option><option>orders</option><option>billing</option><option>reports</option><option>medical</option><option>other</option></select><p class="fe" id="e-type" hidden>Please choose an issue type.</p></div>
 <div class="f full"><label for="msg">Message</label>
 <textarea id="msg" name="message" rows="6" minlength="10" maxlength="2000" required aria-describedby="e-msg msg-count"></textarea>
-<p class="fe" id="e-msg" hidden>Please write at least 10 characters.</p><p class="count" id="msg-count" aria-hidden="true">0 / 2000</p></div>
+<p class="fe" id="e-msg" hidden>Please write at least 10 characters.</p><p class="count" id="msg-count" aria-hidden="true">0 / 2000</p>
+<p class="warn" id="phi-warn" hidden role="status"></p></div>
 <div class="warn full"><strong>Do not include passwords, PINs or health details.</strong> We will never ask for them. Personal details such as email addresses, phone numbers and ID numbers typed into the message are automatically removed.</div>
-<div class="f full">
+<p class="warn full" id="health-attach-note" hidden></p>
+<div class="f full" id="attach-wrap">
 <label for="attachments">Screenshots or files <span class="opt">(optional)</span></label>
 <div class="drop" id="dropzone">
 <input id="attachments" name="attachments" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf" multiple aria-describedby="attach-help e-attachments">
@@ -110,9 +113,26 @@ var site=document.getElementById("site");
 var p=new URLSearchParams(location.search).get("site");
 if(p){p=p.toLowerCase();if(names[p])site.value=names[p];}
 var form=document.getElementById("cform"),err=document.getElementById("err"),btn=document.getElementById("send");
-var MSGS={validation:"Please check the form fields and try again.",turnstile:"The spam check failed. Please try again.",rate_limited:"Too many requests. Please try again later.",server:"Something went wrong on our side. Please try again shortly."};
+var MSGS={validation:"Please check the form fields and try again.",turnstile:"The spam check failed. Please try again.",rate_limited:"Too many requests. Please try again later.",server:"Something went wrong on our side. Please try again shortly.",phi_blocked:"This request looks like it includes health or patient details. Please remove patient names, Medicare numbers, dates of birth and clinical information, then send it again.",attachments_disabled:"File attachments are disabled for this healthcare platform. Please send the request without files."};
 var msg=document.getElementById("msg"),cnt=document.getElementById("msg-count");
-msg.addEventListener("input",function(){cnt.textContent=msg.value.length+" / 2000";});
+var healthApi=window.ArkeHealthcare;
+var attachWrap=document.getElementById("attach-wrap"),healthNote=document.getElementById("health-attach-note"),phiWarn=document.getElementById("phi-warn");
+function healthcareSelected(){return !!(healthApi&&healthApi.isHealthcareSite(site.value));}
+function syncPhiWarning(){
+ var show=healthcareSelected()&&healthApi&&healthApi.containsPhiTerms(msg.value);
+ phiWarn.textContent=show?(healthApi.PHI_WARNING||""):"";
+ phiWarn.hidden=!show;
+}
+function syncHealthcare(){
+ var on=healthcareSelected();
+ if(healthNote){healthNote.textContent=on?(healthApi.HEALTHCARE_ATTACH_NOTE||""):"";healthNote.hidden=!on;}
+ if(attachWrap)attachWrap.hidden=on;
+ if(fileInput){fileInput.disabled=on;if(on){files=[];fileInput.value="";showFileErr("");renderFiles();}}
+ syncPhiWarning();
+}
+msg.addEventListener("input",function(){cnt.textContent=msg.value.length+" / 2000";syncPhiWarning();});
+site.addEventListener("input",syncHealthcare);
+site.addEventListener("change",syncHealthcare);
 var rules=[["site","e-site",function(v){v=v.trim();return v.length>=2&&v.length<=100;}],["role","e-role",function(v){return !!v;}],["type","e-type",function(v){return !!v;}],["msg","e-msg",function(v){return v.trim().length>=10;}],["email","e-email",function(v){return /^\S+@\S+\.\S+$/.test(v.trim());}]];
 function check(r,quiet){var f=document.getElementById(r[0]),e=document.getElementById(r[1]),good=r[2](f.value);
  if(!quiet||good){e.hidden=good;f.classList.toggle("invalid",!good);f.setAttribute("aria-invalid",String(!good));}return good;}
@@ -142,6 +162,7 @@ function renderFiles(){
  fileList.hidden=!files.length;
 }
 function addFiles(list){
+ if(healthcareSelected()){showFileErr("");return;}
  if(!attachApi){showFileErr("Attachments are unavailable. Please try again.");return;}
  var incoming=Array.prototype.slice.call(list||[]);
  var checkFiles=attachApi.validatePublicFiles(incoming,files);
@@ -151,10 +172,11 @@ fileInput.addEventListener("change",function(){addFiles(fileInput.files);fileInp
 ["dragenter","dragover"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add("over");});});
 ["dragleave","drop"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove("over");});});
 drop.addEventListener("drop",function(e){addFiles(e.dataTransfer&&e.dataTransfer.files);});
+syncHealthcare();
 form.addEventListener("submit",function(e){
  e.preventDefault();err.hidden=true;
  var first=null;rules.forEach(function(r){if(!check(r,false)&&!first)first=document.getElementById(r[0]);});
- if(files.length&&attachApi){var ready=attachApi.validatePublicFiles([],files);if(!ready.ok){showFileErr(ready.error);if(!first)first=fileInput;}}
+ if(!healthcareSelected()&&files.length&&attachApi){var ready=attachApi.validatePublicFiles([],files);if(!ready.ok){showFileErr(ready.error);if(!first)first=fileInput;}}
  if(first){first.focus();return;}
  if(!form.checkValidity()){form.reportValidity();return;}
  var tok=form.querySelector('[name="cf-turnstile-response"]');
@@ -164,7 +186,7 @@ form.addEventListener("submit",function(e){
   page_path:location.pathname,turnstile_token:tok?tok.value:""};
  btn.disabled=true;btn.textContent="Sending...";
  var req;
- if(files.length){
+ if(!healthcareSelected()&&files.length){
   var fd=new FormData();
   Object.keys(payload).forEach(function(k){fd.append(k,payload[k]);});
   files.forEach(function(file){fd.append("attachments",file);});
@@ -178,8 +200,9 @@ form.addEventListener("submit",function(e){
    form.hidden=true;var ok=document.getElementById("success");ok.hidden=false;ok.scrollIntoView({behavior:"smooth"});ok.focus();
   }else{
    var attachMsg=o.j&&o.j.fields&&o.j.fields.attachments;
+   var mapped=healthApi?healthApi.submitTicketErrorMessage(o.s,o.j):"";
    if(attachMsg)showFileErr(attachApi?attachApi.attachmentErrorMessage(attachMsg):"Please check your attached files and try again.");
-   err.textContent=MSGS[o.j&&o.j.error]||MSGS.server;err.hidden=false;if(window.turnstile)turnstile.reset("#ts-form");
+   err.textContent=mapped||MSGS[o.j&&o.j.error]||MSGS.server;err.hidden=false;if(window.turnstile)turnstile.reset("#ts-form");
   }
  })
  .catch(function(){err.textContent=MSGS.server;err.hidden=false;})
