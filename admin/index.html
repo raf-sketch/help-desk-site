@@ -9,9 +9,9 @@
 <style>html{display:none}</style>
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/admin.css?v=1371e3e573" as="style">
+<link rel="preload" href="/assets/admin.css?v=5c089f9c47" as="style">
 <link rel="preload" href="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" as="script">
-<link rel="stylesheet" href="/assets/admin.css?v=1371e3e573">
+<link rel="stylesheet" href="/assets/admin.css?v=5c089f9c47">
 <script src="frame-guard.js?v=4c25305c99"></script>
 <script src="/assets/sentry-config.js?v=9e34349f6e"></script>
 <script src="/assets/sentry-reporter.js?v=83886cc880"></script>
@@ -135,8 +135,16 @@
 </section>
 
 <section id="v-services" class="hide">
-<h1 class="pt">Services</h1>
+<h1 class="pt">Sites &amp; Flows</h1>
 <p class="sub">Health and work across Arke products, client platforms, lead and promo sites, and shared infrastructure.</p>
+<section id="attention-queue" class="panel attention" aria-labelledby="attention-title">
+<div class="attention-head">
+<h2 class="sh" id="attention-title">Attention queue</h2>
+<p class="note" id="attention-count" role="status">No sites need attention.</p>
+</div>
+<div id="attention-list" class="attention-list"></div>
+<p class="note hide" id="attention-empty">No broken checks, expiring certificates, failed journeys or open tickets.</p>
+</section>
 <section id="ops-card" class="panel hide" aria-label="Operations status">
 <div class="hform" style="margin:0">
 <h2 class="sh" style="margin-top:0">Operations status</h2>
@@ -148,9 +156,17 @@
 </div>
 </section>
 <div class="panel">
-<div class="bar">
+<div class="bar" id="sitefilters">
+<div class="q"><label for="fsvcq">Search sites</label><input id="fsvcq" type="search" placeholder="Name, code, URL or owner bot" autocomplete="off"></div>
+<div><label for="fsvcstatus">Status</label>
+<select id="fsvcstatus"><option value="">All statuses</option><option value="healthy">Healthy</option><option value="degraded">Degraded</option><option value="down">Down</option><option value="paused">Paused</option><option value="client_managed">Client-managed</option></select></div>
+<div><label for="fsvctier">Plan tier</label>
+<select id="fsvctier"><option value="">All tiers</option><option value="essential">Essential</option><option value="business">Business</option><option value="pro">Pro</option><option value="enterprise">Enterprise</option><option value="internal">Internal</option><option value="standard">Standard</option></select></div>
+<div><label for="fsvcprovider">Provider</label>
+<select id="fsvcprovider"><option value="">All providers</option><option value="cloudflare">Cloudflare</option><option value="lovable">Lovable</option><option value="ionos">IONOS</option><option value="ventraip">VentraIP</option><option value="other">Other</option></select></div>
 <div><label for="fsvctype">Service type</label>
 <select id="fsvctype"><option value="">All service types</option><option value="arke_product">Arke products</option><option value="client_platform">Client platforms</option><option value="lead_site">Lead and promo sites</option><option value="shared_infra">Shared infrastructure</option></select></div>
+<div class="chk"><label class="sw" for="fhealthcare"><input id="fhealthcare" type="checkbox"> Healthcare only</label></div>
 <div class="chk"><label class="sw" for="fneed"><input id="fneed" type="checkbox"> Needs attention</label></div>
 <button type="button" class="btn sec" id="svcclear">Clear</button>
 <button type="button" class="btn" id="svcnew" data-write data-owner>New service</button>
@@ -160,14 +176,34 @@
 </div>
 </section>
 
-<section id="v-service" class="hide">
-<div class="acts" style="margin:0 0 .8rem">
-<button type="button" class="btn sec back" id="svcback">Back to services</button>
-<button type="button" class="btn sec" id="svceditopen" data-write data-owner>Edit service</button>
-</div>
-<h1 class="pt" id="svctitle">Service</h1>
+<div class="slide off site-drawer" id="v-service" role="dialog" aria-modal="true" aria-labelledby="svctitle" tabindex="-1">
+<header>
+<div>
+<h2 id="svctitle">Service</h2>
 <p class="sub" id="svcsub"></p>
 <div id="svcbadges"></div>
+</div>
+<button type="button" class="x" id="svcback" aria-label="Close site details">&times;</button>
+</header>
+<div class="bd">
+<div class="acts" style="margin:0 0 .8rem">
+<button type="button" class="btn sec" id="svceditopen" data-write data-owner>Edit service</button>
+</div>
+<div class="scorehero" id="svcscore" aria-live="polite"></div>
+<div class="flowacts" id="svcflowacts" aria-label="Site flow controls"></div>
+<p class="note" id="svcflowmsg" role="status"></p>
+<div class="tabs" role="tablist" aria-label="Site detail sections">
+<button type="button" id="dtab-health" data-dtab="health" aria-selected="true">Live health</button>
+<button type="button" id="dtab-flows" data-dtab="flows" aria-selected="false">Flows and checks</button>
+<button type="button" id="dtab-backups" data-dtab="backups" aria-selected="false">Backups and security</button>
+<button type="button" id="dtab-tickets" data-dtab="tickets" aria-selected="false">Tickets and work</button>
+<button type="button" id="dtab-portal" data-dtab="portal" aria-selected="false">Portal and access</button>
+</div>
+<div id="dpanel-health" class="dpanel"></div>
+<div id="dpanel-flows" class="dpanel hide"></div>
+<div id="dpanel-backups" class="dpanel hide"></div>
+<div id="dpanel-tickets" class="dpanel hide"></div>
+<div id="dpanel-portal" class="dpanel hide"></div>
 <dl class="kv" id="svcmeta"></dl>
 <div id="svcmaint" class="hform">
 <h2 class="sh" id="svcmaint-title">Maintenance Package & Checks</h2>
@@ -209,7 +245,8 @@
 <button type="button" id="stab-handoffs" data-stab="handoffs">Bot handoffs</button>
 </div>
 <div id="spanel"></div>
-</section>
+</div>
+</div>
 
 <section id="v-tickets" class="hide">
 <h1 class="pt" id="vtitle">Tickets</h1>
@@ -577,12 +614,12 @@
 </div>
 <div id="toast" class="toast hide" role="status"></div>
 <script src="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-<script src="dashboard-helpers.js?v=f4fcfc8a14"></script>
+<script src="dashboard-helpers.js?v=01770d9a9e"></script>
 <script src="mission-graph.js?v=6ca0363c77"></script>
 <script src="mission-canvas.js?v=cece024829"></script>
 <script src="mission-wallboard.js?v=35d16e7134"></script>
 <script src="mission-flow.js?v=8187f7b628"></script>
-<script src="dashboard.js?v=8163a6a0d9"></script>
+<script src="dashboard.js?v=5c141ebee9"></script>
 
 </body>
 </html>

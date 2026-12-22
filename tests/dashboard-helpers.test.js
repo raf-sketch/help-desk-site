@@ -1230,3 +1230,120 @@ test("buildServiceChecks shows custom degraded threshold and daily backup status
   assert.equal(hd.formatMsThreshold(1500), "Degraded > 1,500 ms");
   assert.equal(hd.formatMsThreshold(null), "");
 });
+
+test("sites and flows status, provider, filters, score and attention queue", () => {
+  const now = Date.parse("2026-12-22T02:00:00.000Z");
+  const healthy = {
+    id: "svc-help",
+    name: "Arke Online Support",
+    code: "ARKEHELP",
+    health_status: "healthy",
+    last_health_check_at: "2026-12-22T01:00:00.000Z",
+    ssl_expires_at: "2027-06-01T00:00:00.000Z",
+    domain_expires_at: "2027-06-01T00:00:00.000Z",
+    sentry_project_slug: "arke-help",
+    last_backup_at: "2026-12-22T00:00:00.000Z",
+    last_backup_status: "success",
+    last_latency_ms: 120,
+    degraded_ms_threshold: 1500,
+    subscription_tier: "business",
+    dns_host: "arkehelp.com",
+    live_url: "https://arkehelp.com",
+    active: true,
+    open_tickets: 0
+  };
+  const down = {
+    id: "svc-peptide",
+    name: "Peptide Doctor",
+    code: "PEPTIDEDOC",
+    health_status: "down",
+    last_health_check_at: "2026-12-22T01:00:00.000Z",
+    ssl_expires_at: "2026-12-20T00:00:00.000Z",
+    domain_expires_at: "2027-01-10T00:00:00.000Z",
+    last_backup_status: "failed",
+    last_backup_at: "2026-12-19T00:00:00.000Z",
+    subscription_tier: "essential",
+    lovable_project_id: "lov-1",
+    is_healthcare: true,
+    active: true,
+    open_tickets: 2
+  };
+  const paused = {
+    id: "svc-bot",
+    name: "Arke Bot",
+    code: "ARKEBOT",
+    health_status: "unknown",
+    monitoring_paused: true,
+    maintenance_package: "paused",
+    active: true
+  };
+  const clientManaged = {
+    id: "svc-dns",
+    name: "DNS and domains (IONOS, Name.com, Cloudflare, GoDaddy)",
+    code: "INFRA_DNS",
+    health_status: "unknown",
+    maintenance_package: "client_managed",
+    account_status: "client_managed",
+    dns_host: "ionos",
+    active: true
+  };
+
+  assert.equal(hd.siteFlowStatus(healthy), "healthy");
+  assert.equal(hd.siteFlowStatus(down), "down");
+  assert.equal(hd.siteFlowStatus(paused), "paused");
+  assert.equal(hd.siteFlowStatus(clientManaged), "client_managed");
+  assert.equal(hd.siteProvider(down), "lovable");
+  assert.equal(hd.siteProvider(clientManaged), "cloudflare");
+  assert.equal(hd.siteProvider({ dns_host: "ventraip.com.au" }), "ventraip");
+  assert.equal(hd.siteProvider({ dns_host: "arkehelp.com" }), "other");
+
+  const score = hd.siteHealthScore(healthy, { latencyMs: 120, journeys: [{ service_id: "svc-help", last_status: "passed" }] }, now);
+  assert.equal(score.score, 100);
+  assert.equal(score.band, "excellent");
+  assert.equal(score.coverage, 6);
+  assert.equal(score.capped, false);
+  assert.equal(hd.healthScoreBadgeText(score), "Health Score: 100/100");
+
+  const pending = hd.siteHealthScore({ id: "svc-empty", health_status: "unknown", active: true }, {}, now);
+  assert.equal(pending.score, 0);
+  assert.equal(pending.coverage, 0);
+  assert.match(pending.coverageLabel, /0 of 6/);
+
+  const capped = hd.siteHealthScore(down, {}, now);
+  assert.equal(capped.capped, true);
+  assert.ok(capped.score <= 25);
+  assert.equal(capped.band, "action");
+
+  const rows = [healthy, down, paused, clientManaged];
+  assert.deepEqual(hd.filterSiteFlows(rows, { status: "down" }).map((row) => row.id), ["svc-peptide"]);
+  assert.deepEqual(hd.filterSiteFlows(rows, { status: "paused" }).map((row) => row.id), ["svc-bot"]);
+  assert.deepEqual(hd.filterSiteFlows(rows, { status: "client_managed" }).map((row) => row.id), ["svc-dns"]);
+  assert.deepEqual(hd.filterSiteFlows(rows, { tier: "business" }).map((row) => row.id), ["svc-help"]);
+  assert.deepEqual(hd.filterSiteFlows(rows, { provider: "lovable" }).map((row) => row.id), ["svc-peptide"]);
+  assert.deepEqual(hd.filterSiteFlows(rows, { healthcare: true }).map((row) => row.id), ["svc-peptide"]);
+  assert.deepEqual(hd.filterSiteFlows(rows, { q: "peptide" }).map((row) => row.id), ["svc-peptide"]);
+  assert.deepEqual(hd.filterSiteFlows(rows, { q: "<img src=x>" }).map((row) => row.id), []);
+
+  const queue = hd.attentionQueue(rows, {
+    journeys: [{ service_id: "svc-peptide", last_status: "failed", name: "Checkout" }]
+  }, now);
+  assert.ok(queue.some((item) => item.kind === "down" && item.serviceId === "svc-peptide"));
+  assert.ok(queue.some((item) => item.kind === "ssl" && item.serviceId === "svc-peptide"));
+  assert.ok(queue.some((item) => item.kind === "backup" && item.serviceId === "svc-peptide"));
+  assert.ok(queue.some((item) => item.kind === "tickets" && item.serviceId === "svc-peptide"));
+  assert.ok(queue.some((item) => item.kind === "journey" && item.serviceId === "svc-peptide"));
+  assert.equal(queue.some((item) => item.serviceId === "svc-help"), false);
+
+  assert.equal(hd.journeyFailed({ last_status: "failed" }), true);
+  assert.equal(hd.journeyFailed({ last_status: "passed" }), false);
+  assert.equal(hd.validateClientInvite({ email: "client@example.com", serviceId: "svc-help" }).ok, true);
+  assert.equal(hd.validateClientInvite({ email: "bad", serviceId: "svc-help" }).ok, false);
+  assert.deepEqual(hd.staffInviteClientArgs({ email: "client@example.com", displayName: "Pat", serviceId: "svc-help" }), {
+    p_email: "client@example.com",
+    p_display_name: "Pat",
+    p_service_ids: ["svc-help"]
+  });
+  assert.equal(hd.rpcMissing({ code: "PGRST202", message: "Could not find the function" }), true);
+  assert.match(hd.pauseMonitoringConfirm("Aliquot"), /Pause uptime monitoring for Aliquot/);
+  assert.equal(hd.backupAgeLabel({ last_backup_status: "success", last_backup_at: "2026-12-22T00:00:00.000Z" }, now), "Success, 2 hours ago");
+});
