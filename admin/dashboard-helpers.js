@@ -1,7 +1,8 @@
 /* Pure helpers for the staff dashboard.
    Names match the 1217-hd-1 shared contract (17 Dec 2026),
    the 1218-hd-1 Phase 1 contract, the 1218-hd-3 Phase 2 contract,
-   and the Phase 5 monitoring and assignment-alert contract. */
+   the Phase 5 monitoring and assignment-alert contract,
+   and the 1223-hd-1 maintenance package contract. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -64,6 +65,20 @@
   var RELEASE_ENVS = ["staging", "production"];
   var RELEASE_STATUSES = ["planned", "deployed", "verified", "rolled_back"];
   var CADENCES = ["weekly", "fortnightly", "monthly", "quarterly"];
+  var MAINTENANCE_PACKAGES = ["full_monitoring", "uptime_only", "paused", "client_managed"];
+  var MAINTENANCE_PACKAGE_LABELS = {
+    full_monitoring: "Full Monitoring",
+    uptime_only: "Uptime Only",
+    paused: "Paused",
+    client_managed: "Client-Managed"
+  };
+  var MAINTENANCE_NOTES_MAX = 4000;
+  var CADENCE_LABELS = {
+    weekly: "Weekly",
+    fortnightly: "Fortnightly",
+    monthly: "Monthly",
+    quarterly: "Quarterly"
+  };
   var ATTACHMENT_MIMES = ["image/png", "image/jpeg", "image/webp", "application/pdf", "text/plain", "text/csv", "application/json"];
   var ATTACHMENT_MAX = 10485760;
   var RESULT_LINK_FIELDS = [
@@ -1602,6 +1617,198 @@
     return isOwnerRole(role);
   }
 
+  function canEditServiceMaintenance(role) {
+    return role === "owner" || role === "agent";
+  }
+
+  function maintenancePackage(value) {
+    var pkg = String(value == null ? "" : value).trim();
+    if (MAINTENANCE_PACKAGES.indexOf(pkg) >= 0) return pkg;
+    return "full_monitoring";
+  }
+
+  function maintenancePackageLabel(value) {
+    return MAINTENANCE_PACKAGE_LABELS[maintenancePackage(value)];
+  }
+
+  function maintenancePackageClass(value) {
+    var pkg = maintenancePackage(value);
+    if (pkg === "paused") return "b-paused";
+    if (pkg === "uptime_only") return "b-amber";
+    if (pkg === "client_managed") return "b-closed";
+    return "b-healthy";
+  }
+
+  function maintenancePackageOptions() {
+    return MAINTENANCE_PACKAGES.map(function (value) {
+      return { value: value, label: MAINTENANCE_PACKAGE_LABELS[value] };
+    });
+  }
+
+  function updateServiceMaintenanceArgs(serviceId, pkg, notes) {
+    var errors = [];
+    var packageValue = String(pkg == null ? "" : pkg).trim();
+    var notesText = notes == null ? "" : String(notes);
+    var id = serviceId == null ? "" : String(serviceId).trim();
+    if (!id) errors.push("Choose a service.");
+    if (MAINTENANCE_PACKAGES.indexOf(packageValue) < 0) errors.push("Choose a maintenance package.");
+    if (notesText.length > MAINTENANCE_NOTES_MAX) notesText = notesText.slice(0, MAINTENANCE_NOTES_MAX);
+    notesText = notesText.trim();
+    return {
+      ok: errors.length === 0,
+      errors: errors,
+      p_service_id: id || null,
+      p_maintenance_package: MAINTENANCE_PACKAGES.indexOf(packageValue) >= 0 ? packageValue : null,
+      p_maintenance_notes: notesText || null
+    };
+  }
+
+  function cadenceLabel(cadence) {
+    var key = String(cadence || "").trim().toLowerCase();
+    return CADENCE_LABELS[key] || statusLabel(cadence);
+  }
+
+  function checkStateLabel(state) {
+    if (state === "active") return "Active";
+    if (state === "paused") return "Paused";
+    if (state === "not_linked") return "Not linked";
+    if (state === "not_configured") return "Not configured";
+    return "Unknown";
+  }
+
+  function latestHealthCheck(rows) {
+    var best = null;
+    var bestAt = -Infinity;
+    (rows || []).forEach(function (row) {
+      var at = row && row.checked_at ? new Date(row.checked_at).getTime() : NaN;
+      if (!isNaN(at) && at >= bestAt) {
+        bestAt = at;
+        best = row;
+      }
+    });
+    return best;
+  }
+
+  function liveUrlSet(service) {
+    return !!(service && String(service.live_url || "").trim());
+  }
+
+  function sentrySlugValue(service) {
+    var slug = service && service.sentry_project_slug;
+    if (slug == null) return "";
+    return String(slug).trim();
+  }
+
+  function sslCheckStatus(value, now) {
+    var at, current, days;
+    if (value == null || value === "") return "Unknown";
+    at = value instanceof Date ? value.getTime() : new Date(value).getTime();
+    if (isNaN(at)) return "Unknown";
+    current = typeof now === "number" ? now : Date.now();
+    if (at < current) return "Expired";
+    days = Math.floor((at - current) / DAY);
+    if (days === 1) return "1 day remaining";
+    return String(days) + " days remaining";
+  }
+
+  function uptimeStatusNote(service, latest) {
+    var status = statusLabel((service && service.health_status) || "unknown");
+    var http = null;
+    var latency = null;
+    var parts;
+    if (latest && latest.http_status != null && latest.http_status !== "") http = latest.http_status;
+    else if (service && service.last_http_status != null && service.last_http_status !== "") http = service.last_http_status;
+    if (latest && latest.latency_ms != null && latest.latency_ms !== "") latency = latest.latency_ms;
+    else if (latest && latest.response_ms != null && latest.response_ms !== "") latency = latest.response_ms;
+    else if (service && service.last_latency_ms != null && service.last_latency_ms !== "") latency = service.last_latency_ms;
+    parts = [status];
+    if (http != null) parts.push("HTTP " + http);
+    if (latency != null) parts.push(String(latency) + " ms");
+    return parts.join(", ");
+  }
+
+  function serviceCheckRow(id, name, schedule, state, whenAt, status, detail) {
+    return {
+      id: id,
+      name: name,
+      schedule: schedule,
+      state: state,
+      stateLabel: checkStateLabel(state),
+      whenAt: whenAt || null,
+      whenLabel: whenAt ? formatBrisbane(whenAt) : "-",
+      status: status || "",
+      detail: detail || ""
+    };
+  }
+
+  function buildServiceChecks(service, healthChecks, templates, now) {
+    var src = service || {};
+    var pkg = maintenancePackage(src.maintenance_package);
+    var paused = monitoringPaused(src) || pkg === "paused";
+    var latest = latestHealthCheck(healthChecks);
+    var lastRun = (latest && latest.checked_at) || src.last_health_check_at || null;
+    var urlSet = liveUrlSet(src);
+    var slug = sentrySlugValue(src);
+    var sslStatus = sslCheckStatus(src.ssl_expires_at, now);
+    var checks = [];
+    var uptimeState = !urlSet ? "not_configured" : (paused ? "paused" : "active");
+    var sentryState = !slug ? "not_linked" : (paused ? "paused" : "active");
+    var sslState = !urlSet ? "not_configured" : (paused ? "paused" : "active");
+    var auditState = (src.active === false || pkg === "paused") ? "paused" : "active";
+    checks.push(serviceCheckRow(
+      "uptime",
+      "Uptime check",
+      "Every 5 min",
+      uptimeState,
+      lastRun,
+      uptimeStatusNote(src, latest),
+      ""
+    ));
+    checks.push(serviceCheckRow(
+      "sentry",
+      "Sentry error monitoring",
+      "Hourly (Mon-Fri)",
+      sentryState,
+      null,
+      slug || "Not linked",
+      slug
+    ));
+    checks.push(serviceCheckRow(
+      "ssl",
+      "SSL certificate expiry",
+      "Daily",
+      sslState,
+      src.ssl_expires_at || null,
+      sslStatus,
+      sslStatus
+    ));
+    checks.push(serviceCheckRow(
+      "audit",
+      "Security & maintenance audit",
+      "Fortnightly (Tue)",
+      auditState,
+      null,
+      checkStateLabel(auditState),
+      ""
+    ));
+    (templates || []).forEach(function (row) {
+      var due;
+      if (!row || row.enabled === false) return;
+      if (row.service_id && src.id && row.service_id !== src.id) return;
+      due = row.next_due_at || null;
+      checks.push(serviceCheckRow(
+        "template:" + (row.id || row.title || String(checks.length)),
+        row.title || "Maintenance template",
+        cadenceLabel(row.cadence),
+        "active",
+        due,
+        due ? ("Next due " + formatBrisbane(due)) : "Scheduled",
+        ""
+      ));
+    });
+    return checks;
+  }
+
   function assignedPillText(row, staff) {
     if (!row || !row.assigned_to) return "Unassigned";
     return "Assigned: " + assigneeLabel(row, staff);
@@ -1806,6 +2013,20 @@
     resolveDashboardTab: resolveDashboardTab,
     myJobsSubtitle: myJobsSubtitle,
     canAssignJobs: canAssignJobs,
-    canManageCatalog: canManageCatalog
+    canManageCatalog: canManageCatalog,
+    MAINTENANCE_PACKAGES: MAINTENANCE_PACKAGES,
+    MAINTENANCE_PACKAGE_LABELS: MAINTENANCE_PACKAGE_LABELS,
+    MAINTENANCE_NOTES_MAX: MAINTENANCE_NOTES_MAX,
+    CADENCE_LABELS: CADENCE_LABELS,
+    canEditServiceMaintenance: canEditServiceMaintenance,
+    maintenancePackage: maintenancePackage,
+    maintenancePackageLabel: maintenancePackageLabel,
+    maintenancePackageClass: maintenancePackageClass,
+    maintenancePackageOptions: maintenancePackageOptions,
+    updateServiceMaintenanceArgs: updateServiceMaintenanceArgs,
+    cadenceLabel: cadenceLabel,
+    checkStateLabel: checkStateLabel,
+    sslCheckStatus: sslCheckStatus,
+    buildServiceChecks: buildServiceChecks
   };
 });

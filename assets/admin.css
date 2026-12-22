@@ -403,6 +403,17 @@ td.sub2 { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-spa
   color: var(--violet-ink);
   border-color: #C9C3FF;
 }
+.b-full_monitoring { background: var(--ok-bg); color: var(--ok); border-color: #7FD8CD; }
+.b-uptime_only { background: var(--warn-bg); color: var(--amber-ink); border-color: var(--warn-line); }
+.b-client_managed { background: #F3F4F6; color: #374151; border-color: #E5E7EB; }
+#svcmaint { margin-top: 1rem; }
+#svcmaintbadge { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin: 0 0 .75rem; }
+#svcmaintread { margin: 0 0 .75rem; }
+#svcmaintnotesread { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#svccheckstable td { overflow-wrap: anywhere; }
+.pill.check-active { background: var(--ok-bg); color: var(--ok); border-color: #7FD8CD; }
+.pill.check-paused { background: var(--warn-bg); color: var(--amber-ink); border-color: var(--warn-line); }
+.pill.check-not_linked, .pill.check-not_configured { background: var(--bg2); color: var(--mute); border-color: var(--line); }
 tr.row.fresh { box-shadow: inset 4px 0 0 var(--amber); background: #FFFCF5; }
 .pill {
   display: inline-flex;

@@ -3443,3 +3443,199 @@ test("ticket drawer still opens when ticket attachments fail to load", async ({ 
   await expect(page.locator("#detail")).not.toHaveClass(/\boff\b/);
   await expect(page.locator("#tattach")).toContainText("Could not load ticket attachments.");
 });
+
+function maintenanceServices() {
+  const markup = "<img src=x onerror=window.__xss=1>";
+  return phaseServices().map((row) => {
+    if (row.id === "svc-arke") {
+      return Object.assign({}, row, {
+        maintenance_package: "full_monitoring",
+        maintenance_notes: "Watch the contact form after each deploy.",
+        sentry_project_slug: "arke-help",
+        monitoring_paused: false
+      });
+    }
+    if (row.id === "svc-aliquot") {
+      return Object.assign({}, row, {
+        maintenance_package: "uptime_only",
+        maintenance_notes: markup,
+        sentry_project_slug: "aliquot",
+        monitoring_paused: false
+      });
+    }
+    if (row.id === "svc-peptide") {
+      return Object.assign({}, row, {
+        maintenance_package: "paused",
+        maintenance_notes: null,
+        monitoring_paused: true
+      });
+    }
+    return Object.assign({}, row, {
+      maintenance_package: "client_managed",
+      maintenance_notes: "Client looks after DNS.",
+      live_url: null
+    });
+  });
+}
+
+function maintenanceTemplates() {
+  return [
+    { id: "mt-ssl", service_id: "svc-arke", title: "Weekly SSL check", cadence: "weekly", next_due_at: "2026-12-23T00:00:00.000Z", enabled: true, owner_bot: "Help Desk" },
+    { id: "mt-off", service_id: "svc-arke", title: "Disabled backup", cadence: "monthly", next_due_at: "2026-12-24T00:00:00.000Z", enabled: false, owner_bot: "Help Desk" },
+    { id: "mt-review", service_id: "svc-arke", title: "Fortnightly review", cadence: "fortnightly", next_due_at: "2026-12-29T00:00:00.000Z", enabled: true, owner_bot: "Help Desk" }
+  ];
+}
+
+test("service cards and detail show maintenance package, notes and active checks", async ({ page }) => {
+  const markup = "<img src=x onerror=window.__xss=1>";
+  await openDashboard(page, {
+    services: maintenanceServices(),
+    templates: maintenanceTemplates(),
+    healthChecks: [{
+      id: "hc-arke",
+      service_id: "svc-arke",
+      health_status: "healthy",
+      http_status: 200,
+      latency_ms: 84,
+      checked_at: "2026-12-22T01:55:00.000Z"
+    }]
+  }, null, true, { home: true });
+  await showNav(page, /^Services/);
+  await expect(serviceCard(page, "Arke Online Support").getByText("Full Monitoring", { exact: true })).toBeVisible();
+  await expect(serviceCard(page, "Aliquot").getByText("Uptime Only", { exact: true })).toBeVisible();
+  await expect(serviceCard(page, "Peptide Doctor").getByText("Paused", { exact: true })).toBeVisible();
+  await expect(serviceCard(page, "DNS and domains (IONOS, Name.com, Cloudflare, GoDaddy)").getByText("Client-Managed", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+  await expect(page.locator("#svcmaint-title")).toHaveText("Maintenance Package & Checks");
+  await expect(page.locator("#svcmaintbadge")).toContainText("Full Monitoring");
+  await expect(page.locator("#svcmaintpkg")).toHaveValue("full_monitoring");
+  await expect(page.locator("#svcmaintnotes")).toHaveValue("Watch the contact form after each deploy.");
+  await expect(page.getByRole("button", { name: "Save maintenance" })).toBeVisible();
+  await expect(page.locator("#svcchecks")).toContainText("Uptime check");
+  await expect(page.locator("#svcchecks")).toContainText("Every 5 min");
+  await expect(page.locator("#svcchecks")).toContainText("Sentry error monitoring");
+  await expect(page.locator("#svcchecks")).toContainText("Hourly (Mon-Fri)");
+  await expect(page.locator("#svcchecks")).toContainText("arke-help");
+  await expect(page.locator("#svcchecks")).toContainText("SSL certificate expiry");
+  await expect(page.locator("#svcchecks")).toContainText("Daily");
+  await expect(page.locator("#svcchecks")).toContainText("Security & maintenance audit");
+  await expect(page.locator("#svcchecks")).toContainText("Fortnightly (Tue)");
+  await expect(page.locator("#svcchecks")).toContainText("Weekly SSL check");
+  await expect(page.locator("#svcchecks")).toContainText("Fortnightly review");
+  await expect(page.locator("#svcchecks")).not.toContainText("Disabled backup");
+  await expect(page.locator("#svcchecks")).toContainText("Healthy, HTTP 200, 84 ms");
+
+  await page.locator("#svcback").click();
+  await page.getByRole("button", { name: "Aliquot", exact: true }).click();
+  await expect(page.locator("#svcmaintnotes")).toHaveValue(markup);
+  await expect(page.locator("#svcmaint img")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+});
+
+test("owner and agent can save a service maintenance package and notes", async ({ page }) => {
+  await openDashboard(page, {
+    services: maintenanceServices(),
+    templates: maintenanceTemplates()
+  }, null, true, { home: true });
+  await showNav(page, /^Services/);
+  await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+  await page.locator("#svcmaintpkg").selectOption("paused");
+  await page.locator("#svcmaintnotes").fill("Pause checks while the host migrates.");
+  await page.getByRole("button", { name: "Save maintenance" }).click();
+  await expect(page.locator("#svcmaintmsg")).toHaveText("Maintenance saved.");
+  await expect(page.locator("#svcmaintbadge")).toContainText("Paused");
+  await expect(page.locator("#svcbadges")).toContainText("Paused");
+  await expect(page.locator("#svcchecks tr").filter({ hasText: "Uptime check" })).toContainText("Paused");
+  const ownerSave = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_update_service_maintenance").map((call) => call.args));
+  expect(ownerSave[0]).toEqual({
+    p_service_id: "svc-arke",
+    p_maintenance_package: "paused",
+    p_maintenance_notes: "Pause checks while the host migrates."
+  });
+  await page.locator("#svcback").click();
+  await expect(serviceCard(page, "Arke Online Support").getByText("Paused", { exact: true })).toBeVisible();
+
+  await page.goto("about:blank");
+  await openDashboard(page, {
+    email: "agent@example.com",
+    userId: "auth-agent",
+    services: maintenanceServices(),
+    templates: maintenanceTemplates(),
+    workItems: [{
+      id: "w-arke",
+      service_id: "svc-arke",
+      service_name: "Arke Online Support",
+      title: "Watch the support site",
+      status: "in_progress",
+      kind: "maintenance",
+      priority: "normal",
+      assigned_to: "staff-agent",
+      assigned_to_email: "agent@example.com",
+      checklist: []
+    }]
+  }, null, true, { home: true });
+  await showNav(page, /^Services/);
+  await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+  await page.locator("#svcmaintpkg").selectOption("client_managed");
+  await page.locator("#svcmaintnotes").fill("Client owns the package this month.");
+  await page.getByRole("button", { name: "Save maintenance" }).click();
+  await expect(page.locator("#svcmaintmsg")).toHaveText("Maintenance saved.");
+  await expect(page.locator("#svcmaintbadge")).toContainText("Client-Managed");
+  const agentSave = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_update_service_maintenance").map((call) => call.args));
+  expect(agentSave[0].p_maintenance_package).toBe("client_managed");
+});
+
+test("a viewer sees read-only maintenance package and notes", async ({ page }) => {
+  await openDashboard(page, {
+    email: "viewer@example.com",
+    userId: "auth-viewer",
+    services: maintenanceServices(),
+    templates: maintenanceTemplates(),
+    workItems: [{
+      id: "w-arke",
+      service_id: "svc-arke",
+      service_name: "Arke Online Support",
+      title: "Watch the support site",
+      status: "in_progress",
+      kind: "maintenance",
+      priority: "normal",
+      assigned_to: "staff-viewer",
+      assigned_to_email: "viewer@example.com",
+      checklist: []
+    }]
+  }, null, true, { home: true });
+  await showNav(page, /^Services/);
+  await expect(serviceCard(page, "Arke Online Support").getByText("Full Monitoring", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+  await expect(page.locator("#svcmaintbadge")).toContainText("Full Monitoring");
+  await expect(page.locator("#svcmaintnotesread")).toHaveText("Watch the contact form after each deploy.");
+  await expect(page.locator("#svcmaintpkg")).toBeHidden();
+  await expect(page.locator("#svcmaintnotes")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Save maintenance" })).toBeHidden();
+  await expect(page.locator("#svcchecks")).toContainText("Uptime check");
+  await expect(page.locator("#svcchecks")).toContainText("Weekly SSL check");
+  const writes = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_update_service_maintenance").length);
+  expect(writes).toBe(0);
+
+  await page.locator("#svcback").click();
+  await openDashboard(page, {
+    email: "viewer@example.com",
+    userId: "auth-viewer",
+    services: maintenanceServices().map((row) => row.id === "svc-arke" ? Object.assign({}, row, { maintenance_notes: null }) : row),
+    workItems: [{
+      id: "w-arke",
+      service_id: "svc-arke",
+      service_name: "Arke Online Support",
+      title: "Watch the support site",
+      status: "in_progress",
+      kind: "maintenance",
+      priority: "normal",
+      assigned_to: "staff-viewer",
+      assigned_to_email: "viewer@example.com",
+      checklist: []
+    }]
+  }, "/admin/?tab=services", true, { home: true });
+  await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+  await expect(page.locator("#svcmaintnotesread")).toHaveText("No maintenance notes.");
+});
