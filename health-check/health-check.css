@@ -1,0 +1,117 @@
+/* Free Arke Website Health Check. Tokens come from /assets/arke.css. */
+.skip {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: #fff;
+  color: var(--ink);
+  padding: .6rem 1rem;
+  z-index: 80;
+  min-height: 44px;
+}
+.skip:focus {
+  left: max(1rem, env(safe-area-inset-left));
+  top: .5rem;
+}
+main.hc-main {
+  max-width: 1080px;
+}
+.hc-form,
+.hc-summary,
+.hc-plan,
+.hc-cta,
+.hc-check {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-lg);
+}
+.hc-form { padding: 1.25rem; }
+.hc-form .f { margin-bottom: .85rem; }
+.hc-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.hc-status {
+  min-height: 1.4rem;
+  margin: .85rem 0 0;
+  color: var(--mute);
+  font-size: .95rem;
+}
+.hc-note { color: var(--mute); font-size: .92rem; margin: 1rem 0 0; }
+.hc-results { margin-top: 1.5rem; }
+.hc-results[hidden],
+.hc-form[hidden],
+#hc-error[hidden],
+#hc-loading[hidden] { display: none; }
+.hc-summary { padding: 1.25rem; margin: 0 0 1rem; }
+.hc-summary h2 { margin-top: 0; }
+.hc-kicker {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 .75rem;
+  border-radius: 999px;
+  font-size: .82rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.hc-kicker.ok { background: var(--ok-bg); color: var(--ok); }
+.hc-kicker.warn { background: var(--warn-bg); color: var(--amber-ink); }
+.hc-kicker.bad { background: var(--bad-bg); color: var(--bad); }
+.hc-url {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  margin: .4rem 0 .2rem;
+}
+.hc-grid {
+  display: grid;
+  gap: .85rem;
+  grid-template-columns: 1fr;
+}
+.hc-check { padding: 1rem 1.05rem; box-shadow: var(--shadow); }
+.hc-check h3 {
+  margin: 0 0 .35rem;
+  font-size: 1rem;
+  font-family: var(--head);
+}
+.hc-check p { margin: .2rem 0; color: var(--mute); }
+.hc-check .hc-value {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+.hc-plan, .hc-cta { padding: 1.25rem; margin-top: 1rem; }
+.hc-plan h2, .hc-cta h2 { margin-top: 0; }
+.hc-price {
+  font-family: var(--head);
+  font-weight: 800;
+  font-size: 1.35rem;
+  margin: .2rem 0 .5rem;
+}
+.hc-cta .btn, .hc-plan .btn { width: auto; }
+#hc-loading {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  margin: 1rem 0 0;
+  color: var(--mute);
+}
+.hc-spin {
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 2px solid var(--line);
+  border-top-color: var(--coral);
+  border-radius: 50%;
+  flex: none;
+}
+@media (min-width: 720px) {
+  .hc-form { padding: 1.5rem 1.6rem; }
+  .hc-grid { grid-template-columns: 1fr 1fr; }
+  .hc-summary, .hc-plan, .hc-cta { padding: 1.5rem 1.6rem; }
+}
+@media (min-width: 1100px) {
+  .hc-grid { grid-template-columns: 1fr 1fr 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hc-spin { animation: hc-spin .8s linear infinite; }
+}
+@keyframes hc-spin { to { transform: rotate(360deg); } }
