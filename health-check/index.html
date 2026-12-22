@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Free website health check | Arke Help</title>
 <meta name="description" content="Check your website health in 15 seconds. A lightweight public snapshot covering availability, load speed, SSL expiry, DNS and email authentication, homepage broken links and mobile usability.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://otzizwvltiiaaimjnwzd.supabase.co; style-src 'self'; img-src 'self' data:; font-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://challenges.cloudflare.com https://otzizwvltiiaaimjnwzd.supabase.co; frame-src https://challenges.cloudflare.com; style-src 'self'; img-src 'self' data:; font-src 'self' data:">
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/arke.css?v=0318c5a891" as="style">
-<link rel="preload" href="health-check.css?v=aee5e92745" as="style">
+<link rel="preload" href="health-check.css?v=db15ea1561" as="style">
 <link rel="stylesheet" href="/assets/arke.css?v=0318c5a891">
-<link rel="stylesheet" href="health-check.css?v=aee5e92745">
+<link rel="stylesheet" href="health-check.css?v=db15ea1561">
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -27,6 +28,7 @@
 <p class="note" id="hc-url-help">Use a public HTTPS address. Bare domains are checked as https://. HTTP, private, local and blocked hosts cannot be checked.</p>
 <p class="fe" id="hc-url-error" hidden>Enter a public HTTPS website address. You can type a bare domain and we will check it as https://.</p>
 </div>
+<div id="ts-health-check" class="ts-slot"></div>
 <div class="hc-actions">
 <button type="submit" id="hc-submit" class="btn w">Check website</button>
 </div>
@@ -42,6 +44,6 @@
 <p>We reply within one business day (Brisbane time).</p>
 <nav class="fnav" aria-label="Footer"><a href="/">Support</a><a href="/health-check/">Health check</a><a href="/faq">FAQ</a><a href="/privacy">Privacy</a><a href="/admin/?signin=google">Staff sign in</a></nav>
 </footer>
-<script src="health-check.js?v=e1fd2534a6"></script>
+<script src="health-check.js?v=015ca16dc0"></script>
 </body>
 </html>

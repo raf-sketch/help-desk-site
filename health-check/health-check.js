@@ -11,6 +11,8 @@
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   var API_URL = "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/public-website-health-check";
+  var TURNSTILE_SITEKEY = "0x4AAAAAAFZpcIJ9aiQbkdvD";
+  var TURNSTILE_SLOT = "ts-health-check";
   var TIMEOUT_MS = 25000;
   var CONSULT_HREF = "/#contact";
   var CATEGORY_ORDER = ["availability", "speed", "ssl", "dns_email", "broken_links", "mobile"];
@@ -32,6 +34,8 @@
     invalid_url: "Enter a public HTTPS website address. You can type a bare domain and we will check it as https://.",
     blocked_host: "That address cannot be checked. Use a public website, not a private, local or blocked host.",
     rate_limited: "Too many checks from this network. Please wait a few minutes and try again.",
+    missing_turnstile: "Please complete the verification check before scanning.",
+    turnstile: "The verification check failed. Please try again.",
     timeout: "The check took too long. Please try again in a moment.",
     network: "We could not complete the health check. The service may be unavailable, or the connection dropped. Please try again shortly.",
     unavailable: "The health check service is not available right now. Please try again shortly.",
@@ -103,6 +107,7 @@
     var code = asString(src.error || src.code || src.reason).toLowerCase();
     var blob = (code + " " + asString(src.message)).toLowerCase();
     if (status === 429 || code === "rate_limited" || code === "too_many_requests") return "rate_limited";
+    if (status === 403 || code === "turnstile" || code === "turnstile_failed" || code === "captcha") return "turnstile";
     if (code === "blocked_url" || code === "blocked_host" || code === "private_host" || code === "blocked" || code === "ssrf" || code === "forbidden_host") {
       return "blocked_host";
     }
@@ -125,8 +130,9 @@
       return { kind: "network", message: ERRORS.network };
     }
     var kind = errorCodeFromPayload(status, payload);
-    if (kind !== "invalid_url" && kind !== "blocked_host" && kind !== "rate_limited" && kind !== "unavailable" && kind !== "timeout" && kind !== "network" && kind !== "server") {
+    if (kind !== "invalid_url" && kind !== "blocked_host" && kind !== "rate_limited" && kind !== "turnstile" && kind !== "unavailable" && kind !== "timeout" && kind !== "network" && kind !== "server") {
       if (status === 400) kind = "invalid_url";
+      else if (status === 403) kind = "turnstile";
       else if (status === 429) kind = "rate_limited";
       else kind = "server";
     }
@@ -341,6 +347,12 @@
     });
   }
 
+  function readTurnstileToken(form) {
+    if (!form || typeof form.querySelector !== "function") return "";
+    var field = form.querySelector('[name="cf-turnstile-response"]');
+    return field && field.value ? String(field.value).trim() : "";
+  }
+
   function el(doc, tag, text, cls) {
     var node = doc.createElement(tag);
     if (text != null) node.textContent = text;
@@ -366,7 +378,31 @@
     var loading = doc.getElementById("hc-loading");
     var results = doc.getElementById("hc-results");
     var live = doc.getElementById("hc-live");
+    var slot = doc.getElementById(TURNSTILE_SLOT);
+    var widgetId;
     if (!form || !input || !submit) return;
+
+    function renderTurnstile() {
+      if (!slot) return true;
+      if (widgetId !== undefined) return true;
+      if (typeof window !== "undefined" && window.turnstile && typeof window.turnstile.render === "function") {
+        widgetId = window.turnstile.render(slot, { sitekey: TURNSTILE_SITEKEY });
+        return true;
+      }
+      return false;
+    }
+
+    function initTurnstile() {
+      if (!renderTurnstile()) setTimeout(initTurnstile, 50);
+    }
+
+    function resetTurnstile() {
+      if (typeof window === "undefined" || !window.turnstile || typeof window.turnstile.reset !== "function") return;
+      if (widgetId !== undefined) window.turnstile.reset(widgetId);
+      else window.turnstile.reset("#" + TURNSTILE_SLOT);
+    }
+
+    initTurnstile();
 
     function showFieldError(message) {
       fieldError.textContent = message || "";
@@ -454,6 +490,12 @@
       }
       showFieldError("");
       input.value = checked.url;
+      renderTurnstile();
+      var token = readTurnstileToken(form);
+      if (!token) {
+        showError(ERRORS.missing_turnstile);
+        return;
+      }
       setBusy(true);
       var controller = typeof AbortController === "function" ? new AbortController() : null;
       var timer = setTimeout(function () {
@@ -462,7 +504,7 @@
       fetch(API_URL, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: checked.url }),
+        body: JSON.stringify({ url: checked.url, turnstile_token: token }),
         signal: controller ? controller.signal : undefined
       }).then(function (response) {
         return response.json().catch(function () { return {}; }).then(function (payload) {
@@ -484,12 +526,15 @@
       }).then(function () {
         clearTimeout(timer);
         setBusy(false);
+        resetTurnstile();
       });
     });
   }
 
   return {
     API_URL: API_URL,
+    TURNSTILE_SITEKEY: TURNSTILE_SITEKEY,
+    TURNSTILE_SLOT: TURNSTILE_SLOT,
     TIMEOUT_MS: TIMEOUT_MS,
     CONSULT_HREF: CONSULT_HREF,
     PLANS: PLANS,
@@ -499,6 +544,7 @@
     validateUrl: validateUrl,
     classifyFailure: classifyFailure,
     messageForError: messageForError,
+    readTurnstileToken: readTurnstileToken,
     planKey: planKey,
     planInfo: planInfo,
     normalizeResult: normalizeResult,
