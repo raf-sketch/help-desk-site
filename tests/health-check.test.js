@@ -234,18 +234,39 @@ test("classifyFailure maps 429, blocked_url, invalid URLs, timeouts and network 
   assert.equal(hc.classifyFailure(0, null, new Error("Failed to fetch")).kind, "network");
 });
 
-test("health check page uses strict CSP, no inline scripts, HTTPS help text and matching cache-bust hashes", () => {
+test("classifyFailure maps 403 turnstile failures and missing tokens stay local", () => {
+  assert.equal(hc.classifyFailure(403, { error: "turnstile" }).kind, "turnstile");
+  assert.match(hc.classifyFailure(403, { error: "turnstile" }).message, /verification check failed/);
+  assert.equal(hc.classifyFailure(403, {}).kind, "turnstile");
+  assert.match(hc.ERRORS.missing_turnstile, /complete the verification check/);
+  assert.equal(hc.TURNSTILE_SITEKEY, "0x4AAAAAAFZpcIJ9aiQbkdvD");
+  assert.equal(hc.TURNSTILE_SLOT, "ts-health-check");
+  assert.equal(hc.readTurnstileToken(null), "");
+});
+
+test("health check page uses strict CSP, Turnstile origins, no inline scripts, HTTPS help text and matching cache-bust hashes", () => {
   const html = read("health-check/index.html");
+  const home = read("index.html");
+  const homeJs = read("assets/public-home.js");
   const csp = cspContent(html);
-  assert.match(csp, /script-src 'self'/);
+  const scriptSrc = (csp.match(/script-src[^;]*/i) || [""])[0];
+  assert.match(csp, /script-src 'self' https:\/\/challenges\.cloudflare\.com/);
+  assert.match(csp, /frame-src https:\/\/challenges\.cloudflare\.com/);
+  assert.equal(scriptSrc.includes("'unsafe-inline'"), false);
+  assert.equal(scriptSrc.includes("'unsafe-eval'"), false);
   assert.equal(csp.includes("unsafe-inline"), false);
   assert.equal(csp.includes("unsafe-eval"), false);
-  assert.match(csp, /connect-src 'self' https:\/\/otzizwvltiiaaimjnwzd\.supabase\.co/);
+  assert.match(csp, /connect-src 'self' https:\/\/challenges\.cloudflare\.com https:\/\/otzizwvltiiaaimjnwzd\.supabase\.co/);
   assert.match(csp, /style-src 'self'/);
   assert.equal(/<script(?![^>]*\bsrc\s*=)/i.test(html), false);
   assert.equal(/\sstyle\s*=/.test(html), false);
   assert.match(html, /https:\/\//);
   assert.match(html, /Bare domains are checked as https/);
+  assert.match(html, /id="ts-health-check"/);
+  assert.match(html, /class="ts-slot"/);
+  assert.match(html, /https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit/);
+  assert.match(home, /https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit/);
+  assert.match(homeJs, /0x4AAAAAAFZpcIJ9aiQbkdvD/);
   assert.match(html, new RegExp("health-check\\.css\\?v=" + hash10("health-check/health-check.css")));
   assert.match(html, new RegExp("health-check\\.js\\?v=" + hash10("health-check/health-check.js")));
   assert.match(html, new RegExp("/assets/arke\\.css\\?v=" + hash10("assets/arke.css")));
@@ -263,6 +284,12 @@ test("health check sources avoid unsafe HTML sinks and keep the consultation int
   assert.match(js, /textContent/);
   assert.match(js, /categories/);
   assert.match(js, /https:\/\/otzizwvltiiaaimjnwzd\.supabase\.co\/functions\/v1\/public-website-health-check/);
+  assert.match(js, /turnstile_token/);
+  assert.match(js, /0x4AAAAAAFZpcIJ9aiQbkdvD/);
+  assert.match(js, /turnstile\.reset/);
+  assert.equal(js.includes("secret"), false);
+  assert.equal(/[—–]/.test(js), false);
+  assert.equal(/[—–]/.test(read("health-check/index.html")), false);
   assert.equal(hc.CONSULT_HREF, "/#contact");
   assert.equal(hc.API_URL, "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/public-website-health-check");
 });

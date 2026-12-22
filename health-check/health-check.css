@@ -28,6 +28,7 @@ main.hc-main {
 }
 .hc-form { padding: 1.25rem; }
 .hc-form .f { margin-bottom: .85rem; }
+.ts-slot { margin: 0 0 .85rem; min-height: 65px; }
 .hc-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 .hc-status {
   min-height: 1.4rem;

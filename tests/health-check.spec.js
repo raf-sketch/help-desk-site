@@ -123,13 +123,55 @@ function watchPage(page) {
   return errors;
 }
 
+function turnstileStub(token) {
+  return `
+window.__tsResets = 0;
+window.turnstile = {
+  render: function (el) {
+    var node = typeof el === "string" ? document.querySelector(el) : el;
+    if (node && !node.querySelector('[name="cf-turnstile-response"]')) {
+      var input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "cf-turnstile-response";
+      input.value = ${JSON.stringify(token)};
+      node.appendChild(input);
+    }
+    return "hc-widget";
+  },
+  reset: function () {
+    window.__tsResets = (window.__tsResets || 0) + 1;
+  }
+};
+`;
+}
+
+async function stubTurnstile(page, token) {
+  const value = token == null ? "test-token" : token;
+  await page.route("https://challenges.cloudflare.com/**", async (route) => {
+    const type = route.request().resourceType();
+    if (type === "script") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/javascript",
+        body: turnstileStub(value)
+      });
+      return;
+    }
+    await route.fulfill({ status: 204, body: "" });
+  });
+}
+
 async function mockApi(page, handler) {
   await page.route(API, handler);
 }
 
-async function openPage(page) {
+async function openPage(page, options) {
+  const token = options && Object.prototype.hasOwnProperty.call(options, "token") ? options.token : "test-token";
+  await stubTurnstile(page, token);
   await page.goto("/health-check/");
   await expect(page.getByRole("heading", { name: "Check your website health in 15 seconds", exact: true })).toBeVisible();
+  await expect(page.locator("#ts-health-check")).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => typeof window.turnstile)).toBe("object");
 }
 
 async function submitUrl(page, url) {
@@ -141,7 +183,7 @@ test("healthy site renders the 95 Excellent nested Backend PR #22 payload", asyn
   const errors = watchPage(page);
   await mockApi(page, async (route) => {
     expect(route.request().method()).toBe("POST");
-    expect(route.request().postDataJSON()).toEqual({ url: "https://healthy.example/" });
+    expect(route.request().postDataJSON()).toEqual({ url: "https://healthy.example/", turnstile_token: "test-token" });
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(healthy) });
   });
   await openPage(page);
@@ -163,6 +205,7 @@ test("healthy site renders the 95 Excellent nested Backend PR #22 payload", asyn
   const cta = page.getByRole("link", { name: "Book a complimentary 15-minute consultation" });
   await expect(cta).toBeVisible();
   await expect(cta).toHaveAttribute("href", "/#health-check");
+  await expect.poll(() => page.evaluate(() => window.__tsResets || 0)).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 
@@ -277,4 +320,73 @@ test("health check layout stays usable at 1440px", async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
   await expect(page.getByRole("heading", { name: "Check your website health in 15 seconds" })).toBeVisible();
+});
+
+test("health check CSP allows Turnstile without unsafe inline scripts", async ({ page }) => {
+  const errors = watchPage(page);
+  await page.addInitScript(() => {
+    window.__cspViolations = [];
+    document.addEventListener("securitypolicyviolation", (event) => {
+      window.__cspViolations.push({
+        directive: event.violatedDirective,
+        blocked: event.blockedURI
+      });
+    });
+  });
+  await openPage(page);
+  const csp = await page.locator("meta[http-equiv='Content-Security-Policy']").getAttribute("content");
+  expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
+  expect(csp).toContain("frame-src https://challenges.cloudflare.com");
+  expect(csp).not.toContain("unsafe-inline");
+  expect(csp).not.toContain("unsafe-eval");
+  await expect(page.locator("#ts-health-check [name='cf-turnstile-response']")).toHaveCount(1);
+  await page.waitForTimeout(300);
+  const violations = await page.evaluate(() => window.__cspViolations || []);
+  expect(violations).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("submitting without a Turnstile token shows the inline prompt and does not POST", async ({ page }) => {
+  let called = false;
+  await mockApi(page, async (route) => {
+    called = true;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(healthy) });
+  });
+  await openPage(page, { token: "" });
+  await submitUrl(page, "https://healthy.example/");
+  await expect(page.locator("#hc-error")).toBeVisible();
+  await expect(page.locator("#hc-error")).toContainText("complete the verification check");
+  await expect(page.locator("#hc-results")).toBeHidden();
+  expect(called).toBe(false);
+});
+
+test("submitting with a Turnstile token sends url and turnstile_token, renders the report and resets Turnstile", async ({ page }) => {
+  await mockApi(page, async (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postDataJSON()).toEqual({ url: "https://healthy.example/", turnstile_token: "test-token" });
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(healthy) });
+  });
+  await openPage(page);
+  await submitUrl(page, "https://healthy.example/");
+  await expect(page.locator("#hc-results")).toBeVisible();
+  await expect(page.locator(".hc-score")).toHaveText("95 / 100");
+  await expect(page.locator(".hc-summary .hc-kicker")).toHaveText("Excellent");
+  await expect.poll(() => page.evaluate(() => window.__tsResets || 0)).toBeGreaterThan(0);
+});
+
+test("HTTP 403 turnstile shows the verification error and resets Turnstile", async ({ page }) => {
+  await mockApi(page, async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ url: "https://healthy.example/", turnstile_token: "test-token" });
+    await route.fulfill({
+      status: 403,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "turnstile" })
+    });
+  });
+  await openPage(page);
+  await submitUrl(page, "https://healthy.example/");
+  await expect(page.locator("#hc-error")).toBeVisible();
+  await expect(page.locator("#hc-error")).toContainText("verification check failed");
+  await expect(page.locator("#hc-results")).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__tsResets || 0)).toBeGreaterThan(0);
 });
