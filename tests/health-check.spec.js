@@ -2,28 +2,116 @@ const { test, expect } = require("@playwright/test");
 
 const API = "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/public-website-health-check";
 
+function category(status, score, maxScore, summary, details) {
+  return { status, score, max_score: maxScore, summary, details };
+}
+
 const healthy = {
-  url: "https://healthy.example/",
-  availability: { ok: true, http_status: 200 },
-  speed: { ok: true, load_ms: 380 },
-  ssl: { ok: true, status: "valid", days_remaining: 92, expires_at: "2027-03-24" },
-  dns: { ok: true, spf: true, dmarc: true },
-  broken_links: { ok: true, checked: 14, broken: 0 },
-  mobile: { ok: true, usable: true },
-  summary: { status: "healthy", headline: "This public snapshot looks healthy." },
-  recommendation: { plan: "essential", reason: "Essential is a practical starting plan for ongoing monitoring." }
+  ok: true,
+  url: "healthy.example",
+  normalized_url: "https://healthy.example/",
+  final_url: "https://healthy.example/",
+  checked_at: "2026-12-22T22:00:00.000Z",
+  duration_ms: 840,
+  cached: false,
+  overall: {
+    score: 95,
+    max_score: 100,
+    band: "Excellent",
+    status: "pass",
+    summary: "Provisional health check score 95/100 (Excellent). This is a public snapshot, not the monthly Website Health Score."
+  },
+  categories: {
+    availability: category("pass", 25, 25, "The homepage responded with HTTP 200.", { reachable: true, http_status: 200, redirect_hops: 0 }),
+    speed: category("pass", 15, 15, "Homepage response completed in 380 ms.", { ttfb_ms: 120, total_ms: 380 }),
+    ssl: category("pass", 20, 20, "HTTPS is reachable and the certificate has 92 days remaining.", { https_reachable: true, days_remaining: 92 }),
+    dns_email: category("pass", 15, 15, "DNS and email authentication records look healthy.", {
+      a: ["1.1.1.1"], aaaa: [], mx: ["10 mail.healthy.example"],
+      spf: { present: true, policy: "pass", record: "v=spf1 -all" },
+      dmarc: { present: true, policy: "reject", record: "v=DMARC1; p=reject" }
+    }),
+    broken_links: category("warn", 10, 15, "Sampled 10 homepage links and found 1 broken.", { sampled: 10, broken: 1 }),
+    mobile: category("pass", 10, 10, "The homepage includes a mobile viewport tag with width=device-width.", { viewport_present: true, device_width: true })
+  },
+  recommendation: {
+    plan: "Essential", plan_id: "essential", price_aud_ex_gst: 79,
+    price_label: "Essential $79 AUD ex. GST",
+    reason: "This looks like a brochure or marketing website that mainly needs uptime, SSL, DNS, and email authentication cover."
+  },
+  cta: { consultation_minutes: 15, complimentary: true, heading: "Book a complimentary 15-minute consultation", booking_path: "/#health-check" },
+  disclaimer: "This is a lightweight public snapshot, not a full Website Health Score. Deeper authenticated checks run only with written domain-owner authorisation."
 };
 
-const issues = {
+const degraded = {
+  ok: true,
   url: "https://issues.example/",
-  availability: { ok: true, http_status: 200 },
-  speed: { ok: false, load_ms: 5120 },
-  ssl: { ok: false, status: "expiring", days_remaining: 6 },
-  dns: { ok: false, spf: false, dmarc: false },
-  broken_links: { ok: false, checked: 20, broken: 4 },
-  mobile: { ok: false, usable: false, detail: "The homepage is missing a mobile viewport." },
-  summary: { status: "attention", headline: "This public snapshot found issues that need attention." },
-  recommendation: { plan: "business", reason: "Business adds daily monitoring follow-up for a lead-generation website." }
+  normalized_url: "https://issues.example/",
+  final_url: "https://issues.example/",
+  checked_at: "2026-12-22T22:05:00.000Z",
+  duration_ms: 2100,
+  cached: false,
+  overall: {
+    score: 64,
+    max_score: 100,
+    band: "Action Required",
+    status: "fail",
+    summary: "Provisional health check score 64/100 (Action Required). This is a public snapshot, not the monthly Website Health Score."
+  },
+  categories: {
+    availability: category("pass", 25, 25, "The homepage responded with HTTP 200.", { reachable: true, http_status: 200, redirect_hops: 1 }),
+    speed: category("warn", 8, 15, "Homepage response completed in 2400 ms.", { ttfb_ms: 900, total_ms: 2400 }),
+    ssl: category("fail", 8, 20, "The TLS certificate expires in 9 days.", { https_reachable: true, days_remaining: 9 }),
+    dns_email: category("fail", 5, 15, "DNS and email authentication need attention: SPF missing, DMARC missing.", {
+      a: ["1.1.1.1"], aaaa: [], mx: [],
+      spf: { present: false, policy: "missing", record: null },
+      dmarc: { present: false, policy: "missing", record: null }
+    }),
+    broken_links: category("warn", 10, 15, "Sampled 12 homepage links and found 1 broken.", { sampled: 12, broken: 1 }),
+    mobile: category("warn", 8, 10, "A viewport tag is present, but it does not set width=device-width.", { viewport_present: true, device_width: false })
+  },
+  recommendation: {
+    plan: "Business", plan_id: "business", price_aud_ex_gst: 199,
+    price_label: "Business $199 AUD ex. GST",
+    reason: "This looks like a lead-generation or service website where downtime, email authentication, or broken pages would cost enquiries."
+  },
+  cta: { consultation_minutes: 15, complimentary: true, heading: "Book a complimentary 15-minute consultation", booking_path: "/#health-check" },
+  disclaimer: "This is a lightweight public snapshot, not a full Website Health Score. Deeper authenticated checks run only with written domain-owner authorisation."
+};
+
+const down = {
+  ok: true,
+  url: "https://down.example/",
+  normalized_url: "https://down.example/",
+  final_url: "https://down.example/",
+  checked_at: "2026-12-22T22:10:00.000Z",
+  duration_ms: 4000,
+  cached: false,
+  overall: {
+    score: 25,
+    max_score: 100,
+    band: "Action Required",
+    status: "fail",
+    summary: "Provisional health check score 25/100 (Action Required). A critical availability or certificate issue capped the score."
+  },
+  categories: {
+    availability: category("fail", 0, 25, "The website did not respond over HTTPS within the check window.", { reachable: false, http_status: null, redirect_hops: 0 }),
+    speed: category("unknown", 0, 15, "Load speed could not be measured.", { ttfb_ms: null, total_ms: null }),
+    ssl: category("fail", 0, 20, "HTTPS was not reachable for this host.", { https_reachable: false, days_remaining: null }),
+    dns_email: category("pass", 15, 15, "DNS and email authentication records look healthy.", {
+      a: ["1.1.1.1"], aaaa: [], mx: ["10 mail.down.example"],
+      spf: { present: true, policy: "pass", record: "v=spf1 -all" },
+      dmarc: { present: true, policy: "quarantine", record: "v=DMARC1; p=quarantine" }
+    }),
+    broken_links: category("unknown", 0, 15, "Broken-link sampling needs a readable homepage.", { sampled: 0, broken: 0 }),
+    mobile: category("unknown", 0, 10, "Mobile usability could not be checked without homepage HTML.", { viewport_present: false, device_width: false })
+  },
+  recommendation: {
+    plan: "Business", plan_id: "business", price_aud_ex_gst: 199,
+    price_label: "Business $199 AUD ex. GST",
+    reason: "This looks like a lead-generation or service website where downtime, email authentication, or broken pages would cost enquiries."
+  },
+  cta: { consultation_minutes: 15, complimentary: true, heading: "Book a complimentary 15-minute consultation", booking_path: "/#health-check" },
+  disclaimer: "This is a lightweight public snapshot, not a full Website Health Score. Deeper authenticated checks run only with written domain-owner authorisation."
 };
 
 function watchPage(page) {
@@ -49,7 +137,7 @@ async function submitUrl(page, url) {
   await page.getByRole("button", { name: "Check website" }).click();
 }
 
-test("healthy site renders the six checks, Essential plan and consultation CTA", async ({ page }) => {
+test("healthy site renders the 95 Excellent nested Backend PR #22 payload", async ({ page }) => {
   const errors = watchPage(page);
   await mockApi(page, async (route) => {
     expect(route.request().method()).toBe("POST");
@@ -59,39 +147,54 @@ test("healthy site renders the six checks, Essential plan and consultation CTA",
   await openPage(page);
   await submitUrl(page, "https://healthy.example/");
   await expect(page.locator("#hc-results")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "This public snapshot looks healthy." })).toBeVisible();
+  await expect(page.locator(".hc-score")).toHaveText("95 / 100");
+  await expect(page.locator(".hc-summary .hc-kicker")).toHaveText("Excellent");
+  await expect(page.getByRole("heading", { name: /Provisional health check score 95\/100 \(Excellent\)/ })).toBeVisible();
+  await expect(page.locator("[data-check='availability']")).toContainText("25 / 25");
   await expect(page.locator("[data-check='availability']")).toContainText("HTTP 200");
-  await expect(page.locator("[data-check='speed']")).toContainText("380 ms");
+  await expect(page.locator("[data-check='speed']")).toContainText("380 ms total");
   await expect(page.locator("[data-check='ssl']")).toContainText("92 days left");
-  await expect(page.locator("[data-check='dns']")).toContainText("SPF: Present");
-  await expect(page.locator("[data-check='dns']")).toContainText("DMARC: Present");
-  await expect(page.locator("[data-check='broken-links']")).toContainText("No broken links found");
-  await expect(page.locator("[data-check='mobile']")).toContainText("Usable on mobile");
-  await expect(page.getByRole("heading", { name: "Recommended Arke Help Plan" })).toBeVisible();
+  await expect(page.locator("[data-check='dns']")).toContainText("SPF present");
+  await expect(page.locator("[data-check='dns']")).toContainText("DMARC present");
+  await expect(page.locator("[data-check='broken-links']")).toContainText("1 broken of 10 sampled");
+  await expect(page.locator("[data-check='mobile']")).toContainText("width=device-width set");
   await expect(page.locator(".hc-plan")).toContainText("Essential");
   await expect(page.locator(".hc-plan")).toContainText("$79");
-  await expect(page.locator(".hc-plan")).toContainText("AUD ex. GST");
-  const cta = page.getByRole("link", { name: "Book a 15-minute consultation" });
+  const cta = page.getByRole("link", { name: "Book a complimentary 15-minute consultation" });
   await expect(cta).toBeVisible();
-  await expect(cta).toHaveAttribute("href", "/#contact");
+  await expect(cta).toHaveAttribute("href", "/#health-check");
   expect(errors).toEqual([]);
 });
 
-test("issues found render the recommended Business plan", async ({ page }) => {
+test("degraded site renders 64 Action Required with SSL and DNS failures", async ({ page }) => {
   await mockApi(page, async (route) => {
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(issues) });
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(degraded) });
   });
   await openPage(page);
   await submitUrl(page, "issues.example");
   await expect(page.locator("#hc-results")).toBeVisible();
-  await expect(page.locator("[data-check='speed']")).toContainText("5120 ms");
-  await expect(page.locator("[data-check='ssl']")).toContainText("6 days left");
-  await expect(page.locator("[data-check='dns']")).toContainText("SPF: Missing");
-  await expect(page.locator("[data-check='broken-links']")).toContainText("4 broken");
-  await expect(page.locator("[data-check='mobile']")).toContainText("Needs attention");
+  await expect(page.locator(".hc-score")).toHaveText("64 / 100");
+  await expect(page.locator(".hc-summary .hc-kicker")).toHaveText("Action Required");
+  await expect(page.locator("[data-check='ssl']")).toContainText("9 days left");
+  await expect(page.locator("[data-check='ssl']")).toContainText("Issue found");
+  await expect(page.locator("[data-check='dns']")).toContainText("SPF missing");
+  await expect(page.locator("[data-check='dns']")).toContainText("DMARC missing");
   await expect(page.locator(".hc-plan")).toContainText("Business");
   await expect(page.locator(".hc-plan")).toContainText("$199");
-  await expect(page.getByRole("link", { name: "Book a 15-minute consultation" })).toBeVisible();
+});
+
+test("down site renders the capped 25 Action Required payload", async ({ page }) => {
+  await mockApi(page, async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(down) });
+  });
+  await openPage(page);
+  await submitUrl(page, "https://down.example/");
+  await expect(page.locator("#hc-results")).toBeVisible();
+  await expect(page.locator(".hc-score")).toHaveText("25 / 100");
+  await expect(page.locator(".hc-summary")).toContainText("capped the score");
+  await expect(page.locator("[data-check='availability']")).toContainText("Issue found");
+  await expect(page.locator("[data-check='availability']")).toContainText("did not respond");
+  await expect(page.locator("[data-check='ssl']")).toContainText("HTTPS not reachable");
 });
 
 test("HTTP 429 shows the rate-limit message and hides results", async ({ page }) => {
@@ -109,7 +212,7 @@ test("HTTP 429 shows the rate-limit message and hides results", async ({ page })
   await expect(page.locator("#hc-results")).toBeHidden();
 });
 
-test("invalid URL is rejected before the API call", async ({ page }) => {
+test("invalid and HTTP URLs are rejected before the API call", async ({ page }) => {
   let called = false;
   await mockApi(page, async (route) => {
     called = true;
@@ -119,15 +222,17 @@ test("invalid URL is rejected before the API call", async ({ page }) => {
   await submitUrl(page, "javascript:alert(1)");
   await expect(page.locator("#hc-url-error")).toBeVisible();
   await expect(page.locator("#hc-results")).toBeHidden();
+  await submitUrl(page, "http://example.com");
+  await expect(page.locator("#hc-url-error")).toContainText("HTTPS");
   expect(called).toBe(false);
 });
 
-test("blocked or private host shows the 400 message", async ({ page }) => {
+test("blocked or private host shows the 400 blocked_url message", async ({ page }) => {
   await mockApi(page, async (route) => {
     await route.fulfill({
       status: 400,
       contentType: "application/json",
-      body: JSON.stringify({ error: "blocked_host", message: "Private hosts cannot be checked." })
+      body: JSON.stringify({ error: "blocked_url" })
     });
   });
   await openPage(page);
@@ -161,7 +266,7 @@ test("health check layout stays usable at 390px", async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(1);
   await submitUrl(page, "https://healthy.example/");
   await expect(page.locator("#hc-results")).toBeVisible();
-  await expect(page.locator(".hc-grid")).toBeVisible();
+  await expect(page.locator(".hc-score")).toHaveText("95 / 100");
   const after = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(after).toBeLessThanOrEqual(1);
 });

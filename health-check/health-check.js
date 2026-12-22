@@ -1,6 +1,7 @@
 /* Free Arke Website Health Check page.
    Helpers stay free of DOM writes so Node tests can require this file.
-   The browser UI builds every node with el() and textContent. */
+   The browser UI builds every node with el() and textContent.
+   Success payloads follow Backend PR #22: overall + categories.*. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -12,6 +13,15 @@
   var API_URL = "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/public-website-health-check";
   var TIMEOUT_MS = 25000;
   var CONSULT_HREF = "/#contact";
+  var CATEGORY_ORDER = ["availability", "speed", "ssl", "dns_email", "broken_links", "mobile"];
+  var CATEGORY_TITLES = {
+    availability: "Availability and HTTP status",
+    speed: "Load speed",
+    ssl: "SSL expiry",
+    dns_email: "DNS and email authentication",
+    broken_links: "Homepage broken links",
+    mobile: "Mobile usability"
+  };
   var PLANS = {
     essential: { key: "essential", name: "Essential", price: "$79", cadence: "per month", tax: "AUD ex. GST" },
     business: { key: "business", name: "Business", price: "$199", cadence: "per month", tax: "AUD ex. GST" },
@@ -19,7 +29,7 @@
     enterprise: { key: "enterprise", name: "Enterprise", price: "from $999", cadence: "per month", tax: "AUD ex. GST" }
   };
   var ERRORS = {
-    invalid_url: "Enter a public website address that starts with http:// or https://.",
+    invalid_url: "Enter a public HTTPS website address. You can type a bare domain and we will check it as https://.",
     blocked_host: "That address cannot be checked. Use a public website, not a private, local or blocked host.",
     rate_limited: "Too many checks from this network. Please wait a few minutes and try again.",
     timeout: "The check took too long. Please try again in a moment.",
@@ -44,19 +54,11 @@
 
   function asBool(value) {
     if (value === true || value === false) return value;
-    if (value == null || value === "") return null;
-    var raw = String(value).trim().toLowerCase();
-    if (raw === "true" || raw === "yes" || raw === "ok" || raw === "pass" || raw === "valid" || raw === "present") return true;
-    if (raw === "false" || raw === "no" || raw === "fail" || raw === "invalid" || raw === "missing" || raw === "expired") return false;
     return null;
   }
 
-  function firstValue(src, keys) {
-    var obj = asObject(src);
-    for (var i = 0; i < keys.length; i++) {
-      if (obj[keys[i]] != null && obj[keys[i]] !== "") return obj[keys[i]];
-    }
-    return null;
+  function asList(value) {
+    return Array.isArray(value) ? value : [];
   }
 
   function nested(src, keys) {
@@ -86,12 +88,13 @@
     } catch (err) {
       return { ok: false, error: ERRORS.invalid_url, url: "" };
     }
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    if (parsed.protocol !== "https:") {
       return { ok: false, error: ERRORS.invalid_url, url: "" };
     }
     if (!parsed.hostname || parsed.username || parsed.password) {
       return { ok: false, error: ERRORS.invalid_url, url: "" };
     }
+    parsed.hash = "";
     return { ok: true, error: "", url: parsed.toString() };
   }
 
@@ -100,11 +103,11 @@
     var code = asString(src.error || src.code || src.reason).toLowerCase();
     var blob = (code + " " + asString(src.message)).toLowerCase();
     if (status === 429 || code === "rate_limited" || code === "too_many_requests") return "rate_limited";
-    if (code === "blocked_host" || code === "private_host" || code === "blocked" || code === "ssrf" || code === "forbidden_host") {
+    if (code === "blocked_url" || code === "blocked_host" || code === "private_host" || code === "blocked" || code === "ssrf" || code === "forbidden_host") {
       return "blocked_host";
     }
     if (status === 400 && /block|private|local|ssrf|rfc1918|loopback/.test(blob)) return "blocked_host";
-    if (status === 400 || code === "invalid_url" || code === "validation" || code === "bad_request") return "invalid_url";
+    if (status === 400 || code === "invalid_url" || code === "invalid_json" || code === "validation" || code === "bad_request") return "invalid_url";
     if (status === 404 || status === 503) return "unavailable";
     if (status >= 500) return "server";
     return code || "server";
@@ -143,28 +146,44 @@
     return PLANS[key] || null;
   }
 
-  function formatMs(value) {
-    var n = asNumber(value);
-    if (n == null) return "Not measured";
-    return String(Math.round(n)) + " ms";
+  function categoryStatus(value) {
+    var raw = asString(value).toLowerCase();
+    if (raw === "pass" || raw === "ok") return "pass";
+    if (raw === "warn") return "warn";
+    if (raw === "fail") return "fail";
+    if (raw === "unknown") return "unknown";
+    return raw ? raw : "unknown";
   }
 
-  function formatHttpStatus(value) {
-    var n = asNumber(value);
-    if (n == null) return "No status returned";
-    return "HTTP " + String(Math.round(n));
+  function statusLabel(status) {
+    if (status === "pass") return "Pass";
+    if (status === "warn") return "Needs attention";
+    if (status === "fail") return "Issue found";
+    return "Not measured";
   }
 
-  function sslLabel(ssl) {
-    var src = asObject(ssl);
-    if (src.ok === false && src.daysRemaining != null && src.daysRemaining < 0) return "Expired";
-    if (src.status) {
-      var status = asString(src.status);
-      if (status) return status.charAt(0).toUpperCase() + status.slice(1);
-    }
-    if (src.ok === true) return "Valid";
-    if (src.ok === false) return "Needs attention";
-    return "Unknown";
+  function checkState(status) {
+    if (status === "pass") return "ok";
+    if (status === "fail") return "bad";
+    return "warn";
+  }
+
+  function bandState(band, status) {
+    var raw = asString(band).toLowerCase();
+    if (raw === "excellent" || raw === "good") return "ok";
+    if (raw === "attention required") return "warn";
+    if (raw === "action required") return "bad";
+    if (status === "pass") return "ok";
+    if (status === "fail") return "bad";
+    return "warn";
+  }
+
+  function scoreLabel(score, maxScore) {
+    var n = asNumber(score);
+    var max = asNumber(maxScore);
+    if (n == null) return "Score unavailable";
+    if (max == null) return String(Math.round(n));
+    return String(Math.round(n)) + " / " + String(Math.round(max));
   }
 
   function daysLabel(days) {
@@ -176,211 +195,150 @@
     return String(Math.floor(n)) + " days left";
   }
 
-  function authLabel(value) {
-    if (value === true) return "Present";
-    if (value === false) return "Missing";
-    return "Unknown";
+  function authPresent(block) {
+    var src = asObject(block);
+    if (src.present === true) return true;
+    if (src.present === false) return false;
+    return null;
   }
 
-  function checkState(ok) {
-    if (ok === true) return "ok";
-    if (ok === false) return "bad";
-    return "warn";
+  function detailLines(key, details) {
+    var src = asObject(details);
+    var lines = [];
+    if (key === "availability") {
+      if (asNumber(src.http_status) != null) lines.push("HTTP " + String(Math.round(asNumber(src.http_status))));
+      if (asBool(src.reachable) === true) lines.push("Homepage reachable");
+      if (asBool(src.reachable) === false) lines.push("Homepage did not respond");
+      if (asNumber(src.redirect_hops) != null) lines.push(String(Math.round(asNumber(src.redirect_hops))) + " redirect hops");
+    } else if (key === "speed") {
+      if (asNumber(src.total_ms) != null) lines.push(String(Math.round(asNumber(src.total_ms))) + " ms total");
+      if (asNumber(src.ttfb_ms) != null) lines.push(String(Math.round(asNumber(src.ttfb_ms))) + " ms to first byte");
+    } else if (key === "ssl") {
+      if (asBool(src.https_reachable) === true) lines.push("HTTPS reachable");
+      if (asBool(src.https_reachable) === false) lines.push("HTTPS not reachable");
+      if (asNumber(src.days_remaining) != null) lines.push(daysLabel(src.days_remaining));
+    } else if (key === "dns_email") {
+      var spf = asObject(src.spf);
+      var dmarc = asObject(src.dmarc);
+      if (authPresent(spf) === true) lines.push("SPF present" + (spf.policy ? " (" + asString(spf.policy) + ")" : ""));
+      if (authPresent(spf) === false) lines.push("SPF missing");
+      if (authPresent(dmarc) === true) lines.push("DMARC present" + (dmarc.policy ? " (" + asString(dmarc.policy) + ")" : ""));
+      if (authPresent(dmarc) === false) lines.push("DMARC missing");
+      if (asList(src.mx).length) lines.push(String(asList(src.mx).length) + " MX records");
+    } else if (key === "broken_links") {
+      if (asNumber(src.sampled) != null && asNumber(src.broken) != null) {
+        lines.push(String(Math.round(asNumber(src.broken))) + " broken of " + String(Math.round(asNumber(src.sampled))) + " sampled");
+      }
+    } else if (key === "mobile") {
+      if (asBool(src.viewport_present) === true) lines.push("Viewport tag present");
+      if (asBool(src.viewport_present) === false) lines.push("Viewport tag missing");
+      if (asBool(src.device_width) === true) lines.push("width=device-width set");
+      if (asBool(src.device_width) === false && asBool(src.viewport_present) === true) lines.push("width=device-width missing");
+    }
+    return lines;
   }
 
-  function readAvailability(payload) {
-    var src = asObject(payload);
-    var block = Object.assign({}, nested(src, ["checks", "availability"]), nested(src, ["availability"]), nested(src, ["uptime"]));
-    var httpStatus = asNumber(firstValue(block, ["http_status", "status_code", "status", "code"]));
-    if (httpStatus == null) httpStatus = asNumber(firstValue(src, ["http_status", "status_code"]));
-    var available = asBool(firstValue(block, ["available", "ok", "up", "online"]));
-    if (available == null && httpStatus != null) available = httpStatus >= 200 && httpStatus < 400;
+  function readCategory(categories, key) {
+    var src = asObject(asObject(categories)[key]);
+    var status = categoryStatus(src.status);
+    var details = asObject(src.details);
     return {
-      ok: available,
-      httpStatus: httpStatus,
-      label: available === true ? "Available" : available === false ? "Unavailable" : "Unknown",
-      detail: formatHttpStatus(httpStatus)
-    };
-  }
-
-  function readSpeed(payload) {
-    var src = asObject(payload);
-    var block = Object.assign({}, nested(src, ["checks", "speed"]), nested(src, ["speed"]), nested(src, ["performance"]), nested(src, ["load"]));
-    var ms = asNumber(firstValue(block, ["load_ms", "duration_ms", "response_ms", "ttfb_ms", "ms", "elapsed_ms"]));
-    if (ms == null) ms = asNumber(firstValue(src, ["load_ms", "response_ms", "duration_ms"]));
-    var ok = asBool(firstValue(block, ["ok", "pass"]));
-    if (ok == null && ms != null) ok = ms <= 3000;
-    return {
-      ok: ok,
-      loadMs: ms,
-      label: formatMs(ms),
-      detail: ms == null ? "Load speed was not returned." : (ms <= 1500 ? "The homepage responded quickly." : ms <= 3000 ? "Load speed is acceptable for a public snapshot." : "The homepage was slower than 3 seconds.")
-    };
-  }
-
-  function readSsl(payload) {
-    var src = asObject(payload);
-    var block = Object.assign({}, nested(src, ["checks", "ssl"]), nested(src, ["ssl"]), nested(src, ["tls"]));
-    var days = asNumber(firstValue(block, ["days_remaining", "days_left", "days", "ssl_days_left"]));
-    var expires = asString(firstValue(block, ["expires_at", "expiry", "valid_to", "not_after"]));
-    var status = asString(firstValue(block, ["status", "state"]));
-    var ok = asBool(firstValue(block, ["ok", "valid"]));
-    if (ok == null && days != null) ok = days > 14;
-    if (ok == null && /expir/i.test(status)) ok = false;
-    if (ok == null && /valid|ok/i.test(status)) ok = true;
-    var detailParts = [];
-    if (days != null) detailParts.push(daysLabel(days));
-    if (expires) detailParts.push("Expires " + expires);
-    return {
-      ok: ok,
+      key: key,
+      title: CATEGORY_TITLES[key],
       status: status,
-      daysRemaining: days,
-      expiresAt: expires,
-      label: sslLabel({ ok: ok, status: status, daysRemaining: days }),
-      detail: detailParts.join(". ") || "SSL expiry details were not returned."
+      statusLabel: statusLabel(status),
+      score: asNumber(src.score),
+      maxScore: asNumber(src.max_score),
+      scoreLabel: scoreLabel(src.score, src.max_score),
+      summary: asString(src.summary) || "This check did not return a summary.",
+      details: details,
+      detailLines: detailLines(key, details),
+      state: checkState(status)
     };
   }
 
-  function readDns(payload) {
-    var src = asObject(payload);
-    var block = Object.assign({}, nested(src, ["checks", "dns"]), nested(src, ["dns"]), nested(src, ["email_auth"]), nested(src, ["email"]));
-    var spf = asBool(firstValue(block, ["spf", "spf_ok", "spf_present"]));
-    var dmarc = asBool(firstValue(block, ["dmarc", "dmarc_ok", "dmarc_present"]));
-    if (spf == null) spf = asBool(firstValue(src, ["spf", "spf_ok"]));
-    if (dmarc == null) dmarc = asBool(firstValue(src, ["dmarc", "dmarc_ok"]));
-    var ok = asBool(firstValue(block, ["ok"]));
-    if (ok == null && (spf != null || dmarc != null)) ok = spf !== false && dmarc !== false && (spf === true || dmarc === true);
-    return {
-      ok: ok,
-      spf: spf,
-      dmarc: dmarc,
-      label: ok === true ? "Email authentication looks in place" : ok === false ? "Email authentication needs attention" : "DNS details incomplete",
-      detail: "SPF: " + authLabel(spf) + ". DMARC: " + authLabel(dmarc) + "."
-    };
-  }
-
-  function readBrokenLinks(payload) {
-    var src = asObject(payload);
-    var block = Object.assign({}, nested(src, ["checks", "broken_links"]), nested(src, ["broken_links"]), nested(src, ["links"]));
-    var broken = asNumber(firstValue(block, ["broken", "broken_count", "count", "failures"]));
-    var checked = asNumber(firstValue(block, ["checked", "sampled", "total", "scanned"]));
-    if (broken == null) broken = asNumber(firstValue(src, ["broken_links", "broken_count"]));
-    var ok = asBool(firstValue(block, ["ok"]));
-    if (ok == null && broken != null) ok = broken === 0;
-    var detail = "Homepage link sample was not returned.";
-    if (checked != null && broken != null) detail = String(Math.round(broken)) + " broken of " + String(Math.round(checked)) + " homepage links checked.";
-    else if (broken != null) detail = String(Math.round(broken)) + " broken homepage links found.";
-    return {
-      ok: ok,
-      broken: broken,
-      checked: checked,
-      label: broken == null ? "Not measured" : (broken === 0 ? "No broken links found" : String(Math.round(broken)) + " broken"),
-      detail: detail
-    };
-  }
-
-  function readMobile(payload) {
-    var src = asObject(payload);
-    var block = Object.assign({}, nested(src, ["checks", "mobile"]), nested(src, ["mobile"]), nested(src, ["usability"]));
-    var usable = asBool(firstValue(block, ["usable", "ok", "viewport", "viewport_ok", "mobile_ok"]));
-    if (usable == null) usable = asBool(firstValue(src, ["mobile_ok", "mobile_usable"]));
-    var detail = asString(firstValue(block, ["detail", "summary", "reason", "note"]));
-    if (!detail) {
-      detail = usable === true ? "The homepage includes a mobile viewport and basic usability signals." : usable === false ? "Mobile usability needs attention on this homepage." : "Mobile usability was not returned.";
+  function safeBookingPath(value) {
+    var path = asString(value);
+    if (!path || path.charAt(0) !== "/" || path.indexOf("//") === 0) return CONSULT_HREF;
+    if (/[\s<>"'\\]/.test(path)) return CONSULT_HREF;
+    try {
+      var resolved = new URL(path, "https://arkehelp.com");
+      if (resolved.origin !== "https://arkehelp.com") return CONSULT_HREF;
+    } catch (err) {
+      return CONSULT_HREF;
     }
-    return {
-      ok: usable,
-      label: usable === true ? "Usable on mobile" : usable === false ? "Needs attention" : "Unknown",
-      detail: detail
-    };
+    return path;
   }
 
-  function issueCount(view) {
-    var n = 0;
-    ["availability", "speed", "ssl", "dns", "brokenLinks", "mobile"].forEach(function (key) {
-      if (view[key] && view[key].ok === false) n += 1;
-    });
-    return n;
-  }
-
-  function fallbackPlan(view) {
-    if (view.availability && view.availability.ok === false) return "business";
-    if (issueCount(view) >= 3) return "growth";
-    if (issueCount(view) >= 1) return "business";
-    return "essential";
-  }
-
-  function readRecommendation(payload, view) {
+  function readRecommendation(payload) {
     var src = asObject(payload);
-    var block = Object.assign({}, nested(src, ["recommendation"]), nested(src, ["plan"]), nested(src, ["recommended_plan"]));
-    var key = planKey(firstValue(block, ["plan", "tier", "package", "key", "name", "id"]) || firstValue(src, ["recommended_plan", "plan", "tier"]));
-    if (!key) key = fallbackPlan(view);
+    var block = asObject(src.recommendation);
+    var key = planKey(block.plan_id || block.plan || src.plan_id || src.plan);
+    if (!key) key = "business";
     var info = planInfo(key);
-    var reason = asString(firstValue(block, ["reason", "summary", "why", "detail"]));
-    if (!reason) {
-      reason = issueCount(view) === 0
-        ? "This public snapshot looks healthy. Essential is a practical starting plan for ongoing monitoring."
-        : "This public snapshot found items worth watching. " + info.name + " is a practical next step for ongoing care.";
-    }
+    var reason = asString(block.reason);
     return {
       key: info.key,
-      name: info.name,
+      name: asString(block.plan) || info.name,
       price: info.price,
       cadence: info.cadence,
       tax: info.tax,
-      priceLabel: info.name + " " + info.price + " " + info.cadence + " (" + info.tax + ")",
-      reason: reason
+      priceLabel: asString(block.price_label) || (info.name + " " + info.price + " " + info.cadence + " (" + info.tax + ")"),
+      reason: reason || (info.name + " is the recommended next step from this public snapshot.")
     };
-  }
-
-  function summaryStatus(view, payload) {
-    var src = asObject(payload);
-    var block = nested(src, ["summary"]);
-    var raw = asString(firstValue(block, ["status", "state"]) || firstValue(src, ["status", "overall"]));
-    if (/healthy|ok|pass|good/i.test(raw) && issueCount(view) === 0) return "healthy";
-    if (/issue|attention|fail|degraded|warn/i.test(raw)) return issueCount(view) >= 3 ? "action" : "attention";
-    if (view.availability && view.availability.ok === false) return "action";
-    if (issueCount(view) >= 3) return "action";
-    if (issueCount(view) >= 1) return "attention";
-    return "healthy";
-  }
-
-  function summaryHeadline(status, payload) {
-    var custom = asString(firstValue(nested(payload, ["summary"]), ["headline", "title", "label"]));
-    if (custom) return custom;
-    if (status === "healthy") return "This public snapshot looks healthy.";
-    if (status === "action") return "This public snapshot found issues that need attention.";
-    return "This public snapshot found a few items to review.";
   }
 
   function normalizeResult(payload) {
     var src = asObject(payload);
+    var overall = asObject(src.overall);
+    var categories = asObject(src.categories);
+    var status = categoryStatus(overall.status);
+    var band = asString(overall.band);
+    var score = asNumber(overall.score);
+    var maxScore = asNumber(overall.max_score);
+    if (maxScore == null) maxScore = 100;
     var view = {
-      url: asString(firstValue(src, ["url", "checked_url", "final_url", "target"])),
-      checkedAt: asString(firstValue(src, ["checked_at", "checkedAt", "generated_at"])),
-      availability: readAvailability(src),
-      speed: readSpeed(src),
-      ssl: readSsl(src),
-      dns: readDns(src),
-      brokenLinks: readBrokenLinks(src),
-      mobile: readMobile(src)
+      url: asString(src.normalized_url || src.final_url || src.url),
+      checkedAt: asString(src.checked_at),
+      disclaimer: asString(src.disclaimer),
+      overall: {
+        score: score,
+        maxScore: maxScore,
+        scoreLabel: scoreLabel(score, maxScore),
+        band: band || "Action Required",
+        status: status,
+        summary: asString(overall.summary) || "This public snapshot did not return an overall summary.",
+        state: bandState(band, status)
+      },
+      categories: {},
+      recommendation: readRecommendation(src),
+      cta: {
+        heading: asString(nested(src, ["cta"]).heading) || "Book a 15-minute consultation",
+        bookingPath: safeBookingPath(nested(src, ["cta"]).booking_path)
+      }
     };
-    view.issueCount = issueCount(view);
-    view.status = summaryStatus(view, src);
-    view.headline = summaryHeadline(view.status, src);
-    view.recommendation = readRecommendation(src, view);
+    CATEGORY_ORDER.forEach(function (key) {
+      view.categories[key] = readCategory(categories, key);
+    });
+    view.issueCount = CATEGORY_ORDER.filter(function (key) {
+      return view.categories[key].status === "fail" || view.categories[key].status === "warn";
+    }).length;
     return view;
   }
 
   function checkCards(view) {
-    return [
-      { id: "availability", title: "Availability and HTTP status", value: view.availability.label, detail: view.availability.detail, state: checkState(view.availability.ok) },
-      { id: "speed", title: "Load speed", value: view.speed.label, detail: view.speed.detail, state: checkState(view.speed.ok) },
-      { id: "ssl", title: "SSL expiry", value: view.ssl.label, detail: view.ssl.detail, state: checkState(view.ssl.ok) },
-      { id: "dns", title: "DNS and email authentication", value: view.dns.label, detail: view.dns.detail, state: checkState(view.dns.ok) },
-      { id: "broken-links", title: "Homepage broken links", value: view.brokenLinks.label, detail: view.brokenLinks.detail, state: checkState(view.brokenLinks.ok) },
-      { id: "mobile", title: "Mobile usability", value: view.mobile.label, detail: view.mobile.detail, state: checkState(view.mobile.ok) }
-    ];
+    return CATEGORY_ORDER.map(function (key) {
+      var row = view.categories[key];
+      return {
+        id: key === "dns_email" ? "dns" : key === "broken_links" ? "broken-links" : key,
+        title: row.title,
+        value: row.scoreLabel,
+        summary: row.summary,
+        details: row.detailLines.join(". "),
+        statusLabel: row.statusLabel,
+        state: row.state
+      };
+    });
   }
 
   function el(doc, tag, text, cls) {
@@ -433,14 +391,16 @@
       clearNode(results);
       var summary = el(doc, "section", null, "hc-summary");
       summary.setAttribute("aria-labelledby", "hc-summary-title");
-      var kicker = el(doc, "p", view.status === "healthy" ? "Healthy snapshot" : view.status === "action" ? "Action required" : "Attention required", "hc-kicker " + (view.status === "healthy" ? "ok" : view.status === "action" ? "bad" : "warn"));
-      var title = el(doc, "h2", view.headline);
+      var kicker = el(doc, "p", view.overall.band, "hc-kicker " + view.overall.state);
+      var title = el(doc, "h2", view.overall.summary);
       title.id = "hc-summary-title";
       title.tabIndex = -1;
       summary.appendChild(kicker);
+      summary.appendChild(el(doc, "p", "Website Health Score", "hc-score-label"));
+      summary.appendChild(el(doc, "p", view.overall.scoreLabel, "hc-score"));
       summary.appendChild(title);
       if (view.url) summary.appendChild(el(doc, "p", view.url, "hc-url"));
-      summary.appendChild(el(doc, "p", view.issueCount === 0 ? "No issues were flagged in this lightweight public check." : String(view.issueCount) + (view.issueCount === 1 ? " check needs attention." : " checks need attention."), "hc-note"));
+      if (view.disclaimer) summary.appendChild(el(doc, "p", view.disclaimer, "hc-note"));
       results.appendChild(summary);
 
       var grid = el(doc, "div", null, "hc-grid");
@@ -449,9 +409,9 @@
         article.setAttribute("data-check", card.id);
         article.appendChild(el(doc, "h3", card.title));
         article.appendChild(el(doc, "p", card.value, "hc-value"));
-        article.appendChild(el(doc, "p", card.detail));
-        var badge = el(doc, "p", card.state === "ok" ? "Pass" : card.state === "bad" ? "Issue found" : "Review", "hc-kicker " + card.state);
-        article.appendChild(badge);
+        article.appendChild(el(doc, "p", card.summary));
+        if (card.details) article.appendChild(el(doc, "p", card.details));
+        article.appendChild(el(doc, "p", card.statusLabel, "hc-kicker " + card.state));
         grid.appendChild(article);
       });
       results.appendChild(grid);
@@ -462,23 +422,23 @@
       planTitle.id = "hc-plan-title";
       plan.appendChild(planTitle);
       plan.appendChild(el(doc, "p", view.recommendation.name, "hc-value"));
-      plan.appendChild(el(doc, "p", view.recommendation.price + " " + view.recommendation.cadence + " (" + view.recommendation.tax + ")", "hc-price"));
+      plan.appendChild(el(doc, "p", view.recommendation.priceLabel, "hc-price"));
       plan.appendChild(el(doc, "p", view.recommendation.reason));
       results.appendChild(plan);
 
       var cta = el(doc, "section", null, "hc-cta");
       cta.setAttribute("aria-labelledby", "hc-cta-title");
-      var ctaTitle = el(doc, "h2", "Book a 15-minute consultation");
+      var ctaTitle = el(doc, "h2", view.cta.heading);
       ctaTitle.id = "hc-cta-title";
       cta.appendChild(ctaTitle);
       cta.appendChild(el(doc, "p", "Talk through this snapshot with an Arke engineer in Brisbane. We reply within one business day, Monday to Friday, 08:30 to 17:30 AEST."));
-      var link = el(doc, "a", "Book a 15-minute consultation", "btn");
-      link.href = CONSULT_HREF;
+      var link = el(doc, "a", view.cta.heading, "btn");
+      link.href = view.cta.bookingPath;
       cta.appendChild(link);
       results.appendChild(cta);
 
       results.hidden = false;
-      if (live) live.textContent = view.headline;
+      if (live) live.textContent = view.overall.summary;
       title.focus();
     }
 
@@ -534,6 +494,7 @@
     CONSULT_HREF: CONSULT_HREF,
     PLANS: PLANS,
     ERRORS: ERRORS,
+    CATEGORY_ORDER: CATEGORY_ORDER,
     normalizeUrl: normalizeUrl,
     validateUrl: validateUrl,
     classifyFailure: classifyFailure,

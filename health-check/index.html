@@ -9,9 +9,9 @@
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/arke.css?v=3bc4144925" as="style">
-<link rel="preload" href="health-check.css?v=28ce2566d8" as="style">
+<link rel="preload" href="health-check.css?v=aee5e92745" as="style">
 <link rel="stylesheet" href="/assets/arke.css?v=3bc4144925">
-<link rel="stylesheet" href="health-check.css?v=28ce2566d8">
+<link rel="stylesheet" href="health-check.css?v=aee5e92745">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -24,8 +24,8 @@
 <div class="f">
 <label for="hc-url">Website address</label>
 <input id="hc-url" name="url" type="text" inputmode="url" autocomplete="url" maxlength="2048" required placeholder="https://example.com" aria-describedby="hc-url-help hc-url-error">
-<p class="note" id="hc-url-help">Use a public http or https address. Private, local and blocked hosts cannot be checked.</p>
-<p class="fe" id="hc-url-error" hidden>Enter a public website address that starts with http:// or https://.</p>
+<p class="note" id="hc-url-help">Use a public HTTPS address. Bare domains are checked as https://. HTTP, private, local and blocked hosts cannot be checked.</p>
+<p class="fe" id="hc-url-error" hidden>Enter a public HTTPS website address. You can type a bare domain and we will check it as https://.</p>
 </div>
 <div class="hc-actions">
 <button type="submit" id="hc-submit" class="btn w">Check website</button>
@@ -42,6 +42,6 @@
 <p>We reply within one business day (Brisbane time).</p>
 <nav class="fnav" aria-label="Footer"><a href="/">Support</a><a href="/health-check/">Health check</a><a href="/faq">FAQ</a><a href="/privacy">Privacy</a><a href="/admin/?signin=google">Staff sign in</a></nav>
 </footer>
-<script src="health-check.js?v=999dba3181"></script>
+<script src="health-check.js?v=e1fd2534a6"></script>
 </body>
 </html>

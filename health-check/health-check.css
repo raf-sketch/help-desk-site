@@ -42,7 +42,23 @@ main.hc-main {
 #hc-error[hidden],
 #hc-loading[hidden] { display: none; }
 .hc-summary { padding: 1.25rem; margin: 0 0 1rem; }
-.hc-summary h2 { margin-top: 0; }
+.hc-summary h2 { margin-top: .35rem; }
+.hc-score-label {
+  margin: .7rem 0 0;
+  color: var(--mute);
+  font-size: .82rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.hc-score {
+  margin: .1rem 0 .2rem;
+  font-family: var(--head);
+  font-weight: 800;
+  font-size: clamp(2rem, 6vw, 2.8rem);
+  line-height: 1;
+  color: var(--ink);
+}
 .hc-kicker {
   display: inline-flex;
   align-items: center;
