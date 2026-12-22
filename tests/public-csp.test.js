@@ -94,7 +94,8 @@ test("/ allows Turnstile and the Supabase Edge Functions origin", () => {
 test("/ and /faq/ allow same-origin Sentry scripts and the Sentry ingest origin", () => {
   const home = directiveMap(cspContent(readPage("index.html")));
   assert.equal((home.get("script-src") || []).includes("'self'"), true);
-  assert.equal((home.get("script-src") || []).includes("'sha256-iZIT7RzHndTdfYxDfI+zqVgKkze9l4z1epwhzuhBLxY='"), true);
+  assert.equal((home.get("script-src") || []).includes("https://challenges.cloudflare.com"), true);
+  assert.equal((home.get("script-src") || []).some((token) => token.startsWith("'sha256-")), false);
   assert.equal((home.get("connect-src") || []).includes("https://*.ingest.us.sentry.io"), true);
 
   const faq = directiveMap(cspContent(readPage("faq/index.html")));
