@@ -891,6 +891,7 @@ function serviceTile(row){
  top.appendChild(el("span", hd.statusLabel(row.health_status||"unknown"), "badge "+hd.healthClass(row.health_status)));
  card.appendChild(top);
  card.appendChild(el("span", hd.maintenancePackageLabel(row.maintenance_package), "badge "+hd.maintenancePackageClass(row.maintenance_package)));
+ paintAccountBadges(card, row);
  card.appendChild(el("div", "Owner bot: "+(row.owner_bot||"-"), "note"));
  var dl=document.createElement("dl"); dl.className="metrics";
  [["Open tickets", hd.asCount(row.open_tickets)],["Open work items", hd.asCount(row.open_work_items)],["Active bot handoffs", hd.asCount(row.active_handoffs)],["Pending approvals", hd.asCount(row.pending_approvals)],["Overdue maintenance", hd.asCount(row.overdue_maintenance)],["Last release", hd.lastReleaseLabel(row)]].forEach(function(pair){
@@ -950,6 +951,7 @@ function paintService(row){
  badges.appendChild(el("span", hd.serviceTypeLabel(row.service_type), "badge b-closed"));
  badges.appendChild(document.createTextNode(" "));
  badges.appendChild(el("span", hd.maintenancePackageLabel(row.maintenance_package), "badge "+hd.maintenancePackageClass(row.maintenance_package)));
+ paintAccountBadges(badges, row);
  paintMonitorBadges(badges, row);
  paintServiceMaintenance(row);
  paintExpiry(badges, "SSL", row.ssl_expires_at);
@@ -991,6 +993,20 @@ function paintMonitorBadges(parent, row){
  if(hd.monitoringPaused(row))parent.appendChild(el("span","Monitoring paused","badge b-paused"));
  var sentry=hd.sentryPillText(row);
  if(sentry)parent.appendChild(el("span",sentry,"pill sentry"));
+}
+function paintAccountBadges(parent, row){
+ var status, tier;
+ if(!parent||!row)return;
+ status=hd.accountStatusLabel(row.account_status);
+ tier=hd.subscriptionTierLabel(row.subscription_tier);
+ if(status){
+  parent.appendChild(document.createTextNode(" "));
+  parent.appendChild(el("span", status, "badge "+hd.accountStatusClass(row.account_status)));
+ }
+ if(tier){
+  parent.appendChild(document.createTextNode(" "));
+  parent.appendChild(el("span", tier, "badge "+hd.subscriptionTierClass(row.subscription_tier)));
+ }
 }
 function paintServiceMaintenance(row){
  var pkg, notes, badgeBox, readBox;

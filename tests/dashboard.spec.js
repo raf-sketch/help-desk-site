@@ -3452,7 +3452,14 @@ function maintenanceServices() {
         maintenance_package: "full_monitoring",
         maintenance_notes: "Watch the contact form after each deploy.",
         sentry_project_slug: "arke-help",
-        monitoring_paused: false
+        monitoring_paused: false,
+        account_status: "active",
+        subscription_tier: "business",
+        degraded_ms_threshold: 1500,
+        is_healthcare: false,
+        attachments_enabled: true,
+        last_backup_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+        last_backup_status: "success"
       });
     }
     if (row.id === "svc-aliquot") {
@@ -3533,6 +3540,31 @@ test("service cards and detail show maintenance package, notes and active checks
   await expect(page.locator("#svcmaintnotes")).toHaveValue(markup);
   await expect(page.locator("#svcmaint img")).toHaveCount(0);
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+});
+
+test("service drawer shows account status, subscription tier, degraded threshold and backup status", async ({ page }) => {
+  await openDashboard(page, {
+    services: maintenanceServices(),
+    templates: maintenanceTemplates(),
+    healthChecks: [{
+      id: "hc-arke",
+      service_id: "svc-arke",
+      health_status: "healthy",
+      http_status: 200,
+      response_ms: 84,
+      checked_at: "2026-12-22T01:55:00.000Z"
+    }]
+  }, null, true, { home: true });
+  await showNav(page, /^Services/);
+  await expect(serviceCard(page, "Arke Online Support").getByText("Active", { exact: true })).toBeVisible();
+  await expect(serviceCard(page, "Arke Online Support").getByText("Business", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+  await expect(page.locator("#svcbadges")).toContainText("Active");
+  await expect(page.locator("#svcbadges")).toContainText("Business");
+  await expect(page.locator("#svcchecks tr").filter({ hasText: "Uptime check" })).toContainText("Degraded > 1,500 ms");
+  await expect(page.locator("#svcchecks tr").filter({ hasText: "Daily off-site backup" })).toContainText("Success");
+  await expect(page.locator("#svcmaintpkg")).toHaveValue("full_monitoring");
+  await expect(page.getByRole("button", { name: "Save maintenance" })).toBeVisible();
 });
 
 test("owner and agent can save a service maintenance package and notes", async ({ page }) => {

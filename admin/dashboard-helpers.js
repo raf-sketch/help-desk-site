@@ -73,6 +73,22 @@
     client_managed: "Client-Managed"
   };
   var MAINTENANCE_NOTES_MAX = 4000;
+  var ACCOUNT_STATUSES = ["active", "client_managed", "paused"];
+  var ACCOUNT_STATUS_LABELS = {
+    active: "Active",
+    client_managed: "Client-managed",
+    paused: "Paused"
+  };
+  var SUBSCRIPTION_TIERS = ["essential", "business", "pro", "enterprise", "internal", "standard"];
+  var SUBSCRIPTION_TIER_LABELS = {
+    essential: "Essential",
+    business: "Business",
+    pro: "Pro",
+    enterprise: "Enterprise",
+    internal: "Internal",
+    standard: "Standard"
+  };
+  var BACKUP_OVERDUE_MS = 26 * HOUR;
   var CADENCE_LABELS = {
     weekly: "Weekly",
     fortnightly: "Fortnightly",
@@ -1673,7 +1689,60 @@
     if (state === "paused") return "Paused";
     if (state === "not_linked") return "Not linked";
     if (state === "not_configured") return "Not configured";
+    if (state === "overdue") return "Overdue";
     return "Unknown";
+  }
+
+  function accountStatus(value) {
+    var status = String(value == null ? "" : value).trim().toLowerCase();
+    if (ACCOUNT_STATUSES.indexOf(status) >= 0) return status;
+    return "";
+  }
+
+  function accountStatusLabel(value) {
+    var status = accountStatus(value);
+    return status ? ACCOUNT_STATUS_LABELS[status] : "";
+  }
+
+  function accountStatusClass(value) {
+    var status = accountStatus(value);
+    if (status === "paused") return "b-paused";
+    if (status === "client_managed") return "b-client_managed";
+    if (status === "active") return "b-healthy";
+    return "b-unknown";
+  }
+
+  function subscriptionTier(value) {
+    var tier = String(value == null ? "" : value).trim().toLowerCase();
+    if (SUBSCRIPTION_TIERS.indexOf(tier) >= 0) return tier;
+    return "";
+  }
+
+  function subscriptionTierLabel(value) {
+    var tier = subscriptionTier(value);
+    return tier ? SUBSCRIPTION_TIER_LABELS[tier] : "";
+  }
+
+  function subscriptionTierClass(value) {
+    var tier = subscriptionTier(value);
+    if (!tier) return "b-unknown";
+    if (tier === "enterprise" || tier === "internal") return "b-owner";
+    if (tier === "pro" || tier === "business") return "b-new";
+    return "b-closed";
+  }
+
+  function formatMsThreshold(value) {
+    var n = Number(value);
+    if (value == null || value === "" || !isFinite(n) || n < 0) return "";
+    return "Degraded > " + Math.round(n).toLocaleString("en-AU") + " ms";
+  }
+
+  function backupStatusLabel(value) {
+    var status = String(value == null ? "" : value).trim().toLowerCase();
+    if (status === "success") return "Success";
+    if (status === "failed") return "Failed";
+    if (status === "running") return "Running";
+    return "";
   }
 
   function latestHealthCheck(rows) {
@@ -1716,6 +1785,7 @@
     var http = null;
     var latency = null;
     var parts;
+    var threshold;
     if (latest && latest.http_status != null && latest.http_status !== "") http = latest.http_status;
     else if (service && service.last_http_status != null && service.last_http_status !== "") http = service.last_http_status;
     if (latest && latest.response_ms != null && latest.response_ms !== "") latency = latest.response_ms;
@@ -1724,7 +1794,44 @@
     parts = [status];
     if (http != null) parts.push("HTTP " + http);
     if (latency != null) parts.push(String(latency) + " ms");
+    threshold = formatMsThreshold(service && service.degraded_ms_threshold);
+    if (threshold) parts.push(threshold);
     return parts.join(", ");
+  }
+
+  function backupCheckRow(service, now) {
+    var src = service || {};
+    var at = src.last_backup_at;
+    var atMs = at == null || at === "" ? NaN : new Date(at).getTime();
+    var configured = !isNaN(atMs);
+    var current = typeof now === "number" ? now : Date.now();
+    var active = src.active !== false;
+    var overdue = configured && active && (current - atMs > BACKUP_OVERDUE_MS);
+    var statusText = backupStatusLabel(src.last_backup_status);
+    var state = "not_configured";
+    var status = "Not configured";
+    if (!configured && (src.last_backup_at == null || src.last_backup_at === "") && (src.last_backup_status == null || src.last_backup_status === "")) {
+      return serviceCheckRow("backup", "Daily off-site backup", "Daily", "not_configured", null, "Not configured", "Not configured");
+    }
+    if (overdue) {
+      state = "overdue";
+      status = "Overdue (>26h)";
+    } else if (configured) {
+      state = "active";
+      status = statusText || "Recorded";
+    } else if (statusText) {
+      state = "active";
+      status = statusText;
+    }
+    return serviceCheckRow(
+      "backup",
+      "Daily off-site backup",
+      "Daily",
+      state,
+      configured ? at : null,
+      status,
+      status
+    );
   }
 
   function serviceCheckRow(id, name, schedule, state, whenAt, status, detail) {
@@ -1757,6 +1864,7 @@
     var auditState = (src.active === false || pkg === "paused") ? "paused" : "active";
     var sslWhen = sslState === "not_configured" ? null : lastRun;
     var sentryStatus = slug ? ("Linked (" + slug + ")") : "-";
+    var backup = backupCheckRow(src, now);
     checks.push(serviceCheckRow(
       "uptime",
       "Uptime check",
@@ -1793,6 +1901,7 @@
       auditState === "active" ? "Scheduled" : "-",
       ""
     ));
+    checks.push(backup);
     (templates || []).forEach(function (row) {
       var due;
       if (!row || row.enabled === false) return;
@@ -2029,6 +2138,19 @@
     cadenceLabel: cadenceLabel,
     checkStateLabel: checkStateLabel,
     sslCheckStatus: sslCheckStatus,
-    buildServiceChecks: buildServiceChecks
+    buildServiceChecks: buildServiceChecks,
+    ACCOUNT_STATUSES: ACCOUNT_STATUSES,
+    ACCOUNT_STATUS_LABELS: ACCOUNT_STATUS_LABELS,
+    SUBSCRIPTION_TIERS: SUBSCRIPTION_TIERS,
+    SUBSCRIPTION_TIER_LABELS: SUBSCRIPTION_TIER_LABELS,
+    BACKUP_OVERDUE_MS: BACKUP_OVERDUE_MS,
+    accountStatus: accountStatus,
+    accountStatusLabel: accountStatusLabel,
+    accountStatusClass: accountStatusClass,
+    subscriptionTier: subscriptionTier,
+    subscriptionTierLabel: subscriptionTierLabel,
+    subscriptionTierClass: subscriptionTierClass,
+    formatMsThreshold: formatMsThreshold,
+    backupStatusLabel: backupStatusLabel
   };
 });
