@@ -43,3 +43,18 @@ test("admin scripts and stylesheets use content-hash cache busting and matching 
   assert.match(html, new RegExp('rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal\\.woff2\\?v=' + hash10("assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2") + '" as="font"'));
   assert.match(html, new RegExp('rel="preload" href="/assets/fonts/inter-latin-wght-normal\\.woff2\\?v=' + hash10("assets/fonts/inter-latin-wght-normal.woff2") + '" as="font"'));
 });
+
+test("portal scripts and stylesheets use content-hash cache busting and a strict CSP", () => {
+  const portalHtml = fs.readFileSync(path.join(root, "portal/index.html"), "utf8");
+  assert.match(portalHtml, /script-src 'self';/);
+  assert.equal(/<script(?![^>]*\bsrc\s*=)/i.test(portalHtml), false);
+  [
+    ["portal/portal.css", "portal.css"],
+    ["portal/portal-helpers.js", "portal-helpers.js"],
+    ["portal/portal.js", "portal.js"],
+    ["assets/vendor/supabase-js-2.120.1.min.js", "/assets/vendor/supabase-js-2.120.1.min.js"]
+  ].forEach(([rel, href]) => {
+    const token = hash10(rel);
+    assert.match(portalHtml, new RegExp(href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\?v=" + token));
+  });
+});

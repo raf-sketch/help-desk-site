@@ -1,0 +1,103 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const portal = require("../portal/portal-helpers.js");
+
+test("score bands follow the 100-point thresholds", () => {
+  assert.equal(portal.scoreBand(100), "healthy");
+  assert.equal(portal.scoreBand(85), "healthy");
+  assert.equal(portal.scoreBand(84), "needs_attention");
+  assert.equal(portal.scoreBand(60), "needs_attention");
+  assert.equal(portal.scoreBand(59), "at_risk");
+  assert.equal(portal.scoreBand(26), "at_risk");
+  assert.equal(portal.scoreBand(25), "critical");
+  assert.equal(portal.scoreBand(0), "critical");
+  assert.equal(portal.bandLabel("needs_attention"), "Needs attention");
+});
+
+test("round half up and clamp scores to 0-100", () => {
+  assert.equal(portal.roundHalfUp(72.4), 72);
+  assert.equal(portal.roundHalfUp(72.5), 73);
+  assert.equal(portal.clampScore(140), 100);
+  assert.equal(portal.clampScore(-3), 0);
+  assert.equal(portal.clampScore(null), null);
+});
+
+test("outage cap never lets a confirmed outage display above 25", () => {
+  assert.equal(portal.applyScoreCap(92, 25), 25);
+  assert.equal(portal.hasOutageCap(["Critical Outage"], 25), true);
+  assert.equal(portal.hasOutageCap([{ label: "Critical Outage", cap: 25 }], 18), true);
+  const view = portal.scoreView({
+    score: 22,
+    band: "critical",
+    caps_applied: ["Critical Outage"],
+    health_status: "down",
+    pillars_included: 6,
+    pillars: [
+      { key: "uptime", weight: 25, state: "failing", fraction: 0 },
+      { key: "latency", weight: 10, state: "failing", fraction: 0 },
+      { key: "ssl_domain", weight: 10, state: "passing", fraction: 1 },
+      { key: "backups", weight: 15, state: "passing", fraction: 1 },
+      { key: "security_headers", weight: 15, state: "passing", fraction: 1 },
+      { key: "journeys", weight: 25, state: "failing", fraction: 0 }
+    ]
+  });
+  assert.equal(view.score <= 25, true);
+  assert.equal(view.outageCapped, true);
+  assert.equal(view.band, "critical");
+  assert.equal(view.pillars.length, 6);
+});
+
+test("paused services are detected from score_state", () => {
+  assert.equal(portal.isPaused({ score_state: "paused" }), true);
+  assert.equal(portal.isPaused({ account_status: "client_managed" }), true);
+  assert.equal(portal.scoreView({ score_state: "paused", score: 90 }).paused, true);
+});
+
+test("pillar states use the specified labels including pending and not included", () => {
+  assert.equal(portal.pillarStateLabel("untested"), "Pending initial check");
+  assert.equal(portal.pillarStateLabel("not_included"), "Not included");
+  const pillars = portal.normalizePillars([{ key: "journeys", state: "not_included", weight: 25 }]);
+  assert.equal(pillars.length, 6);
+  assert.equal(pillars[5].stateLabel, "Not included");
+  assert.equal(portal.scoreView({ score: 100, pillars_included: 5, pillars: pillars }).pillarsNote, "Score reflects 5 of 6 monitoring pillars");
+});
+
+test("AEST formatting and expiry countdowns", () => {
+  assert.equal(portal.formatBrisbane(null), "-");
+  assert.match(portal.formatBrisbane("2026-12-16T02:00:00.000Z"), /AEST$/);
+  assert.equal(portal.daysLeftLabel(12), "12 days left");
+  assert.equal(portal.daysLeftLabel(-1), "Expired");
+  assert.equal(portal.formatPercent(99.84), "99.8%");
+  assert.equal(portal.formatMs(241.2), "241 ms");
+});
+
+test("magic link args never create a user", () => {
+  const args = portal.otpArgs(" Client@Example.COM ");
+  assert.equal(args.email, "client@example.com");
+  assert.equal(args.options.shouldCreateUser, false);
+  assert.equal(args.options.emailRedirectTo, "https://arkehelp.com/portal/");
+  assert.equal(portal.validateEmail("").ok, false);
+});
+
+test("session, not_found, and signed URL helpers stay client safe", () => {
+  assert.deepEqual(portal.sessionView({ client: false }), { client: false, displayName: "", services: 0 });
+  assert.equal(portal.sessionView({ client: true, display_name: "Pilot", services: 1 }).client, true);
+  assert.equal(portal.rpcErrorKind({ message: "not_found", code: "P0002" }), "not_found");
+  assert.equal(portal.httpsUrl("javascript:alert(1)"), "");
+  assert.equal(portal.httpsUrl("http://example.com"), "");
+  assert.equal(
+    portal.signedUrlFromPayload({ url: "https://otzizwvltiiaaimjnwzd.supabase.co/storage/v1/object/sign/journey-evidence/a.webp?token=1" }).indexOf("https://") === 0,
+    true
+  );
+  assert.equal(portal.STORAGE_KEY, "arke-portal-auth");
+  assert.equal(portal.CLIENT_RPCS.includes("client_list_monthly_reports"), true);
+});
+
+test("list helpers keep only the fixed client columns", () => {
+  const services = portal.serviceList([{ service_id: "svc-hlc", code: "HLC", name: "Health Lead Connect", score: 91, score_band: "healthy", notes: "secret" }]);
+  assert.equal(services[0].name, "Health Lead Connect");
+  assert.equal(Object.prototype.hasOwnProperty.call(services[0], "notes"), false);
+  const incidents = portal.incidentList([{ incident_id: "i1", category: "Availability", status: "open", title: "internal", opened_at: "2026-12-20T00:00:00.000Z" }]);
+  assert.equal(incidents[0].category, "Availability");
+  assert.equal(Object.prototype.hasOwnProperty.call(incidents[0], "title"), false);
+});

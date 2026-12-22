@@ -860,11 +860,37 @@
         last_checked_at: "2026-12-18T01:00:00.000Z"
       });
     }
+    if (name === "client_portal_session") {
+      if (m.portalSession) return result(m.portalSession);
+      return result({ client: false });
+    }
+    if (name === "client_list_services") {
+      if (!m.portalSession || m.portalSession.client !== true) return result(null, { message: "forbidden", code: "42501" });
+      return result(m.clientServices || []);
+    }
+    if (name === "client_service_overview" || name === "client_list_incidents" || name === "client_list_journeys" || name === "client_uptime_series" || name === "client_list_monthly_reports") {
+      if (!m.portalSession || m.portalSession.client !== true) return result(null, { message: "forbidden", code: "42501" });
+      var allowed = (m.clientServices || []).some(function (row) { return row.service_id === args.p_service_id; });
+      if (!allowed) return result(null, { message: "not_found", code: "P0002" });
+      if (name === "client_service_overview") {
+        var overview = (m.clientOverviews || {})[args.p_service_id];
+        if (!overview) return result(null, { message: "not_found", code: "P0002" });
+        return result(overview);
+      }
+      if (name === "client_list_incidents") return result(((m.clientIncidents || {})[args.p_service_id] || []).slice(0, Math.min(100, args.p_limit || 20)));
+      if (name === "client_list_journeys") return result((m.clientJourneys || {})[args.p_service_id] || []);
+      if (name === "client_uptime_series") return result((m.clientUptime || {})[args.p_service_id] || []);
+      return result((m.clientReports || {})[args.p_service_id] || []);
+    }
     return result(null, { message: "unknown rpc" });
   }
 
   window.supabase = {
-    createClient: function () {
+    createClient: function (url, key, options) {
+      var boot = window.__hdMock || {};
+      boot.createClientUrl = url;
+      boot.createClientOptions = options || {};
+      window.__hdMock = boot;
       return {
         auth: {
           getSession: function () {
@@ -882,7 +908,18 @@
             if (m.oauthError) return Promise.resolve({ data: {}, error: { message: String(m.oauthError) } });
             return Promise.resolve({ data: {}, error: null });
           },
-          signOut: function () { return Promise.resolve({ error: null }); },
+          signInWithOtp: function (payload) {
+            var m = window.__hdMock || {};
+            m.otpCalls = m.otpCalls || [];
+            m.otpCalls.push(payload || {});
+            if (m.otpError) return Promise.resolve({ data: {}, error: { message: String(m.otpError) } });
+            return Promise.resolve({ data: {}, error: null });
+          },
+          signOut: function () {
+            var m = window.__hdMock || {};
+            m.signOutCalls = (m.signOutCalls || 0) + 1;
+            return Promise.resolve({ error: null });
+          },
           onAuthStateChange: function () { return { data: { subscription: { unsubscribe: function () {} } } }; }
         },
         from: builder,

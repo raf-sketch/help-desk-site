@@ -125,3 +125,17 @@ test("/privacy/ uses style-src 'self' because the page has no inline styles", ()
   assert.equal(/\sstyle\s*=/.test(html), false);
   assert.deepEqual(directiveMap(cspContent(html)).get("style-src"), ["'self'"]);
 });
+
+test("/portal/ uses script-src self, no inline scripts, and the spec CSP directives", () => {
+  const html = readPage("portal/index.html");
+  const dirs = directiveMap(cspContent(html));
+  assert.deepEqual(dirs.get("default-src"), ["'self'"]);
+  assert.deepEqual(dirs.get("script-src"), ["'self'"]);
+  assert.deepEqual(dirs.get("object-src"), ["'none'"]);
+  assert.deepEqual(dirs.get("base-uri"), ["'none'"]);
+  assert.deepEqual(dirs.get("form-action"), ["'self'"]);
+  assert.deepEqual(dirs.get("connect-src"), ["'self'", "https://otzizwvltiiaaimjnwzd.supabase.co"]);
+  assert.deepEqual(dirs.get("img-src"), ["'self'", "data:", "https://otzizwvltiiaaimjnwzd.supabase.co"]);
+  assert.equal(inlineScripts(html).length, 0);
+  assert.equal((dirs.get("script-src") || []).includes("'unsafe-inline'"), false);
+});
