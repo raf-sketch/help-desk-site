@@ -8,7 +8,7 @@ var me=null,tickets=[],staff=[],siteBots={},current=null,existingDraft=null,LIMI
 var missionModel=null,missionBrain=null,missionFilter="all",missionPoll=null,missionChannel=null,missionLive=false,missionMotionWanted=true,missionSelectedId="",missionSeq=0,missionTimers=[];
 var missionView="brain",wallFilter="all",wallQuery="";
 var serviceRows=[],allServices=[],currentService=null,serviceTab="tickets",editingService=null,serviceEditorPreviousSlug="",svcFocus=null,workItems=[],editingWork=null,draftChecklist=[],releaseRows=[],editingRelease=null,releaseChecks=[],maintRows=[],editingMaint=null,maintChecks=[];
-var serviceHealthRows=[],serviceCheckTemplates=[];
+var serviceHealthRows=[],serviceCheckTemplates=[],siteJourneys=[],siteJourneyState="idle",sitePortalState="idle",sitePortalClients=[],siteDrawerTab="health",siteFlowBusy=false;
 var ticketOffset=0,ticketTotal=0,workOffset=0,workTotal=0,projectRows=[],editingProject=null,pendingProject=null,failedLoads={};
 function when(v){return hd.formatBrisbane(v)}
 function show(id){["loading","login","denied","app"].forEach(function(x){$(x).classList.toggle("hide",x!==id)})}
@@ -85,9 +85,10 @@ function markNav(v){
  $("side").classList.remove("open");$("menu").setAttribute("aria-expanded","false");
 }
 function reveal(id){
- ["v-mission","v-services","v-service","v-tickets","v-queues","v-work","v-releases","v-workload","v-staff","v-projects","v-jobs"].forEach(function(sec){
+ ["v-mission","v-services","v-tickets","v-queues","v-work","v-releases","v-workload","v-staff","v-projects","v-jobs"].forEach(function(sec){
   $(sec).classList.toggle("hide",sec!==id);
  });
+ if(id!=="v-services")closeSiteDrawer(true);
 }
 function applyRoleChrome(){
  var owner=isOwner();
@@ -115,7 +116,7 @@ function setView(v){
  markNav(v);
  if(missionBrain)missionBrain.setRunning(v==="mission"&&missionView==="brain"&&missionMotionWanted);
  if(v==="mission"){reveal("v-mission");if(isOwner())loadMission();return}
- if(v==="services"){reveal("v-services");loadServiceView();return}
+ if(v==="services"){closeSiteDrawer(true);reveal("v-services");loadServiceView();return}
  if(v==="projects"){reveal("v-projects");loadProjects();return}
  if(v==="work"){reveal("v-work");loadWorkItems();loadProjects();return}
  if(v==="releases"){reveal("v-releases");loadReleases();loadMaintenance();return}
@@ -422,11 +423,13 @@ async function openTicket(t){
 $("dclose").addEventListener("click",closeDetail);
 $("scrim").addEventListener("click",function(){
  if($("svcedit")&&!$("svcedit").classList.contains("off")){closeServiceEditor();return}
+ if(siteDrawerOpen()){closeSiteDrawer(); paintServices(); return}
  closeDetail();
 });
 document.addEventListener("keydown",function(e){
  if(e.key!=="Escape")return;
  if($("svcedit")&&!$("svcedit").classList.contains("off")){closeServiceEditor();return}
+ if(siteDrawerOpen()){closeSiteDrawer(); paintServices(); return}
  if(current)closeDetail();
 });
 async function afterStatus(id,msg){
@@ -861,18 +864,65 @@ async function loadServiceChoices(){
  allServices=r.data||[];
  fillServiceSelects();
 }
+function siteFilterOpts(){
+ var healthcare=$("fhealthcare")&&$("fhealthcare").checked?true:null;
+ return {
+  serviceType:$("fsvctype")?$("fsvctype").value:"",
+  needsAttention:$("fneed")&&$("fneed").checked,
+  status:$("fsvcstatus")?$("fsvcstatus").value:"",
+  tier:$("fsvctier")?$("fsvctier").value:"",
+  provider:$("fsvcprovider")?$("fsvcprovider").value:"",
+  healthcare:healthcare,
+  q:$("fsvcq")?$("fsvcq").value:"",
+  now:Date.now()
+ };
+}
+function visibleSiteRows(){
+ return hd.filterSiteFlows(serviceRows, siteFilterOpts());
+}
+async function loadSiteJourneys(){
+ var r=await sb.rpc("staff_list_customer_journeys", hd.staffListJourneysArgs(null));
+ if(r.error){
+  siteJourneys=[];
+  siteJourneyState=hd.rpcMissing(r.error)?"missing":"error";
+  return;
+ }
+ siteJourneyState="ready";
+ siteJourneys=r.data||[];
+}
 async function loadServiceView(){
  var r=await sb.rpc("staff_list_services", hd.listServicesArgs($("fsvctype").value, $("fneed").checked));
  if(r.error){$("svcgroups").textContent=""; markLoad("services", false); err("Could not load services."); return}
  markLoad("services", true);
  serviceRows=r.data||[];
+ await loadSiteJourneys();
  paintServices();
+}
+function paintAttentionQueue(){
+ var box=$("attention-list"), empty=$("attention-empty"), count=$("attention-count");
+ var items=hd.attentionQueue(serviceRows, {journeys:siteJourneys}, Date.now());
+ if(!box)return;
+ box.textContent="";
+ if(count)count.textContent=items.length?(String(items.length)+(items.length===1?" item needs attention.":" items need attention.")):"No sites need attention.";
+ if(empty)empty.classList.toggle("hide", items.length>0);
+ items.forEach(function(item){
+  var btn=el("button", null, "attention-card tone-"+item.tone);
+  var row=(serviceRows||[]).filter(function(svc){return svc.id===item.serviceId})[0];
+  btn.type="button";
+  btn.setAttribute("aria-label", item.title+". Open site.");
+  btn.appendChild(el("b", item.title));
+  btn.appendChild(el("span", item.detail));
+  btn.addEventListener("click", function(){if(row)openService(row)});
+  box.appendChild(btn);
+ });
 }
 function paintServices(){
  var box=$("svcgroups"); box.textContent="";
- var groups=hd.groupServices(serviceRows);
+ var visible=visibleSiteRows();
+ var groups=hd.groupServices(visible);
  $("n-services").textContent=String(serviceRows.filter(function(row){return hd.serviceNeedsAttention(row)}).length);
  $("svcempty").classList.toggle("hide", groups.length>0);
+ paintAttentionQueue();
  groups.forEach(function(group){
   var wrap=el("section", null, "group"), grid=el("div", null, "tiles");
   wrap.appendChild(el("h2", group.label));
@@ -883,6 +933,7 @@ function paintServices(){
 function serviceTile(row){
  var card=el("article", null, "tile");
  var btn=el("button", row.name||row.code||"Service", "tilebtn");
+ var score=hd.siteHealthScore(row, {journeys:siteJourneys, latencyMs:row.last_latency_ms}, Date.now());
  btn.type="button";
  btn.addEventListener("click", function(){openService(row)});
  card.appendChild(btn);
@@ -890,6 +941,7 @@ function serviceTile(row){
  top.appendChild(el("span", row.code||"", "note"));
  top.appendChild(el("span", hd.statusLabel(row.health_status||"unknown"), "badge "+hd.healthClass(row.health_status)));
  card.appendChild(top);
+ card.appendChild(el("span", hd.healthScoreBadgeText(score)+" · "+score.bandLabel, "scorebadge band-"+score.band));
  card.appendChild(el("span", hd.maintenancePackageLabel(row.maintenance_package), "badge "+hd.maintenancePackageClass(row.maintenance_package)));
  paintAccountBadges(card, row);
  card.appendChild(el("div", "Owner bot: "+(row.owner_bot||"-"), "note"));
@@ -919,17 +971,49 @@ function addMeta(dl, label, value, asLink){
  else dd.textContent=value==null||value===""?"-":String(value);
  dl.appendChild(dd);
 }
+function siteDrawerOpen(){
+ return !!( $("v-service") && !$("v-service").classList.contains("off") );
+}
+function closeSiteDrawer(silent){
+ var drawer=$("v-service");
+ if(!drawer)return;
+ drawer.classList.add("off");
+ if((!$("detail")||$("detail").classList.contains("off"))&&(!$("svcedit")||$("svcedit").classList.contains("off")))$("scrim").classList.add("hide");
+ currentService=null;
+ if(!silent&&svcFocus&&typeof svcFocus.focus==="function")svcFocus.focus();
+ if(!silent)svcFocus=null;
+ if(view==="service")view="services";
+}
+function setSiteDrawerTab(tab){
+ var name=tab||"health";
+ siteDrawerTab=name;
+ ["health","flows","backups","tickets","portal"].forEach(function(key){
+  var panel=$("dpanel-"+key);
+  var btn=$("dtab-"+key);
+  if(panel)panel.classList.toggle("hide", key!==name);
+  if(btn)btn.setAttribute("aria-selected", key===name?"true":"false");
+ });
+}
 async function openService(row){
  currentService=row; serviceTab="tickets"; view="service";
  serviceHealthRows=[]; serviceCheckTemplates=[];
- markNav("services"); reveal("v-service");
+ siteDrawerTab="health";
+ markNav("services");
+ reveal("v-services");
+ svcFocus=document.activeElement;
  paintService(row);
+ setSiteDrawerTab("health");
+ $("v-service").classList.remove("off");
+ $("scrim").classList.remove("hide");
+ $("v-service").focus();
  ticketOffset=0;
  await refreshServiceDetail(row);
  if(currentService!==row)return;
  await loadTickets({silent:true});
  loadHealthHistory(row);
  loadServiceCheckTemplates(row);
+ loadDrawerJourneys(row);
+ loadDrawerPortal(row);
  if(currentService!==row)return;
  loadServicePanels();
 }
@@ -941,6 +1025,195 @@ async function refreshServiceDetail(row){
  if(!next||typeof next!=="object")return;
  Object.keys(next).forEach(function(key){row[key]=next[key]});
  paintService(row);
+}
+function latestLatency(row){
+ var latest=hd.latestHealthCheck(serviceHealthRows);
+ if(latest&&latest.response_ms!=null&&latest.response_ms!=="")return latest.response_ms;
+ if(row&&row.last_latency_ms!=null&&row.last_latency_ms!=="")return row.last_latency_ms;
+ return null;
+}
+function paintScoreHero(row){
+ var box=$("svcscore");
+ var score;
+ if(!box||!row)return;
+ box.textContent="";
+ score=hd.siteHealthScore(row, {journeys:siteJourneys, latencyMs:latestLatency(row)}, Date.now());
+ box.appendChild(el("span", hd.healthScoreBadgeText(score), "scorebadge band-"+score.band));
+ box.appendChild(el("span", score.bandLabel, "note"));
+ box.appendChild(el("span", score.coverageLabel, "note"));
+ if(score.capped)box.appendChild(el("span", "Critical override: score capped at 25. "+score.reasons.join(". "), "badge b-down"));
+}
+function setFlowMessage(text){
+ if($("svcflowmsg"))$("svcflowmsg").textContent=text||"";
+}
+function paintFlowControls(row){
+ var box=$("svcflowacts");
+ var paused, pauseBtn, checkBtn, ticketBtn, workBtn, refreshBtn;
+ if(!box||!row)return;
+ box.textContent="";
+ var control=hd.siteMonitoringControl(row, me&&me.role);
+ paused=control.paused;
+ if(canWrite()){
+  pauseBtn=el("button", control.label, "btn sec");
+  pauseBtn.type="button";
+  pauseBtn.disabled=siteFlowBusy||control.actionable!==true;
+  if(control.actionable===true)pauseBtn.addEventListener("click", function(){toggleSiteMonitoring(row)});
+  box.appendChild(pauseBtn);
+  if(control.note)box.appendChild(el("p", control.note, "note"));
+  checkBtn=el("button", "Log manual check", "btn");
+  checkBtn.type="button";
+  checkBtn.addEventListener("click", function(){runSiteCheck(row)});
+  box.appendChild(checkBtn);
+ }
+ ticketBtn=el("button", "Open tickets", "btn sec");
+ ticketBtn.type="button";
+ ticketBtn.addEventListener("click", function(){jumpSiteTickets(row)});
+ box.appendChild(ticketBtn);
+ workBtn=el("button", "Open work items", "btn sec");
+ workBtn.type="button";
+ workBtn.addEventListener("click", function(){jumpSiteWork(row)});
+ box.appendChild(workBtn);
+ refreshBtn=el("button", "Refresh details", "btn sec");
+ refreshBtn.type="button";
+ refreshBtn.disabled=siteFlowBusy;
+ refreshBtn.addEventListener("click", function(){refreshSiteDrawer(row)});
+ box.appendChild(refreshBtn);
+}
+function addMini(dl, label, value){
+ dl.appendChild(el("dt", label));
+ dl.appendChild(el("dd", value==null||value===""?"-":String(value)));
+}
+function paintDrawerHealth(row){
+ var box=$("dpanel-health"), dl, latest;
+ if(!box||!row)return;
+ box.textContent="";
+ box.appendChild(el("h3", "Uptime and latency"));
+ dl=document.createElement("dl"); dl.className="kv-mini";
+ latest=hd.latestHealthCheck(serviceHealthRows);
+ addMini(dl, "Health", hd.statusLabel(row.health_status||"unknown"));
+ addMini(dl, "Last check", hd.formatBrisbane(row.last_health_check_at));
+ addMini(dl, "HTTP status", latest&&latest.http_status!=null?latest.http_status:(row.last_http_status==null?"-":row.last_http_status));
+ addMini(dl, "Latency", latestLatency(row)==null?"-":String(latestLatency(row))+" ms");
+ addMini(dl, "Threshold", hd.formatMsThreshold(row.degraded_ms_threshold)||"-");
+ box.appendChild(dl);
+ box.appendChild(el("h3", "SSL and DNS"));
+ dl=document.createElement("dl"); dl.className="kv-mini";
+ addMini(dl, "SSL expiry", hd.expiryPhrase(row.ssl_expires_at, 14));
+ addMini(dl, "Domain expiry", hd.expiryPhrase(row.domain_expires_at, 30));
+ addMini(dl, "DNS host", row.dns_host);
+ addMini(dl, "Provider", hd.siteProviderLabel(hd.siteProvider(row)));
+ box.appendChild(dl);
+}
+function paintDrawerBackups(row){
+ var box=$("dpanel-backups"), dl;
+ if(!box||!row)return;
+ box.textContent="";
+ box.appendChild(el("h3", "Backups"));
+ dl=document.createElement("dl"); dl.className="kv-mini";
+ addMini(dl, "Last backup", hd.backupAgeLabel(row, Date.now()));
+ addMini(dl, "Backup status", hd.backupStatusLabel(row.last_backup_status)||"Not recorded");
+ addMini(dl, "Plan tier", hd.subscriptionTierLabel(row.subscription_tier)||"-");
+ addMini(dl, "Healthcare", row.is_healthcare===true?"Yes":"No");
+ box.appendChild(dl);
+ box.appendChild(el("h3", "Security"));
+ dl=document.createElement("dl"); dl.className="kv-mini";
+ addMini(dl, "Sentry", hd.sentryPillText(row)||"Not linked");
+ addMini(dl, "Maintenance", hd.maintenancePackageLabel(row.maintenance_package));
+ addMini(dl, "Monitoring", hd.monitoringPaused(row)?"Paused":"Active");
+ box.appendChild(dl);
+}
+function paintDrawerFlows(row){
+ var box=$("dpanel-flows"), list, rows;
+ if(!box||!row)return;
+ box.textContent="";
+ box.appendChild(el("h3", "Customer journeys"));
+ if(siteJourneyState==="missing"){
+  box.appendChild(el("p", "Customer journeys are not available on this backend yet.", "note"));
+ }else if(siteJourneyState==="error"){
+  box.appendChild(el("p", "Could not load customer journeys.", "note"));
+ }else{
+  rows=hd.journeysForService(siteJourneys, row.id);
+  if(!rows.length)box.appendChild(el("p", "No customer journeys are configured for this site.", "note"));
+  list=el("div", null, "journey-list");
+  rows.forEach(function(journey){
+   var card=el("article", null, "journey-card");
+   var toggle;
+   card.appendChild(el("b", journey.name||journey.journey_key||"Journey"));
+   card.appendChild(el("div", "Last status: "+(journey.last_status||"untested"), "note"));
+   card.appendChild(el("div", journey.enabled===false?"Disabled":"Enabled", "note"));
+   if(canCatalog()&&journey.id){
+    toggle=el("button", journey.enabled===false?"Enable journey":"Pause journey", "btn sec");
+    toggle.type="button";
+    toggle.addEventListener("click", function(){toggleJourney(journey)});
+    card.appendChild(toggle);
+   }
+   list.appendChild(card);
+  });
+  if(rows.length)box.appendChild(list);
+ }
+ box.appendChild(el("h3", "Scheduled checks"));
+ box.appendChild(el("p", "Uptime, SSL, backups and maintenance checks stay on the Active Checks table below.", "note"));
+}
+function paintDrawerTickets(row){
+ var box=$("dpanel-tickets");
+ if(!box||!row)return;
+ box.textContent="";
+ box.appendChild(el("h3", "Open tickets and work items"));
+ box.appendChild(el("p", hd.serviceRollup(row), "note"));
+ box.appendChild(el("p", "Use the Tickets and Work items tabs below, or jump with the flow controls.", "note"));
+}
+function paintDrawerPortal(row){
+ var box=$("dpanel-portal"), form, email, name, invite, list;
+ if(!box||!row)return;
+ box.textContent="";
+ box.appendChild(el("h3", "Client portal access"));
+ box.appendChild(el("p", "Clients sign in at /portal/ with a magic link. Staff sessions stay on /admin/.", "note"));
+ if(sitePortalState==="missing"){
+  box.appendChild(el("p", "Client portal access RPCs are not available on this backend yet.", "note"));
+  return;
+ }
+ if(sitePortalState==="error"){
+  box.appendChild(el("p", "Could not load client portal access.", "note"));
+  return;
+ }
+ list=el("div", null, "portal-list");
+ (sitePortalClients||[]).forEach(function(client){
+  var card=el("article", null, "portal-card");
+  var revoke;
+  card.appendChild(el("b", client.email||"Client"));
+  card.appendChild(el("div", (client.display_name||client.status||"invited"), "note"));
+  if(canCatalog()&&client.id){
+   revoke=el("button", "Revoke access", "btn sec");
+   revoke.type="button";
+   revoke.addEventListener("click", function(){revokePortalAccess(client, row)});
+   card.appendChild(revoke);
+  }
+  list.appendChild(card);
+ });
+ if((sitePortalClients||[]).length)box.appendChild(list);
+ else if(sitePortalState==="ready")box.appendChild(el("p", "No client portal users are listed for this site.", "note"));
+ if(!canCatalog())return;
+ form=el("div", null, "hform");
+ form.appendChild(el("h3", "Invite a client"));
+ email=document.createElement("input"); email.id="portalemail"; email.type="email"; email.autocomplete="off";
+ name=document.createElement("input"); name.id="portalname"; name.maxLength=120; name.autocomplete="off";
+ form.appendChild(el("label", "Client email")).setAttribute("for","portalemail");
+ form.appendChild(email);
+ form.appendChild(el("label", "Display name")).setAttribute("for","portalname");
+ form.appendChild(name);
+ invite=el("button", "Create portal invite", "btn");
+ invite.type="button";
+ invite.addEventListener("click", function(){invitePortalClient(row)});
+ form.appendChild(invite);
+ box.appendChild(form);
+}
+function paintDrawerPanels(row){
+ paintDrawerHealth(row);
+ paintDrawerFlows(row);
+ paintDrawerBackups(row);
+ paintDrawerTickets(row);
+ paintDrawerPortal(row);
+ setSiteDrawerTab(siteDrawerTab);
 }
 function paintService(row){
  $("svctitle").textContent=row.name||"Service";
@@ -956,6 +1229,9 @@ function paintService(row){
  paintServiceMaintenance(row);
  paintExpiry(badges, "SSL", row.ssl_expires_at);
  paintExpiry(badges, "Domain", row.domain_expires_at);
+ paintScoreHero(row);
+ paintFlowControls(row);
+ paintDrawerPanels(row);
  var dl=$("svcmeta"); dl.textContent="";
  addMeta(dl, "Code", row.code);
  addMeta(dl, "Owner bot", row.owner_bot);
@@ -969,7 +1245,7 @@ function paintService(row){
  addMeta(dl, "Last health check", hd.formatBrisbane(row.last_health_check_at));
  addMeta(dl, "Notes", row.notes);
  if(row.health_status)$("hvstatus").value=row.health_status;
- document.querySelectorAll("#v-service .tabs button").forEach(function(b){b.setAttribute("aria-selected", b.dataset.stab===serviceTab?"true":"false")});
+ document.querySelectorAll("#v-service .tabs button[data-stab]").forEach(function(b){b.setAttribute("aria-selected", b.dataset.stab===serviceTab?"true":"false")});
 }
 async function saveHealth(){
  if(!currentService||!canWrite())return;
@@ -985,8 +1261,200 @@ async function saveHealth(){
  if(check.domainExpiresAt)currentService.domain_expires_at=check.domainExpiresAt;
  currentService.last_health_check_at=new Date().toISOString();
  paintService(currentService);
+ paintServices();
  loadHealthHistory(currentService);
  $("hvmsg").textContent="Health check saved.";
+}
+async function refreshSiteDrawer(row){
+ if(!row)return;
+ siteFlowBusy=true;
+ setFlowMessage("Refreshing...");
+ paintFlowControls(row);
+ await refreshServiceDetail(row);
+ await loadHealthHistory(row);
+ await loadDrawerJourneys(row);
+ await loadDrawerPortal(row);
+ siteFlowBusy=false;
+ if(currentService===row){
+  paintService(row);
+  setFlowMessage("Details refreshed.");
+ }
+}
+async function runSiteCheck(row){
+ if(!row||!canWrite())return;
+ setSiteDrawerTab("health");
+ if($("healthform"))$("healthform").scrollIntoView({block:"nearest"});
+ if($("hvnotes"))$("hvnotes").focus();
+ setFlowMessage("Record the health check below, then save.");
+}
+function jumpSiteTickets(row){
+ if(!row)return;
+ closeSiteDrawer(true);
+ setView("tickets");
+ if($("fq"))$("fq").value=row.code||row.name||"";
+ if($("fsite")){
+  var i, found=false;
+  for(i=0;i<$("fsite").options.length;i++){
+   if($("fsite").options[i].value===row.code||$("fsite").options[i].textContent===row.name){
+    $("fsite").value=$("fsite").options[i].value;
+    found=true;
+   }
+  }
+  if(!found)$("fsite").value="";
+ }
+ ticketOffset=0;
+ loadTickets();
+}
+function jumpSiteWork(row){
+ if(!row)return;
+ closeSiteDrawer(true);
+ setView("work");
+ if($("wfservice"))$("wfservice").value=row.id;
+ workOffset=0;
+ loadWorkItems();
+}
+async function toggleSiteMonitoring(row){
+ var control, paused, ok, r, nextPaused, pkg, plan;
+ if(!row||!canWrite()||siteFlowBusy)return;
+ control=hd.siteMonitoringControl(row, me&&me.role);
+ if(control.actionable!==true){
+  setFlowMessage(control.note||"Monitoring cannot be changed from this toggle.");
+  paintFlowControls(row);
+  return;
+ }
+ paused=control.paused;
+ ok=confirm(paused?hd.resumeMonitoringConfirm(row.name||row.code):hd.pauseMonitoringConfirm(row.name||row.code));
+ if(!ok){setFlowMessage("Monitoring was not changed."); return}
+ siteFlowBusy=true;
+ setFlowMessage(paused?"Resuming monitoring...":"Pausing monitoring...");
+ paintFlowControls(row);
+ nextPaused=!paused;
+ plan=paused?hd.resumeMonitoringPlan(row):{monitoringPaused:true, restorePackage:null};
+ if(canCatalog()){
+  r=await sb.rpc("staff_upsert_service", hd.upsertServiceArgs({
+   id:row.id,
+   monitoringPaused:plan.monitoringPaused,
+   sentryProjectSlug:row.sentry_project_slug||null,
+   previousSentrySlug:row.sentry_project_slug||""
+  }));
+  if(!r.error&&paused&&plan.restorePackage){
+   r=await sb.rpc("staff_update_service_maintenance", {
+    p_service_id:row.id,
+    p_maintenance_package:plan.restorePackage,
+    p_maintenance_notes:row.maintenance_notes||null
+   });
+  }
+ }else{
+  pkg=nextPaused?"paused":(row.maintenance_package==="paused"?"full_monitoring":hd.maintenancePackage(row.maintenance_package));
+  r=await sb.rpc("staff_update_service_maintenance", {
+   p_service_id:row.id,
+   p_maintenance_package:pkg,
+   p_maintenance_notes:row.maintenance_notes||null
+  });
+ }
+ siteFlowBusy=false;
+ if(r.error){
+  setFlowMessage(hd.rpcErrorMessage(r.error)||"Could not update monitoring.");
+  paintFlowControls(row);
+  return;
+ }
+ row.monitoring_paused=nextPaused;
+ if(paused&&plan.restorePackage)row.maintenance_package=plan.restorePackage;
+ if(!canCatalog())row.maintenance_package=nextPaused?"paused":(row.maintenance_package==="paused"?"full_monitoring":row.maintenance_package);
+ if(currentService&&currentService.id===row.id)paintService(row);
+ await loadServiceView();
+ setFlowMessage(nextPaused?"Monitoring paused.":"Monitoring resumed.");
+}
+async function loadDrawerJourneys(row){
+ var r;
+ if(!row)return;
+ r=await sb.rpc("staff_list_customer_journeys", hd.staffListJourneysArgs(row.id));
+ if(currentService!==row)return;
+ if(r.error){
+  siteJourneyState=hd.rpcMissing(r.error)?"missing":"error";
+  paintDrawerFlows(row);
+  return;
+ }
+ siteJourneyState="ready";
+ siteJourneys=(siteJourneys||[]).filter(function(item){return item.service_id!==row.id}).concat(r.data||[]);
+ paintDrawerFlows(row);
+ paintAttentionQueue();
+ paintScoreHero(row);
+}
+async function toggleJourney(journey){
+ var enable, r;
+ if(!journey||!canCatalog()||siteFlowBusy)return;
+ enable=journey.enabled===false;
+ if(!confirm((enable?"Enable":"Pause")+" journey "+(journey.name||journey.journey_key||"this journey")+"?"))return;
+ siteFlowBusy=true;
+ setFlowMessage(enable?"Enabling journey...":"Pausing journey...");
+ r=await sb.rpc("staff_upsert_customer_journey", hd.staffUpsertJourneyArgs(journey, enable));
+ siteFlowBusy=false;
+ if(r.error){
+  setFlowMessage(hd.rpcMissing(r.error)?"Journey controls are not available on this backend yet.":(hd.rpcErrorMessage(r.error)||"Could not update the journey."));
+  return;
+ }
+ journey.enabled=enable;
+ if(currentService)paintDrawerFlows(currentService);
+ setFlowMessage(enable?"Journey enabled.":"Journey paused.");
+}
+async function loadDrawerPortal(row){
+ var listed, access;
+ if(!row)return;
+ sitePortalClients=[];
+ listed=await sb.from("client_users").select("id,email,display_name,status");
+ if(currentService!==row)return;
+ if(listed.error){
+  sitePortalState=hd.rpcMissing(listed.error)||String(listed.error.message||listed.error.code||"").toLowerCase().indexOf("client_users")>=0||listed.error.code==="42P01"||listed.error.code==="42501"?"missing":"error";
+  if(listed.error.code==="PGRST205"||listed.error.code==="42P01")sitePortalState="missing";
+  paintDrawerPortal(row);
+  return;
+ }
+ access=await sb.from("client_service_access").select("client_user_id,service_id,revoked_at").eq("service_id", row.id);
+ if(currentService!==row)return;
+ if(access.error){
+  sitePortalClients=[];
+  sitePortalState=hd.rpcMissing(access.error)||access.error.code==="42P01"||access.error.code==="PGRST205"?"missing":"error";
+  paintDrawerPortal(row);
+  return;
+ }
+ sitePortalState="ready";
+ sitePortalClients=(listed.data||[]).filter(function(client){
+  return (access.data||[]).some(function(item){return item.client_user_id===client.id&&!item.revoked_at});
+ });
+ paintDrawerPortal(row);
+}
+async function invitePortalClient(row){
+ var check, r;
+ if(!row||!canCatalog())return;
+ check=hd.validateClientInvite({email:$("portalemail")&&$("portalemail").value, displayName:$("portalname")&&$("portalname").value, serviceId:row.id});
+ if(!check.ok){setFlowMessage(check.errors[0]); return}
+ if(!confirm("Invite "+check.email+" to the client portal for "+(row.name||row.code)+"?"))return;
+ siteFlowBusy=true;
+ setFlowMessage("Sending portal invite...");
+ r=await sb.rpc("staff_invite_client_user", hd.staffInviteClientArgs(check));
+ siteFlowBusy=false;
+ if(r.error){
+  setFlowMessage(hd.rpcMissing(r.error)?"Client portal access RPCs are not available on this backend yet.":(hd.rpcErrorMessage(r.error)||"Could not invite that client."));
+  return;
+ }
+ setFlowMessage("Portal invite saved.");
+ loadDrawerPortal(row);
+}
+async function revokePortalAccess(client, row){
+ var r;
+ if(!client||!row||!canCatalog())return;
+ if(!confirm("Revoke portal access for "+(client.email||"this client")+" on "+(row.name||row.code)+"?"))return;
+ siteFlowBusy=true;
+ setFlowMessage("Revoking portal access...");
+ r=await sb.rpc("staff_set_client_access", hd.staffSetClientAccessArgs(client.id, row.id, true));
+ siteFlowBusy=false;
+ if(r.error){
+  setFlowMessage(hd.rpcMissing(r.error)?"Client portal access RPCs are not available on this backend yet.":(hd.rpcErrorMessage(r.error)||"Could not revoke portal access."));
+  return;
+ }
+ setFlowMessage("Portal access revoked.");
+ loadDrawerPortal(row);
 }
 function paintMonitorBadges(parent, row){
  if(!parent||!row)return;
@@ -1093,6 +1561,7 @@ async function saveServiceMaintenance(){
   currentService.maintenance_package=pkg;
   currentService.maintenance_notes=notes;
   paintService(currentService);
+  paintServices();
   $("svcmaintmsg").textContent="Maintenance saved.";
  }
 }
@@ -1124,7 +1593,7 @@ function ensureSelectValue(id, value){
 function closeServiceEditor(){
  if(!$("svcedit"))return;
  $("svcedit").classList.add("off");
- if(!$("detail")||$("detail").classList.contains("off"))$("scrim").classList.add("hide");
+ if((!$("detail")||$("detail").classList.contains("off"))&&!siteDrawerOpen())$("scrim").classList.add("hide");
  if(svcFocus&&typeof svcFocus.focus==="function")svcFocus.focus();
  svcFocus=null;
 }
@@ -1209,10 +1678,12 @@ async function loadHealthHistory(service){
  box.appendChild(el("h3","Health history","sh"));
  var r=await sb.rpc("staff_list_service_health_checks", hd.listHealthChecksArgs(service.id, 20));
  if(currentService!==service)return;
- if(r.error){box.appendChild(el("p","Could not load health history.","note")); serviceHealthRows=[]; paintServiceChecks(service); return}
+ if(r.error){box.appendChild(el("p","Could not load health history.","note")); serviceHealthRows=[]; paintServiceChecks(service); paintDrawerHealth(service); paintScoreHero(service); return}
  var rows=r.data||[];
  serviceHealthRows=rows;
  paintServiceChecks(service);
+ paintDrawerHealth(service);
+ paintScoreHero(service);
  if(!rows.length){box.appendChild(el("p","No health checks yet.","note")); return}
  var table=document.createElement("table"); table.className="fit";
  var body=document.createElement("tbody");
@@ -2608,13 +3079,30 @@ function bindPhase1(){
  });
  $("fsvctype").addEventListener("change", loadServiceView);
  $("fneed").addEventListener("change", loadServiceView);
- $("svcclear").addEventListener("click", function(){$("fsvctype").value=""; $("fneed").checked=false; loadServiceView()});
- $("svcback").addEventListener("click", function(){currentService=null; setView("services")});
+ ["fsvcstatus","fsvctier","fsvcprovider"].forEach(function(id){
+  if($(id))$(id).addEventListener("change", paintServices);
+ });
+ if($("fhealthcare"))$("fhealthcare").addEventListener("change", paintServices);
+ if($("fsvcq"))$("fsvcq").addEventListener("input", paintServices);
+ $("svcclear").addEventListener("click", function(){
+  $("fsvctype").value="";
+  $("fneed").checked=false;
+  if($("fsvcstatus"))$("fsvcstatus").value="";
+  if($("fsvctier"))$("fsvctier").value="";
+  if($("fsvcprovider"))$("fsvcprovider").value="";
+  if($("fhealthcare"))$("fhealthcare").checked=false;
+  if($("fsvcq"))$("fsvcq").value="";
+  loadServiceView();
+ });
+ $("svcback").addEventListener("click", function(){closeSiteDrawer(); paintServices();});
+ document.querySelectorAll("#v-service .tabs button[data-dtab]").forEach(function(b){
+  b.addEventListener("click", function(){setSiteDrawerTab(b.dataset.dtab)});
+ });
  $("hvsave").addEventListener("click", saveHealth);
  if($("svcmaintsave"))$("svcmaintsave").addEventListener("click", saveServiceMaintenance);
  if($("svcmaintpkg"))$("svcmaintpkg").addEventListener("change", function(){if($("svcmaintmsg"))$("svcmaintmsg").textContent=""});
  if($("svcmaintnotes"))$("svcmaintnotes").addEventListener("input", function(){if($("svcmaintmsg"))$("svcmaintmsg").textContent=""});
- document.querySelectorAll("#v-service .tabs button").forEach(function(b){b.addEventListener("click", function(){serviceTab=b.dataset.stab; loadServicePanels()})});
+ document.querySelectorAll("#v-service .tabs button[data-stab]").forEach(function(b){b.addEventListener("click", function(){serviceTab=b.dataset.stab; loadServicePanels()})});
  ["wfservice","wfstatus","wfkind","wfassign"].forEach(function(id){$(id).addEventListener("change", function(){if(view==="work"){workOffset=0;loadWorkItems()}})});
  $("wclear").addEventListener("click", function(){workOffset=0;$("wfservice").value=""; $("wfstatus").value=""; $("wfkind").value=""; $("wfassign").value=""; if($("wq"))$("wq").value=""; loadWorkItems()});
  $("wq").addEventListener("input", function(){if(view!=="work")return; workOffset=0; loadWorkItems()});

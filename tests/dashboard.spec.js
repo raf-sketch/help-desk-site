@@ -890,19 +890,19 @@ test("services overview groups tiles and filters needs attention", async ({ page
   await expect(page.getByRole("heading", { name: "Client platforms" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Lead and promo sites" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Shared infrastructure" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Arke Online Support" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Arke Online Support", exact: true })).toBeVisible();
   await expect(page.getByText("Owner bot: Help Desk")).toBeVisible();
   await expect(page.locator("#v-services").getByText("Open tickets").first()).toBeVisible();
   await shotPhase(page, "services-overview.png");
   await page.locator("#fneed").check();
-  await expect(page.getByRole("button", { name: "Arke Online Support" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Arke Online Support", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Peptide Doctor" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Peptide Doctor", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "DNS and domains" })).toBeVisible();
   await page.locator("#fsvctype").selectOption("lead_site");
   await expect(page.getByRole("heading", { name: "Lead and promo sites" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Client platforms" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Peptide Doctor" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Peptide Doctor", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toHaveCount(0);
   const matched = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_list_services" && call.args.p_service_type === "lead_site" && call.args.p_needs_attention === true).length);
   expect(matched).toBeGreaterThan(0);
@@ -3164,8 +3164,8 @@ test("an agent defaults to My jobs and only sees assigned work", async ({ page }
 
   await showNav(page, /^Services/);
   await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Arke Online Support" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Peptide Doctor" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Arke Online Support", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Peptide Doctor", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New service" })).toHaveCount(0);
 
   await showNav(page, "Releases");
@@ -3223,7 +3223,7 @@ test("a viewer defaults to My jobs and stays read only", async ({ page }) => {
   await showNav(page, "Projects");
   await expect(page.locator("#pform")).toBeHidden();
   await showNav(page, /^Services/);
-  await expect(page.getByRole("button", { name: "Arke Online Support" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Arke Online Support", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New service" })).toHaveCount(0);
 });
@@ -3672,4 +3672,349 @@ test("a viewer sees read-only maintenance package and notes", async ({ page }) =
   }, "/admin/?tab=services", true, { home: true });
   await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
   await expect(page.locator("#svcmaintnotesread")).toHaveText("No maintenance notes.");
+});
+
+function sitesFlowsServices() {
+  const markup = "<img src=x onerror=window.__xss=1>";
+  return [
+    {
+      id: "svc-help",
+      code: "ARKEHELP",
+      name: "Arke Online Support",
+      service_type: "arke_product",
+      live_url: "https://arkehelp.com",
+      dns_host: "arkehelp.com",
+      owner_bot: "Help Desk",
+      health_status: "healthy",
+      last_health_check_at: "2026-12-22T01:00:00.000Z",
+      ssl_expires_at: "2027-06-01T00:00:00.000Z",
+      domain_expires_at: "2027-06-01T00:00:00.000Z",
+      sentry_project_slug: "arke-help",
+      last_backup_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      last_backup_status: "success",
+      last_latency_ms: 110,
+      degraded_ms_threshold: 1500,
+      subscription_tier: "business",
+      account_status: "active",
+      maintenance_package: "full_monitoring",
+      is_healthcare: false,
+      monitoring_paused: false,
+      active: true,
+      open_tickets: 0,
+      open_work_items: 0,
+      needs_attention: false
+    },
+    {
+      id: "svc-aliquot",
+      code: "ALIQUOT",
+      name: "Aliquot",
+      service_type: "client_platform",
+      live_url: "https://aliquotcompound.com",
+      dns_host: "cloudflare",
+      owner_bot: "Aliquot Ops",
+      health_status: "degraded",
+      last_health_check_at: "2026-12-22T01:00:00.000Z",
+      ssl_expires_at: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
+      domain_expires_at: "2027-06-01T00:00:00.000Z",
+      subscription_tier: "growth",
+      account_status: "active",
+      maintenance_package: "uptime_only",
+      is_healthcare: false,
+      monitoring_paused: false,
+      active: true,
+      open_tickets: 2,
+      open_work_items: 1,
+      needs_attention: true
+    },
+    {
+      id: "svc-peptide",
+      code: "PEPTIDEDOC",
+      name: "Peptide Doctor",
+      service_type: "lead_site",
+      live_url: "https://peptidedoctorau.com",
+      lovable_project_id: "lov-peptide",
+      owner_bot: "Lead Pages",
+      health_status: "down",
+      ssl_expires_at: "2026-12-20T00:00:00.000Z",
+      last_backup_status: "failed",
+      last_backup_at: "2026-12-19T00:00:00.000Z",
+      subscription_tier: "essential",
+      is_healthcare: true,
+      monitoring_paused: false,
+      active: true,
+      open_tickets: 1,
+      notes: markup,
+      needs_attention: true
+    },
+    {
+      id: "svc-bot",
+      code: "ARKEBOT",
+      name: "Arke Bot",
+      service_type: "arke_product",
+      owner_bot: "Arke Bot",
+      health_status: "unknown",
+      monitoring_paused: true,
+      maintenance_package: "paused",
+      subscription_tier: "internal",
+      active: true,
+      open_tickets: 0,
+      needs_attention: false
+    },
+    {
+      id: "svc-dns",
+      code: "INFRA_DNS",
+      name: "DNS and domains",
+      service_type: "shared_infra",
+      owner_bot: "Server Desk",
+      health_status: "unknown",
+      maintenance_package: "client_managed",
+      account_status: "client_managed",
+      dns_host: "ionos",
+      subscription_tier: "standard",
+      active: true,
+      open_tickets: 0,
+      needs_attention: false
+    }
+  ];
+}
+
+test("sites and flows attention queue, filters, drawer and flow controls", async ({ page }) => {
+  await openDashboard(page, {
+    services: sitesFlowsServices(),
+    journeysReady: true,
+    journeys: [
+      { id: "j-checkout", service_id: "svc-peptide", journey_key: "checkout", name: "Checkout", last_status: "failed", enabled: true }
+    ],
+    portalReady: true,
+    clientUsers: [{ id: "cli-1", email: "pat@example.com", display_name: "Pat", status: "invited" }],
+    clientAccess: [{ client_user_id: "cli-1", service_id: "svc-peptide", revoked_at: null }],
+    tickets: dashboardState().tickets,
+    healthChecks: [{
+      id: "hc-help",
+      service_id: "svc-help",
+      health_status: "healthy",
+      http_status: 200,
+      response_ms: 110,
+      checked_at: "2026-12-22T01:55:00.000Z"
+    }]
+  }, "/admin/?tab=services", true, { home: true });
+
+  await expect(page.getByRole("heading", { name: "Sites & Flows" })).toBeVisible();
+  await expect(page.locator("#attention-queue")).toBeVisible();
+  await expect(page.locator("#attention-list")).toContainText("Peptide Doctor is down");
+  await expect(page.locator("#attention-list")).toContainText("Aliquot is degraded");
+  await expect(page.locator("#attention-list")).toContainText("Peptide Doctor SSL expiry");
+  await expect(page.locator("#attention-list")).toContainText("Peptide Doctor journey failed");
+  await expect(page.locator("#attention-list")).toContainText("Aliquot has open tickets");
+  await expect(serviceCard(page, "Arke Online Support").locator(".scorebadge")).toContainText("Health Score:");
+  await expect(serviceCard(page, "Peptide Doctor").locator(".scorebadge")).toContainText("/100");
+
+  await page.locator("#fsvcstatus").selectOption("down");
+  await expect(page.getByRole("button", { name: "Peptide Doctor", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Arke Online Support", exact: true })).toHaveCount(0);
+  await page.locator("#svcclear").click();
+  await page.locator("#fsvctier").selectOption("business");
+  await expect(page.getByRole("button", { name: "Arke Online Support", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toHaveCount(0);
+  await page.locator("#svcclear").click();
+  await page.locator("#fsvcprovider").selectOption("lovable");
+  await expect(page.getByRole("button", { name: "Peptide Doctor", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toHaveCount(0);
+  await page.locator("#svcclear").click();
+  await page.locator("#fhealthcare").check();
+  await expect(page.getByRole("button", { name: "Peptide Doctor", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Arke Online Support", exact: true })).toHaveCount(0);
+  await page.locator("#svcclear").click();
+  await page.locator("#fsvcstatus").selectOption("paused");
+  await expect(page.getByRole("button", { name: "Arke Bot", exact: true })).toBeVisible();
+  await page.locator("#svcclear").click();
+  await page.locator("#fsvcstatus").selectOption("client_managed");
+  await expect(page.getByRole("button", { name: "DNS and domains", exact: true })).toBeVisible();
+  await page.locator("#svcclear").click();
+  await page.locator("#fsvcq").fill("aliquot");
+  await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Peptide Doctor", exact: true })).toHaveCount(0);
+  await page.locator("#fsvcq").fill("<img src=x onerror=window.__xss=1>");
+  await expect(page.locator("#svcempty")).toBeVisible();
+  expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+  await page.locator("#svcclear").click();
+
+  await page.locator("#attention-list").getByRole("button", { name: /Peptide Doctor is down/ }).click();
+  await expect(page.locator("#v-service")).not.toHaveClass(/\boff\b/);
+  await expect(page.locator("#svctitle")).toHaveText("Peptide Doctor");
+  await expect(page.locator("#svcscore")).toContainText("Health Score:");
+  await expect(page.locator("#svcscore")).toContainText("Critical override");
+  await expect(page.locator("#dpanel-health")).toContainText("SSL expiry");
+  await page.locator("#dtab-flows").click();
+  await expect(page.locator("#dpanel-flows")).toContainText("Checkout");
+  await expect(page.locator("#dpanel-flows")).toContainText("failed");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator("#dpanel-flows").getByRole("button", { name: "Pause journey" }).click();
+  await expect(page.locator("#svcflowmsg")).toHaveText("Journey paused.");
+  const journeySave = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_customer_journey").map((call) => call.args));
+  expect(journeySave[0]).toMatchObject({ p_id: "j-checkout", p_enabled: false });
+  await page.locator("#dtab-backups").click();
+  await expect(page.locator("#dpanel-backups")).toContainText("Failed");
+  await page.locator("#dtab-portal").click();
+  await expect(page.locator("#dpanel-portal")).toContainText("pat@example.com");
+  await expect(page.locator("#v-service img")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+
+  await page.locator("#portalemail").fill("newclient@example.com");
+  await page.locator("#portalname").fill("New Client");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Create portal invite" }).click();
+  await expect(page.locator("#svcflowmsg")).toHaveText("Portal invite saved.");
+  const invite = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_invite_client_user").map((call) => call.args));
+  expect(invite[0]).toMatchObject({ p_email: "newclient@example.com", p_service_ids: ["svc-peptide"] });
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#v-service")).toHaveClass(/\boff\b/);
+  await expect(page.locator("#v-services")).toBeVisible();
+
+  await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+  await expect(page.locator("#dpanel-health")).toContainText("110 ms");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("button", { name: "Pause monitoring" }).click();
+  await expect(page.locator("#svcflowmsg")).toHaveText("Monitoring was not changed.");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Pause monitoring" }).click();
+  await expect(page.locator("#svcflowmsg")).toHaveText("Monitoring paused.");
+  const paused = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").map((call) => call.args));
+  expect(paused[0]).toMatchObject({ p_id: "svc-help", p_monitoring_paused: true });
+
+  await page.getByRole("button", { name: "Log manual check" }).click();
+  await expect(page.locator("#hvnotes")).toBeFocused();
+  await page.getByRole("button", { name: "Open tickets", exact: true }).click();
+  await expect(page.locator("#v-tickets")).toBeVisible();
+});
+
+test("sites and flows stays honest when journeys and portal RPCs are missing", async ({ page }) => {
+  await openDashboard(page, { services: sitesFlowsServices() }, "/admin/?tab=services", true, { home: true });
+  await page.getByRole("button", { name: "Peptide Doctor", exact: true }).click();
+  await page.locator("#dtab-flows").click();
+  await expect(page.locator("#dpanel-flows")).toContainText("Customer journeys are not available on this backend yet.");
+  await page.locator("#dtab-portal").click();
+  await expect(page.locator("#dpanel-portal")).toContainText("Client portal access RPCs are not available on this backend yet.");
+});
+
+test("sites and flows review fixes cover pause state, labels, portal fail-closed and provider priority", async ({ page }) => {
+  const services = sitesFlowsServices().concat([
+    {
+      id: "svc-paused-account",
+      code: "PAUSEACC",
+      name: "Paused Account Site",
+      service_type: "client_platform",
+      owner_bot: "Help Desk",
+      health_status: "healthy",
+      account_status: "paused",
+      monitoring_paused: false,
+      maintenance_package: "full_monitoring",
+      dns_host: "ionos",
+      active: true,
+      open_tickets: 0
+    },
+    {
+      id: "svc-ionos",
+      code: "IONOSSITE",
+      name: "Cloudflare marketing microsite",
+      service_type: "lead_site",
+      owner_bot: "Lead Pages",
+      health_status: "healthy",
+      dns_host: "ionos",
+      live_url: "https://cloudflare-example.test",
+      active: true,
+      open_tickets: 0
+    }
+  ]);
+
+  await openDashboard(page, {
+    services: services,
+    journeysReady: true,
+    portalReady: true,
+    failClientAccess: true,
+    clientUsers: [
+      { id: "cli-1", email: "pat@example.com", display_name: "Pat", status: "invited" },
+      { id: "cli-2", email: "other@example.com", display_name: "Other", status: "active" }
+    ],
+    clientAccess: [{ client_user_id: "cli-1", service_id: "svc-peptide", revoked_at: null }]
+  }, "/admin/?tab=services", true, { home: true });
+
+  await page.locator("#fsvcprovider").selectOption("ionos");
+  await expect(page.getByRole("button", { name: "Cloudflare marketing microsite", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "DNS and domains", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toHaveCount(0);
+  await page.locator("#svcclear").click();
+
+  await page.getByRole("button", { name: "Arke Bot", exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Resume monitoring" }).click();
+  await expect(page.locator("#svcflowmsg")).toHaveText("Monitoring resumed.");
+  const resumed = await page.evaluate(() => ({
+    upsert: window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").map((call) => call.args),
+    maint: window.__hdMock.calls.filter((call) => call.name === "staff_update_service_maintenance").map((call) => call.args)
+  }));
+  expect(resumed.upsert[0]).toMatchObject({ p_id: "svc-bot", p_monitoring_paused: false });
+  expect(resumed.maint[0]).toMatchObject({ p_service_id: "svc-bot", p_maintenance_package: "full_monitoring" });
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Paused Account Site", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Resume monitoring" })).toBeDisabled();
+  await expect(page.locator("#svcflowacts")).toContainText("paused at the account level");
+  await expect(page.getByRole("button", { name: "Log manual check" })).toBeVisible();
+  await page.locator("#dtab-portal").click();
+  await expect(page.locator("#dpanel-portal")).toContainText("Could not load client portal access.");
+  await expect(page.locator("#dpanel-portal")).not.toContainText("pat@example.com");
+  await expect(page.locator("#dpanel-portal")).not.toContainText("other@example.com");
+  await expect(page.getByRole("button", { name: "Revoke access" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create portal invite" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.goto("about:blank");
+  await openDashboard(page, {
+    email: "agent@example.com",
+    userId: "auth-agent",
+    services: sitesFlowsServices(),
+    workItems: [{
+      id: "w-bot",
+      service_id: "svc-bot",
+      service_name: "Arke Bot",
+      title: "Watch the bot service",
+      status: "in_progress",
+      kind: "maintenance",
+      priority: "normal",
+      assigned_to: "staff-agent",
+      assigned_to_email: "agent@example.com",
+      checklist: []
+    }]
+  }, "/admin/?tab=services", true, { home: true });
+  await page.getByRole("button", { name: "Arke Bot", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Resume monitoring" })).toBeDisabled();
+  await expect(page.locator("#svcflowacts")).toContainText("Only an owner can resume it");
+  const writes = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").length);
+  expect(writes).toBe(0);
+});
+
+test.describe("sites and flows at 390px and 1440px", () => {
+  test("attention queue, filters and drawer fit a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDashboard(page, { services: sitesFlowsServices() }, "/admin/?tab=services", true, { home: true });
+    await expect(page.locator("#attention-queue")).toBeVisible();
+    await expectNoOverflow(page);
+    await page.getByRole("button", { name: "Peptide Doctor", exact: true }).click();
+    await expect(page.locator("#svctitle")).toHaveText("Peptide Doctor");
+    await expectNoOverflow(page);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#v-service")).toHaveClass(/\boff\b/);
+  });
+
+  test("sites list and drawer fit a desktop canvas", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDashboard(page, { services: sitesFlowsServices() }, "/admin/?tab=services", true, { home: true });
+    await expect(page.getByRole("heading", { name: "Sites & Flows" })).toBeVisible();
+    await expectNoOverflow(page);
+    await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+    await expect(page.locator("#svcscore")).toContainText("Health Score:");
+    await expectNoOverflow(page);
+  });
 });

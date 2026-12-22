@@ -1950,6 +1950,483 @@
     });
   }
 
+  var SITE_FLOW_STATUSES = ["healthy", "degraded", "down", "paused", "client_managed"];
+  var SITE_FLOW_STATUS_LABELS = {
+    healthy: "Healthy",
+    degraded: "Degraded",
+    down: "Down",
+    paused: "Paused",
+    client_managed: "Client-managed",
+    unknown: "Unknown"
+  };
+  var SITE_FLOW_PROVIDERS = ["cloudflare", "lovable", "ionos", "ventraip", "other"];
+  var SITE_FLOW_PROVIDER_LABELS = {
+    cloudflare: "Cloudflare",
+    lovable: "Lovable",
+    ionos: "IONOS",
+    ventraip: "VentraIP",
+    other: "Other"
+  };
+  var HEALTH_SCORE_BANDS = ["excellent", "good", "attention", "action"];
+  var SCORE_CAP = 25;
+  var BACKUP_FAIL_CAP_MS = 48 * HOUR;
+
+  function siteFlowStatus(row) {
+    var src = row || {};
+    var health = String(src.health_status || "").toLowerCase();
+    if (monitoringPaused(src) || maintenancePackage(src.maintenance_package) === "paused" || accountStatus(src.account_status) === "paused") return "paused";
+    if (accountStatus(src.account_status) === "client_managed" || maintenancePackage(src.maintenance_package) === "client_managed") return "client_managed";
+    if (health === "healthy" || health === "degraded" || health === "down") return health;
+    return "unknown";
+  }
+
+  function siteFlowStatusLabel(value) {
+    var key = String(value || "").trim().toLowerCase();
+    return SITE_FLOW_STATUS_LABELS[key] || "Unknown";
+  }
+
+  function providerFromText(value) {
+    var blob = String(value == null ? "" : value).toLowerCase();
+    if (!blob) return "";
+    if (blob.indexOf("lovable") >= 0) return "lovable";
+    if (blob.indexOf("cloudflare") >= 0) return "cloudflare";
+    if (blob.indexOf("ionos") >= 0) return "ionos";
+    if (blob.indexOf("ventraip") >= 0) return "ventraip";
+    return "";
+  }
+
+  function siteProvider(row) {
+    var src = row || {};
+    var structured = providerFromText(src.hosting_provider) || providerFromText(src.platform) || providerFromText(src.provider) || providerFromText(src.dns_host);
+    if (structured) return structured;
+    if (src.lovable_project_id) return "lovable";
+    return providerFromText([src.name, src.live_url, src.repo_url].join(" ")) || "other";
+  }
+
+  function accountLevelMonitoringNote(row) {
+    var status = accountStatus(row && row.account_status);
+    if (status === "paused") return "This site is paused at the account level. The monitoring toggle cannot resume it.";
+    if (status === "client_managed") return "This account is client-managed. The monitoring toggle cannot resume it.";
+    return "";
+  }
+
+  function siteMonitoringControl(row, role) {
+    var src = row || {};
+    var paused = monitoringPaused(src) || maintenancePackage(src.maintenance_package) === "paused" || accountStatus(src.account_status) === "paused";
+    var accountNote = accountLevelMonitoringNote(src);
+    if (accountNote) {
+      return {
+        paused: true,
+        actionable: false,
+        label: "Resume monitoring",
+        note: accountNote
+      };
+    }
+    if (paused && monitoringPaused(src) && role !== "owner") {
+      return {
+        paused: true,
+        actionable: false,
+        label: "Resume monitoring",
+        note: "Monitoring is paused. Only an owner can resume it."
+      };
+    }
+    return {
+      paused: paused,
+      actionable: true,
+      label: paused ? "Resume monitoring" : "Pause monitoring",
+      note: ""
+    };
+  }
+
+  function resumeMonitoringPlan(row) {
+    var src = row || {};
+    return {
+      monitoringPaused: false,
+      restorePackage: maintenancePackage(src.maintenance_package) === "paused" ? "full_monitoring" : null
+    };
+  }
+
+  function siteProviderLabel(value) {
+    var key = String(value || "").trim().toLowerCase();
+    return SITE_FLOW_PROVIDER_LABELS[key] || "Other";
+  }
+
+  function healthScoreBand(score) {
+    var n = Number(score);
+    if (!isFinite(n)) return "action";
+    if (n >= 90) return "excellent";
+    if (n >= 80) return "good";
+    if (n >= 70) return "attention";
+    return "action";
+  }
+
+  function healthScoreBandLabel(band) {
+    if (band === "excellent") return "Excellent";
+    if (band === "good") return "Good";
+    if (band === "attention") return "Attention Required";
+    return "Action Required";
+  }
+
+  function healthScoreBadgeText(view) {
+    var src = view || {};
+    if (src.score == null) return "Health Score: pending";
+    return "Health Score: " + src.score + "/100";
+  }
+
+  function pillarScoreAvailability(row) {
+    var health = String((row && row.health_status) || "").toLowerCase();
+    var tested = !!(row && row.last_health_check_at) || health === "healthy" || health === "degraded" || health === "down";
+    var points = 0;
+    if (!tested) return { key: "availability", tested: false, points: 0, max: 25 };
+    if (health === "healthy") points = 25;
+    else if (health === "degraded") points = 12;
+    return { key: "availability", tested: true, points: points, max: 25 };
+  }
+
+  function pillarScoreSecurity(row, now) {
+    var src = row || {};
+    var sslAt = src.ssl_expires_at ? new Date(src.ssl_expires_at).getTime() : NaN;
+    var slug = sentrySlugValue(src);
+    var tested = !isNaN(sslAt) || !!slug;
+    var points = 0;
+    var current = typeof now === "number" ? now : Date.now();
+    if (!tested) return { key: "security", tested: false, points: 0, max: 20 };
+    if (!isNaN(sslAt) && sslAt > current) points += 10;
+    if (slug) points += 10;
+    else if (!isNaN(sslAt) && sslAt > current) points = 20;
+    if (points > 20) points = 20;
+    return { key: "security", tested: true, points: points, max: 20 };
+  }
+
+  function pillarScoreBackup(row, now) {
+    var src = row || {};
+    var status = String(src.last_backup_status || "").toLowerCase();
+    var at = src.last_backup_at ? new Date(src.last_backup_at).getTime() : NaN;
+    var tested = !!(src.last_backup_at || src.last_backup_status);
+    var current = typeof now === "number" ? now : Date.now();
+    var points = 0;
+    if (!tested) return { key: "backups", tested: false, points: 0, max: 20 };
+    if (status === "success" && !isNaN(at) && current - at <= BACKUP_OVERDUE_MS) points = 20;
+    else if (status === "success") points = 10;
+    return { key: "backups", tested: true, points: points, max: 20 };
+  }
+
+  function pillarScorePerformance(row, extras) {
+    var src = row || {};
+    var extra = extras || {};
+    var latency = extra.latencyMs != null && extra.latencyMs !== "" ? extra.latencyMs : src.last_latency_ms;
+    var n = Number(latency);
+    var threshold = Number(src.degraded_ms_threshold);
+    var points = 0;
+    if (latency == null || latency === "" || !isFinite(n) || n < 0) {
+      return { key: "performance", tested: false, points: 0, max: 15 };
+    }
+    if (!isFinite(threshold) || threshold <= 0) threshold = 1500;
+    if (n <= threshold) points = 15;
+    else if (n <= threshold * 2) points = 8;
+    return { key: "performance", tested: true, points: points, max: 15 };
+  }
+
+  function journeyFailed(journey) {
+    var status = String((journey && (journey.last_status || journey.status)) || "").toLowerCase();
+    return status === "failed" || status === "failing" || status === "error";
+  }
+
+  function journeysForService(journeys, serviceId) {
+    return (journeys || []).filter(function (row) {
+      return row && (!serviceId || row.service_id === serviceId);
+    });
+  }
+
+  function pillarScoreJourneys(journeys) {
+    var rows = journeys || [];
+    var passed = 0;
+    var failed = 0;
+    if (!rows.length) return { key: "journeys", tested: false, points: 0, max: 15 };
+    rows.forEach(function (row) {
+      var status = String((row && (row.last_status || row.status)) || "").toLowerCase();
+      if (status === "passed" || status === "passing" || status === "ok") passed += 1;
+      if (journeyFailed(row)) failed += 1;
+    });
+    if (!passed && !failed) return { key: "journeys", tested: false, points: 0, max: 15 };
+    if (failed === 0 && passed > 0) return { key: "journeys", tested: true, points: 15, max: 15 };
+    if (passed > 0) return { key: "journeys", tested: true, points: 7, max: 15 };
+    return { key: "journeys", tested: true, points: 0, max: 15 };
+  }
+
+  function pillarScoreDomain(row, now) {
+    var src = row || {};
+    var sslAt = src.ssl_expires_at ? new Date(src.ssl_expires_at).getTime() : NaN;
+    var domainAt = src.domain_expires_at ? new Date(src.domain_expires_at).getTime() : NaN;
+    var current = typeof now === "number" ? now : Date.now();
+    var sslOk;
+    var domainOk;
+    if (isNaN(sslAt) && isNaN(domainAt)) return { key: "domain", tested: false, points: 0, max: 5 };
+    sslOk = isNaN(sslAt) || sslAt > current + 14 * DAY;
+    domainOk = isNaN(domainAt) || domainAt > current + 30 * DAY;
+    if (sslOk && domainOk) return { key: "domain", tested: true, points: 5, max: 5 };
+    if ((!isNaN(sslAt) && sslAt > current) || (!isNaN(domainAt) && domainAt > current)) {
+      return { key: "domain", tested: true, points: 2, max: 5 };
+    }
+    return { key: "domain", tested: true, points: 0, max: 5 };
+  }
+
+  function siteHealthScore(row, extras, now) {
+    var src = row || {};
+    var extra = extras || {};
+    var current = typeof now === "number" ? now : Date.now();
+    var journeys = extra.journeys || src.journeys || [];
+    var pillars = [
+      pillarScoreAvailability(src),
+      pillarScoreSecurity(src, current),
+      pillarScoreBackup(src, current),
+      pillarScorePerformance(src, extra),
+      pillarScoreJourneys(journeysForService(journeys, src.id)),
+      pillarScoreDomain(src, current)
+    ];
+    var score = 0;
+    var tested = 0;
+    var sslAt = src.ssl_expires_at ? new Date(src.ssl_expires_at).getTime() : NaN;
+    var backupAt = src.last_backup_at ? new Date(src.last_backup_at).getTime() : NaN;
+    var backupFailed = String(src.last_backup_status || "").toLowerCase() === "failed";
+    var capped = false;
+    var reasons = [];
+    pillars.forEach(function (pillar) {
+      score += pillar.points;
+      if (pillar.tested) tested += 1;
+    });
+    if (String(src.health_status || "").toLowerCase() === "down") {
+      capped = true;
+      reasons.push("Active site outage");
+    }
+    if (!isNaN(sslAt) && sslAt < current) {
+      capped = true;
+      reasons.push("Expired SSL certificate");
+    }
+    if (backupFailed && (isNaN(backupAt) || current - backupAt > BACKUP_FAIL_CAP_MS)) {
+      capped = true;
+      reasons.push("Failed backup older than 48 hours");
+    }
+    if (capped && score > SCORE_CAP) score = SCORE_CAP;
+    if (score < 0) score = 0;
+    if (score > 100) score = 100;
+    return {
+      score: score,
+      band: healthScoreBand(score),
+      bandLabel: healthScoreBandLabel(healthScoreBand(score)),
+      coverage: tested,
+      coverageLabel: "Coverage: " + tested + " of 6 pillars active",
+      capped: capped,
+      reasons: reasons,
+      pillars: pillars
+    };
+  }
+
+  function matchesSiteQuery(row, query) {
+    var q = String(query || "").toLowerCase().trim();
+    var hay;
+    if (!q) return true;
+    hay = [row && row.name, row && row.code, row && row.owner_bot, row && row.live_url, row && row.dns_host, row && row.sentry_project_slug]
+      .join(" ")
+      .toLowerCase();
+    return hay.indexOf(q) >= 0;
+  }
+
+  function filterSiteFlows(rows, opts) {
+    var o = opts || {};
+    var status = String(o.status || "").trim().toLowerCase();
+    var tier = String(o.tier || "").trim().toLowerCase();
+    var provider = String(o.provider || "").trim().toLowerCase();
+    var healthcare = o.healthcare;
+    return filterServices(rows, o).filter(function (row) {
+      if (status && siteFlowStatus(row) !== status) return false;
+      if (tier && subscriptionTier(row.subscription_tier) !== tier) return false;
+      if (provider && siteProvider(row) !== provider) return false;
+      if (healthcare === true && row.is_healthcare !== true) return false;
+      if (healthcare === false && row.is_healthcare === true) return false;
+      if (!matchesSiteQuery(row, o.q)) return false;
+      return true;
+    });
+  }
+
+  function expirySoon(value, days, now) {
+    var at;
+    var current;
+    if (value == null || value === "") return false;
+    at = new Date(value).getTime();
+    if (isNaN(at)) return false;
+    current = typeof now === "number" ? now : Date.now();
+    return at < current + days * DAY;
+  }
+
+  function attentionQueue(rows, extras, now) {
+    var extra = extras || {};
+    var current = typeof now === "number" ? now : Date.now();
+    var journeys = extra.journeys || [];
+    var items = [];
+    (rows || []).forEach(function (row) {
+      var status;
+      var siteJourneys;
+      var failed;
+      if (!row || row.active === false) return;
+      status = siteFlowStatus(row);
+      if (status === "down" || row.health_status === "down") {
+        items.push({
+          id: row.id + ":down",
+          serviceId: row.id,
+          kind: "down",
+          tone: "bad",
+          title: (row.name || row.code || "Site") + " is down",
+          detail: "Broken check. Open the site to triage."
+        });
+      } else if (status === "degraded" || row.health_status === "degraded") {
+        items.push({
+          id: row.id + ":degraded",
+          serviceId: row.id,
+          kind: "degraded",
+          tone: "warn",
+          title: (row.name || row.code || "Site") + " is degraded",
+          detail: "A check is below target."
+        });
+      }
+      if (expirySoon(row.ssl_expires_at, 14, current)) {
+        items.push({
+          id: row.id + ":ssl",
+          serviceId: row.id,
+          kind: "ssl",
+          tone: "bad",
+          title: (row.name || row.code || "Site") + " SSL expiry",
+          detail: expiryPhrase(row.ssl_expires_at, 14, current)
+        });
+      }
+      if (expirySoon(row.domain_expires_at, 30, current)) {
+        items.push({
+          id: row.id + ":domain",
+          serviceId: row.id,
+          kind: "domain",
+          tone: "warn",
+          title: (row.name || row.code || "Site") + " domain expiry",
+          detail: expiryPhrase(row.domain_expires_at, 30, current)
+        });
+      }
+      if (String(row.last_backup_status || "").toLowerCase() === "failed" || (row.last_backup_at && current - new Date(row.last_backup_at).getTime() > BACKUP_OVERDUE_MS)) {
+        items.push({
+          id: row.id + ":backup",
+          serviceId: row.id,
+          kind: "backup",
+          tone: "bad",
+          title: (row.name || row.code || "Site") + " backup needs attention",
+          detail: backupAgeLabel(row, current)
+        });
+      }
+      if (asCount(row.open_tickets) > 0) {
+        items.push({
+          id: row.id + ":tickets",
+          serviceId: row.id,
+          kind: "tickets",
+          tone: "warn",
+          title: (row.name || row.code || "Site") + " has open tickets",
+          detail: countPhrase(row.open_tickets, "open ticket", "open tickets")
+        });
+      }
+      siteJourneys = journeysForService(journeys, row.id);
+      failed = siteJourneys.filter(journeyFailed);
+      if (failed.length) {
+        items.push({
+          id: row.id + ":journey",
+          serviceId: row.id,
+          kind: "journey",
+          tone: "bad",
+          title: (row.name || row.code || "Site") + " journey failed",
+          detail: countPhrase(failed.length, "failed journey", "failed journeys")
+        });
+      }
+    });
+    return items;
+  }
+
+  function backupAgeLabel(row, now) {
+    var src = row || {};
+    var at = src.last_backup_at ? new Date(src.last_backup_at).getTime() : NaN;
+    var current = typeof now === "number" ? now : Date.now();
+    var status = backupStatusLabel(src.last_backup_status);
+    var hours;
+    if (isNaN(at) && !status) return "No backup recorded";
+    if (isNaN(at)) return status || "No backup recorded";
+    hours = Math.max(0, Math.floor((current - at) / HOUR));
+    if (hours < 1) return (status || "Recorded") + ", under 1 hour ago";
+    if (hours === 1) return (status || "Recorded") + ", 1 hour ago";
+    if (hours < 48) return (status || "Recorded") + ", " + hours + " hours ago";
+    return (status || "Recorded") + ", " + Math.floor(hours / 24) + " days ago";
+  }
+
+  function validateClientInvite(input) {
+    var src = input || {};
+    var email = String(src.email == null ? "" : src.email).trim().toLowerCase();
+    var name = String(src.displayName == null ? (src.display_name == null ? "" : src.display_name) : src.displayName).trim();
+    var errors = [];
+    if (!email || email.length > 254 || email.indexOf("@") < 1 || email.indexOf(" ") >= 0) errors.push("Enter a valid client email.");
+    if (name.length > 120) errors.push("Display name must be 120 characters or fewer.");
+    if (!src.serviceId) errors.push("Choose a service.");
+    return {
+      ok: errors.length === 0,
+      errors: errors,
+      email: email,
+      displayName: name || null,
+      serviceId: src.serviceId || null
+    };
+  }
+
+  function staffInviteClientArgs(item) {
+    var src = item || {};
+    return {
+      p_email: src.email,
+      p_display_name: src.displayName || null,
+      p_service_ids: src.serviceId ? [src.serviceId] : []
+    };
+  }
+
+  function staffSetClientAccessArgs(clientUserId, serviceId, revoke) {
+    return {
+      p_client_user_id: clientUserId,
+      p_service_id: serviceId,
+      p_revoke: revoke === true
+    };
+  }
+
+  function staffListJourneysArgs(serviceId) {
+    return { p_service_id: serviceId || null };
+  }
+
+  function staffUpsertJourneyArgs(journey, enabled) {
+    var src = journey || {};
+    return {
+      p_id: src.id || null,
+      p_enabled: enabled === true
+    };
+  }
+
+  function pauseMonitoringConfirm(name) {
+    return "Pause uptime monitoring for " + (name || "this site") + "? Checks will skip this service until it is resumed.";
+  }
+
+  function resumeMonitoringConfirm(name) {
+    return "Resume uptime monitoring for " + (name || "this site") + "?";
+  }
+
+  function rpcMissing(error) {
+    var blob;
+    var lower;
+    if (!error) return false;
+    if (typeof error === "string") blob = error;
+    else blob = [error.code, error.message, error.details, error.hint].filter(Boolean).join(" ");
+    lower = String(blob).toLowerCase();
+    return lower.indexOf("unknown rpc") >= 0
+      || lower.indexOf("could not find the function") >= 0
+      || lower.indexOf("pgrst202") >= 0
+      || lower.indexOf("42883") >= 0;
+  }
+
   return {
     HOUR: HOUR,
     DAY: DAY,
@@ -2151,6 +2628,34 @@
     subscriptionTierLabel: subscriptionTierLabel,
     subscriptionTierClass: subscriptionTierClass,
     formatMsThreshold: formatMsThreshold,
-    backupStatusLabel: backupStatusLabel
+    backupStatusLabel: backupStatusLabel,
+    latestHealthCheck: latestHealthCheck,
+    SITE_FLOW_STATUSES: SITE_FLOW_STATUSES,
+    SITE_FLOW_PROVIDERS: SITE_FLOW_PROVIDERS,
+    HEALTH_SCORE_BANDS: HEALTH_SCORE_BANDS,
+    siteFlowStatus: siteFlowStatus,
+    siteFlowStatusLabel: siteFlowStatusLabel,
+    siteProvider: siteProvider,
+    siteProviderLabel: siteProviderLabel,
+    accountLevelMonitoringNote: accountLevelMonitoringNote,
+    siteMonitoringControl: siteMonitoringControl,
+    resumeMonitoringPlan: resumeMonitoringPlan,
+    siteHealthScore: siteHealthScore,
+    healthScoreBand: healthScoreBand,
+    healthScoreBandLabel: healthScoreBandLabel,
+    healthScoreBadgeText: healthScoreBadgeText,
+    filterSiteFlows: filterSiteFlows,
+    attentionQueue: attentionQueue,
+    backupAgeLabel: backupAgeLabel,
+    journeyFailed: journeyFailed,
+    journeysForService: journeysForService,
+    validateClientInvite: validateClientInvite,
+    staffInviteClientArgs: staffInviteClientArgs,
+    staffSetClientAccessArgs: staffSetClientAccessArgs,
+    staffListJourneysArgs: staffListJourneysArgs,
+    staffUpsertJourneyArgs: staffUpsertJourneyArgs,
+    pauseMonitoringConfirm: pauseMonitoringConfirm,
+    resumeMonitoringConfirm: resumeMonitoringConfirm,
+    rpcMissing: rpcMissing
   };
 });

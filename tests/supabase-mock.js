@@ -13,6 +13,15 @@
     else if (state.table === "ticket_handoffs") rows = (m.handoffs || []).slice();
     else if (state.table === "ticket_assignments") rows = (m.assignments || []).slice();
     else if (state.table === "reply_drafts") rows = (m.drafts || []).slice();
+    else if (state.table === "client_users") {
+      if (!m.portalReady) return result(null, { message: "Could not find the table public.client_users", code: "42P01" });
+      rows = (m.clientUsers || []).slice();
+    }
+    else if (state.table === "client_service_access") {
+      if (!m.portalReady) return result(null, { message: "Could not find the table public.client_service_access", code: "42P01" });
+      if (m.failClientAccess) return result(null, { message: "client_service_access unavailable", code: "57014" });
+      rows = (m.clientAccess || []).slice();
+    }
     else if (state.table === "ticket_attachments") {
       m.calls = m.calls || [];
       m.calls.push({ table: state.table, op: state.op, filters: state.filters.slice(), order: state.order });
@@ -847,6 +856,46 @@
           generated_at: "2026-12-18T01:00:00.000Z"
         }
       });
+    }
+    if (name === "staff_list_customer_journeys") {
+      if (!m.journeysReady) return result(null, { message: "Could not find the function public.staff_list_customer_journeys", code: "PGRST202" });
+      var journeys = (m.journeys || []).slice();
+      if (args.p_service_id) journeys = journeys.filter(function (row) { return row.service_id === args.p_service_id; });
+      return result(journeys);
+    }
+    if (name === "staff_upsert_customer_journey") {
+      if (!isOwner(m)) return forbidden();
+      if (!m.journeysReady) return result(null, { message: "Could not find the function public.staff_upsert_customer_journey", code: "PGRST202" });
+      var journey = (m.journeys || []).filter(function (row) { return row.id === args.p_id; })[0];
+      if (journey && args.p_enabled != null) journey.enabled = args.p_enabled === true;
+      return result({ id: args.p_id, enabled: args.p_enabled === true });
+    }
+    if (name === "staff_invite_client_user") {
+      if (!isOwner(m)) return forbidden();
+      if (!m.portalReady) return result(null, { message: "Could not find the function public.staff_invite_client_user", code: "PGRST202" });
+      m.clientUsers = m.clientUsers || [];
+      m.clientAccess = m.clientAccess || [];
+      var invited = {
+        id: "cli-" + String(m.clientUsers.length + 1),
+        email: args.p_email,
+        display_name: args.p_display_name,
+        status: "invited"
+      };
+      m.clientUsers.push(invited);
+      (args.p_service_ids || []).forEach(function (serviceId) {
+        m.clientAccess.push({ client_user_id: invited.id, service_id: serviceId, revoked_at: null });
+      });
+      return result({ id: invited.id, email: invited.email, status: "invited" });
+    }
+    if (name === "staff_set_client_access") {
+      if (!isOwner(m)) return forbidden();
+      if (!m.portalReady) return result(null, { message: "Could not find the function public.staff_set_client_access", code: "PGRST202" });
+      (m.clientAccess || []).forEach(function (row) {
+        if (row.client_user_id === args.p_client_user_id && row.service_id === args.p_service_id) {
+          row.revoked_at = args.p_revoke ? "2026-12-22T08:00:00.000Z" : null;
+        }
+      });
+      return result({ ok: true });
     }
     if (name === "staff_ops_status") {
       if (currentRole(m) !== "owner") return result(null, { message: "forbidden", code: "42501" });
