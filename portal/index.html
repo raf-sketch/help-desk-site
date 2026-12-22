@@ -8,9 +8,9 @@
 <title>Arke Help | Client portal</title>
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="portal.css?v=030e0a4a27" as="style">
+<link rel="preload" href="portal.css?v=4abf936443" as="style">
 <link rel="preload" href="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" as="script">
-<link rel="stylesheet" href="portal.css?v=030e0a4a27">
+<link rel="stylesheet" href="portal.css?v=4abf936443">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -60,6 +60,11 @@
 <div id="detail" class="hide">
 <p id="paused-banner" class="panel hide" role="status">Monitoring paused</p>
 <p id="outage-banner" class="outage hide" role="alert"></p>
+<section class="panel" id="billing-panel" aria-labelledby="billing-title">
+<h2 id="billing-title">Plan &amp; Entitlements</h2>
+<p class="note">Read only. Prices in AUD ex. GST.</p>
+<div id="billing"></div>
+</section>
 <section class="panel banner" id="score-panel" aria-labelledby="service-title">
 <div class="ring-wrap">
 <div id="score-ring"></div>
@@ -119,7 +124,8 @@
 </div>
 
 <script src="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="/assets/billing-entitlements.js?v=ff01c79bdc"></script>
 <script src="portal-helpers.js?v=671b25172b"></script>
-<script src="portal.js?v=9ebf3f35d0"></script>
+<script src="portal.js?v=1cdebffc94"></script>
 </body>
 </html>

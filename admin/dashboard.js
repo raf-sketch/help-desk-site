@@ -1016,6 +1016,63 @@ async function openService(row){
  loadDrawerPortal(row);
  if(currentService!==row)return;
  loadServicePanels();
+ loadServiceBilling(row);
+}
+function paintServiceBilling(row, payload, live){
+ var host=$("svcbillingbody");
+ var view, status, dl, products, addons;
+ if(!host)return;
+ host.textContent="";
+ if(typeof billing==="undefined"||!billing.entitlementsView){
+  host.appendChild(el("p","Billing managed by invoice / Stripe portal not yet enabled","note"));
+  return;
+ }
+ view=billing.entitlementsView(payload, row&&(row.plan_key||row.bundle_key||row.subscription_tier), {live:live===true});
+ status=el("p", view.billingStatus, "note");
+ status.setAttribute("role","status");
+ host.appendChild(status);
+ dl=document.createElement("dl"); dl.className="kv";
+ addMeta(dl, "Plan", view.planLabel);
+ addMeta(dl, "Price", view.priceLabel);
+ addMeta(dl, "Bundle", view.bundleLabel);
+ addMeta(dl, "Engineering", view.engineeringLabel);
+ addMeta(dl, "Rollover cap", view.rolloverCapMinutes? (String(view.rolloverCapMinutes)+" minutes") : (view.rolloverLabel||"No rollover"));
+ addMeta(dl, "Invoice", view.invoiceLabel);
+ if(view.savingsLabel)addMeta(dl, "Bundle saving", view.savingsLabel);
+ host.appendChild(dl);
+ products=el("ul", null, "billing-list");
+ (view.products||[]).forEach(function(item){
+  products.appendChild(el("li", item.label+": "+item.stateLabel));
+ });
+ host.appendChild(products);
+ addons=el("ul", null, "billing-list");
+ (view.addons||[]).forEach(function(item){
+  addons.appendChild(el("li", item.label+": "+item.stateLabel+" ("+item.priceLabel+")"));
+ });
+ host.appendChild(addons);
+ if(view.enterpriseNote)host.appendChild(el("p", view.enterpriseNote, "note"));
+ host.appendChild(el("p", view.readOnlyNote, "note"));
+}
+async function loadServiceBilling(row){
+ var payload=null, live=false, sess, token, res;
+ if(!row||typeof billing==="undefined")return;
+ sess=await sb.auth.getSession();
+ token=sess&&sess.data&&sess.data.session&&sess.data.session.access_token;
+ if(token&&row.id){
+  try{
+   res=await fetch(billing.entitlementsUrl(SB_URL, row.id), {
+    method:"GET",
+    headers:{ Authorization:"Bearer "+token, apikey: SB_KEY }
+   });
+   if(res.status===200)payload=await res.json().catch(function(){return null});
+  }catch(e){
+   payload=null;
+  }
+ }
+ if(currentService!==row)return;
+ if(billing.hasEntitlementPayload(payload))live=true;
+ else payload=null;
+ paintServiceBilling(row, payload, live);
 }
 async function refreshServiceDetail(row){
  var detail=await sb.rpc("staff_service_detail", hd.serviceDetailArgs(row&&row.id));
@@ -1227,6 +1284,7 @@ function paintService(row){
  paintAccountBadges(badges, row);
  paintMonitorBadges(badges, row);
  paintServiceMaintenance(row);
+ paintServiceBilling(row, null, false);
  paintExpiry(badges, "SSL", row.ssl_expires_at);
  paintExpiry(badges, "Domain", row.domain_expires_at);
  paintScoreHero(row);

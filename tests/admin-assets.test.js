@@ -31,6 +31,7 @@ test("admin scripts and stylesheets use content-hash cache busting and matching 
     ["admin/mission-wallboard.js", "mission-wallboard.js"],
     ["admin/mission-flow.js", "mission-flow.js"],
     ["admin/dashboard.js", "dashboard.js"],
+    ["assets/billing-entitlements.js", "/assets/billing-entitlements.js"],
     ["assets/sentry-config.js", "/assets/sentry-config.js"],
     ["assets/sentry-reporter.js", "/assets/sentry-reporter.js"]
   ];
@@ -52,7 +53,8 @@ test("portal scripts and stylesheets use content-hash cache busting and a strict
     ["portal/portal.css", "portal.css"],
     ["portal/portal-helpers.js", "portal-helpers.js"],
     ["portal/portal.js", "portal.js"],
-    ["assets/vendor/supabase-js-2.120.1.min.js", "/assets/vendor/supabase-js-2.120.1.min.js"]
+    ["assets/vendor/supabase-js-2.120.1.min.js", "/assets/vendor/supabase-js-2.120.1.min.js"],
+    ["assets/billing-entitlements.js", "/assets/billing-entitlements.js"]
   ].forEach(([rel, href]) => {
     const token = hash10(rel);
     assert.match(portalHtml, new RegExp(href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\?v=" + token));

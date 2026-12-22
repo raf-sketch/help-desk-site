@@ -235,6 +235,88 @@
     host.appendChild(list);
   }
 
+  function paintBilling(view) {
+    var host = $("billing");
+    var status;
+    var grid;
+    var planCard;
+    var productCard;
+    var addonCard;
+    portal.clearNode(host);
+    if (!view) {
+      host.appendChild(el("p", billing.FALLBACK_BILLING, "billing-status"));
+      return;
+    }
+    status = el("p", view.billingStatus, "billing-status" + (view.stripeActive ? " active" : ""));
+    status.setAttribute("role", "status");
+    host.appendChild(status);
+    grid = el("div", null, "billing-grid");
+    planCard = el("article", null, "billing-card");
+    planCard.appendChild(el("h3", view.planLabel));
+    if (view.priceLabel) planCard.appendChild(el("p", view.priceLabel));
+    planCard.appendChild(el("p", view.bundleActive ? view.bundleLabel : "Standalone Arke Help plan", "note"));
+    planCard.appendChild(el("p", view.engineeringLabel));
+    if (view.rolloverCapMinutes) planCard.appendChild(el("p", "Rollover cap: " + view.rolloverCapMinutes + " minutes", "note"));
+    else planCard.appendChild(el("p", view.rolloverLabel || "No rollover", "note"));
+    if (view.journeyLabel) planCard.appendChild(el("p", view.journeyLabel, "note"));
+    if (view.savingsLabel) planCard.appendChild(el("p", view.savingsLabel));
+    if (view.consolidatedInvoice) planCard.appendChild(el("p", view.invoiceLabel, "note"));
+    if (view.aeoImplementation) planCard.appendChild(el("p", "Arke AEO Implementation included", "note"));
+    if (view.enterpriseNote) planCard.appendChild(el("p", view.enterpriseNote, "note"));
+    grid.appendChild(planCard);
+    productCard = el("article", null, "billing-card");
+    productCard.appendChild(el("h3", "Product entitlements"));
+    var products = el("ul", null, "entitlement-list");
+    (view.products || []).forEach(function (row) {
+      var item = el("li");
+      item.appendChild(el("span", row.label));
+      item.appendChild(el("strong", row.stateLabel));
+      products.appendChild(item);
+    });
+    productCard.appendChild(products);
+    grid.appendChild(productCard);
+    addonCard = el("article", null, "billing-card");
+    addonCard.appendChild(el("h3", "Add-ons"));
+    var addons = el("ul", null, "addon-list");
+    (view.addons || []).forEach(function (row) {
+      var item = el("li");
+      var copy = el("div");
+      copy.appendChild(el("span", row.label));
+      copy.appendChild(el("div", row.priceLabel, "note"));
+      item.appendChild(copy);
+      item.appendChild(el("strong", row.stateLabel));
+      addons.appendChild(item);
+    });
+    addonCard.appendChild(addons);
+    grid.appendChild(addonCard);
+    host.appendChild(grid);
+    host.appendChild(el("p", view.readOnlyNote, "note"));
+  }
+
+  async function loadBilling(serviceId, overview) {
+    var payload = null;
+    var live = false;
+    var sess = await sb.auth.getSession();
+    var token = sess && sess.data && sess.data.session && sess.data.session.access_token;
+    if (token && serviceId) {
+      try {
+        var res = await fetch(billing.entitlementsUrl(SB_URL, serviceId), {
+          method: "GET",
+          headers: {
+            Authorization: "Bearer " + token,
+            apikey: SB_KEY
+          }
+        });
+        if (res.status === 200) payload = await res.json().catch(function () { return null; });
+      } catch (e) {
+        payload = null;
+      }
+    }
+    if (billing.hasEntitlementPayload(payload)) live = true;
+    else payload = null;
+    paintBilling(billing.entitlementsView(payload, overview && overview.subscription_tier, { live: live }));
+  }
+
   function paintReports(rows) {
     var host = $("reports");
     portal.clearNode(host);
@@ -366,6 +448,7 @@
     var data = overview.data || {};
     $("detail").classList.remove("hide");
     paintOverview(data);
+    await loadBilling(currentId, data);
     var incidents = await sb.rpc("client_list_incidents", { p_service_id: currentId, p_limit: 20 });
     paintIncidents(incidents.error ? [] : portal.incidentList(incidents.data));
     var journeys = await sb.rpc("client_list_journeys", { p_service_id: currentId });
