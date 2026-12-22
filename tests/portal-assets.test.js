@@ -67,7 +67,8 @@ test("portal rendering builds DOM with textContent and a separate auth storage k
   assert.match(js, /shouldCreateUser: false/);
   assert.match(js, /createElementNS/);
   assert.equal(js.includes("client_list_monthly_reports"), true);
-  assert.equal(js.includes("client_billing_entitlements"), true);
+  assert.equal(js.includes("billing.entitlementsUrl"), true);
+  assert.equal(js.includes("client_billing_entitlements"), false);
   assert.equal(js.includes("stripe.com"), false);
   assert.equal(js.includes("staff_"), false);
   assert.equal(js.includes("sb.auth.signOut()"), false);

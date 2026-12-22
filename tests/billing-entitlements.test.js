@@ -126,6 +126,113 @@ test("payload entitlements stay independent across products", () => {
   assert.equal(view.products[2].stateLabel, "Included");
 });
 
+function backendPayload(planCode, status, extras) {
+  const helpTier = planCode === "arke_complete" ? "business" : planCode.indexOf("arke_complete") === 0 ? "growth" : planCode.replace("help_", "");
+  return Object.assign({
+    ok: true,
+    account_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    currency: "AUD",
+    tax: "ex_gst",
+    subscription: {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      plan_code: planCode,
+      status: status,
+      billing_cycle: "monthly",
+      is_consolidated_bundle: planCode.indexOf("arke_complete") === 0
+    },
+    plan: {
+      code: planCode,
+      name: planCode,
+      kind: planCode.indexOf("arke_complete") === 0 ? "bundle" : "standalone"
+    },
+    add_ons: [
+      { code: "addon_hourly_journeys", name: "Hourly Journey Add-On", active: false },
+      { code: "addon_p1_oncall_service", name: "Enterprise 24/7 P1 On-Call (per service)", active: false },
+      { code: "addon_p1_oncall_multisite", name: "Enterprise 24/7 P1 On-Call (multi-site)", active: false }
+    ],
+    entitlements: {
+      arke_help: {
+        enabled: status === "active" || status === "trialing",
+        tier: helpTier,
+        engineering_minutes_included: helpTier === "enterprise" ? 180 : helpTier === "growth" ? 60 : helpTier === "business" ? 30 : 0,
+        engineering_balance_cap_minutes: helpTier === "enterprise" ? 360 : helpTier === "growth" ? 90 : helpTier === "business" ? 30 : 0
+      },
+      arke_aeo: { enabled: planCode.indexOf("arke_complete") === 0 && (status === "active" || status === "trialing"), implementation_included: planCode === "arke_complete_premium" },
+      arke_guardian: { enabled: planCode.indexOf("arke_complete") === 0 && (status === "active" || status === "trialing") }
+    }
+  }, extras || {});
+}
+
+test("Backend PR 24 payloads map Business, Growth, Enterprise, Complete and Premium", () => {
+  const business = billing.entitlementsView(backendPayload("help_business", "active"), "essential", { live: true });
+  assert.equal(business.planLabel, "Business");
+  assert.equal(business.engineeringMinutes, 30);
+  assert.equal(business.stripeActive, true);
+  assert.equal(business.products[0].active, true);
+  assert.equal(business.products[1].active, false);
+
+  const growth = billing.entitlementsView(backendPayload("help_growth", "active", {
+    add_ons: [{ code: "addon_hourly_journeys", active: true }]
+  }), "", { live: true });
+  assert.equal(growth.planLabel, "Growth");
+  assert.equal(growth.engineeringMinutes, 60);
+  assert.equal(growth.rolloverCapMinutes, 90);
+  assert.equal(growth.addons[0].active, true);
+
+  const enterprise = billing.entitlementsView(backendPayload("help_enterprise", "trialing", {
+    add_ons: [{ code: "addon_p1_oncall_multisite", active: true }]
+  }), "", { live: true });
+  assert.equal(enterprise.planLabel, "Enterprise");
+  assert.equal(enterprise.engineeringMinutes, 180);
+  assert.equal(enterprise.addons[1].stateLabel, "Active multi-site retainer");
+
+  const complete = billing.entitlementsView(backendPayload("arke_complete", "active"), "", { live: true });
+  assert.equal(complete.planLabel, "Arke Complete");
+  assert.deepEqual(complete.products.map((row) => row.active), [true, true, true]);
+
+  const premium = billing.entitlementsView(backendPayload("arke_complete_premium", "active"), "", { live: true });
+  assert.equal(premium.planLabel, "Arke Complete Premium");
+  assert.equal(premium.aeoImplementation, true);
+});
+
+test("canceled and missing backend subscriptions fall back without inventing Stripe state", () => {
+  const canceled = billing.entitlementsView(backendPayload("help_growth", "canceled"), "business", { live: true });
+  assert.equal(canceled.planLabel, "Growth");
+  assert.equal(canceled.stripeActive, false);
+  assert.equal(canceled.billingStatus, billing.FALLBACK_BILLING);
+  assert.equal(canceled.products[0].active, false);
+
+  const missing = { ok: true, account_id: null, plan: null, subscription: null };
+  assert.equal(billing.hasEntitlementPayload(missing), false);
+  const fallback = billing.entitlementsView(missing, "business", { live: true });
+  assert.equal(fallback.live, false);
+  assert.equal(fallback.planLabel, "Business");
+  assert.equal(fallback.billingStatus, billing.FALLBACK_BILLING);
+});
+
+test("plan key and subscription status also accept the documented fallbacks", () => {
+  const keyed = billing.entitlementsView({
+    plan: { key: "arke_complete_pro", name: "Arke Complete Pro" },
+    subscription: { status: "active" }
+  }, "", { live: true });
+  assert.equal(keyed.planLabel, "Arke Complete Pro");
+  assert.equal(keyed.stripeActive, true);
+
+  const legacy = billing.entitlementsView({
+    plan_key: "growth",
+    subscription_status: "active"
+  }, "", { live: true });
+  assert.equal(legacy.planLabel, "Growth");
+  assert.equal(legacy.stripeActive, true);
+});
+
+test("billing entitlements URL encodes the service id", () => {
+  assert.equal(
+    billing.entitlementsUrl("https://otzizwvltiiaaimjnwzd.supabase.co", "svc 1"),
+    "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/billing-entitlements?service_id=svc%201"
+  );
+});
+
 test("billing copy uses Australian English and avoids dash punctuation", () => {
   const lines = [
     billing.FALLBACK_BILLING,
@@ -152,5 +259,13 @@ test("shipped billing files contain no unsafe HTML sinks, Stripe hosts or billin
     assert.equal(/stripe\.com/i.test(text), false, rel);
     assert.equal(/checkout\.stripe/i.test(text), false, rel);
     assert.equal(text.includes("Optimal DX"), false, rel);
+    assert.equal(text.includes("client_billing_entitlements"), false, rel);
+    assert.equal(text.includes("staff_billing_entitlements"), false, rel);
   });
+  const portalJs = fs.readFileSync(path.join(__dirname, "..", "portal/portal.js"), "utf8");
+  const adminJs = fs.readFileSync(path.join(__dirname, "..", "admin/dashboard.js"), "utf8");
+  assert.match(portalJs, /billing\.entitlementsUrl/);
+  assert.match(adminJs, /billing\.entitlementsUrl/);
+  assert.match(portalJs, /apikey: SB_KEY/);
+  assert.match(adminJs, /apikey: SB_KEY/);
 });

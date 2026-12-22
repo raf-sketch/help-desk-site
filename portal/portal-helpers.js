@@ -58,8 +58,7 @@
     "client_list_incidents",
     "client_list_journeys",
     "client_uptime_series",
-    "client_list_monthly_reports",
-    "client_billing_entitlements"
+    "client_list_monthly_reports"
   ];
   var brisbaneFmt = new Intl.DateTimeFormat("en-AU", {
     timeZone: "Australia/Brisbane",

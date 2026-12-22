@@ -1054,14 +1054,24 @@ function paintServiceBilling(row, payload, live){
  host.appendChild(el("p", view.readOnlyNote, "note"));
 }
 async function loadServiceBilling(row){
- var payload=null, live=false, result;
+ var payload=null, live=false, sess, token, res;
  if(!row||typeof billing==="undefined")return;
- result=await sb.rpc("staff_billing_entitlements", {p_service_id: row.id});
- if(currentService!==row)return;
- if(result&&!result.error&&billing.hasEntitlementPayload(result.data)){
-  payload=result.data;
-  live=true;
+ sess=await sb.auth.getSession();
+ token=sess&&sess.data&&sess.data.session&&sess.data.session.access_token;
+ if(token&&row.id){
+  try{
+   res=await fetch(billing.entitlementsUrl(SB_URL, row.id), {
+    method:"GET",
+    headers:{ Authorization:"Bearer "+token, apikey: SB_KEY }
+   });
+   if(res.status===200)payload=await res.json().catch(function(){return null});
+  }catch(e){
+   payload=null;
+  }
  }
+ if(currentService!==row)return;
+ if(billing.hasEntitlementPayload(payload))live=true;
+ else payload=null;
  paintServiceBilling(row, payload, live);
 }
 async function refreshServiceDetail(row){

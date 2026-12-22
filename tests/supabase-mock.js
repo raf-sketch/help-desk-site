@@ -909,12 +909,6 @@
         last_checked_at: "2026-12-18T01:00:00.000Z"
       });
     }
-    if (name === "client_billing_entitlements" || name === "staff_billing_entitlements") {
-      if (m.failRpc && m.failRpc[name]) return result(null, { message: m.failRpc[name], code: m.failRpc[name] });
-      if (m.billingEntitlementsError) return result(null, { message: m.billingEntitlementsError, code: "PGRST202" });
-      if (Object.prototype.hasOwnProperty.call(m, "billingEntitlements")) return result(m.billingEntitlements);
-      return result(null, { message: "unknown rpc" });
-    }
     if (name === "client_portal_session") {
       if (m.portalSession) return result(m.portalSession);
       return result({ client: false });

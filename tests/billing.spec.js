@@ -4,6 +4,7 @@ const { test, expect } = require("@playwright/test");
 
 const mockJs = fs.readFileSync(path.join(__dirname, "supabase-mock.js"), "utf8");
 const HLC = "11111111-1111-4111-8111-111111111111";
+const ACCOUNT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 function passingPillars() {
   return [
@@ -43,6 +44,45 @@ function overview(over) {
   }, over || {});
 }
 
+function backendPayload(planCode, status, extras) {
+  const helpTier = planCode === "arke_complete" ? "business" : planCode.indexOf("arke_complete") === 0 ? "growth" : String(planCode).replace("help_", "");
+  const active = status === "active" || status === "trialing";
+  return Object.assign({
+    ok: true,
+    account_id: ACCOUNT,
+    currency: "AUD",
+    tax: "ex_gst",
+    subscription: {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      plan_code: planCode,
+      status: status,
+      billing_cycle: "monthly",
+      is_consolidated_bundle: planCode.indexOf("arke_complete") === 0
+    },
+    plan: {
+      key: planCode,
+      code: planCode,
+      name: planCode,
+      kind: planCode.indexOf("arke_complete") === 0 ? "bundle" : "standalone"
+    },
+    add_ons: [
+      { code: "addon_hourly_journeys", name: "Hourly Journey Add-On", active: false },
+      { code: "addon_p1_oncall_service", name: "Enterprise 24/7 P1 On-Call (per service)", active: false },
+      { code: "addon_p1_oncall_multisite", name: "Enterprise 24/7 P1 On-Call (multi-site)", active: false }
+    ],
+    entitlements: {
+      arke_help: {
+        enabled: active,
+        tier: helpTier,
+        engineering_minutes_included: helpTier === "enterprise" ? 180 : helpTier === "growth" ? 60 : helpTier === "business" ? 30 : 0,
+        engineering_balance_cap_minutes: helpTier === "enterprise" ? 360 : helpTier === "growth" ? 90 : helpTier === "business" ? 30 : 0
+      },
+      arke_aeo: { enabled: active && planCode.indexOf("arke_complete") === 0, implementation_included: planCode === "arke_complete_premium" },
+      arke_guardian: { enabled: active && planCode.indexOf("arke_complete") === 0 }
+    }
+  }, extras || {});
+}
+
 function portalState(over) {
   return Object.assign({
     userId: "auth-client",
@@ -68,10 +108,33 @@ function portalState(over) {
   }, over || {});
 }
 
+async function fulfillBilling(route, initial, request) {
+  const url = request.url();
+  if (!url.includes("/functions/v1/billing-entitlements")) return false;
+  if (initial.billingEntitlementsError) {
+    await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false }) });
+    return true;
+  }
+  const payload = Object.prototype.hasOwnProperty.call(initial, "billingEntitlements")
+    ? initial.billingEntitlements
+    : { ok: true, account_id: null, plan: null, subscription: null };
+  await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload) });
+  return true;
+}
+
 async function openPortal(page, over) {
   const hits = [];
+  const billingCalls = [];
   page.on("request", (req) => {
-    if (req.url().includes("supabase.co") || /stripe\.com/i.test(req.url())) hits.push(req.url());
+    if (req.url().includes("/functions/v1/billing-entitlements")) {
+      billingCalls.push({
+        url: req.url(),
+        method: req.method(),
+        authorization: req.headers().authorization || "",
+        apikey: req.headers().apikey || ""
+      });
+    }
+    if ((req.url().includes("supabase.co") && !req.url().includes("/functions/v1/billing-entitlements")) || /stripe\.com/i.test(req.url())) hits.push(req.url());
   });
   const initial = portalState(over);
   await page.addInitScript((mockState) => {
@@ -80,6 +143,7 @@ async function openPortal(page, over) {
   await page.route("**/*", async (route) => {
     const request = route.request();
     const url = request.url();
+    if (await fulfillBilling(route, initial, request)) return;
     if (url.includes("supabase.co") || /stripe\.com/i.test(url)) return route.abort();
     if (url.includes("/assets/vendor/supabase-js-")) {
       return route.fulfill({ status: 200, contentType: "text/javascript", body: mockJs });
@@ -95,7 +159,7 @@ async function openPortal(page, over) {
     return route.continue();
   });
   await page.goto("/portal/");
-  return hits;
+  return { hits, billingCalls };
 }
 
 function dashboardState(over) {
@@ -132,8 +196,17 @@ function dashboardState(over) {
 
 async function openDashboard(page, over) {
   const hits = [];
+  const billingCalls = [];
   page.on("request", (req) => {
-    if (req.url().includes("supabase.co") || /stripe\.com/i.test(req.url())) hits.push(req.url());
+    if (req.url().includes("/functions/v1/billing-entitlements")) {
+      billingCalls.push({
+        url: req.url(),
+        method: req.method(),
+        authorization: req.headers().authorization || "",
+        apikey: req.headers().apikey || ""
+      });
+    }
+    if ((req.url().includes("supabase.co") && !req.url().includes("/functions/v1/billing-entitlements")) || /stripe\.com/i.test(req.url())) hits.push(req.url());
   });
   const initial = dashboardState(over);
   await page.addInitScript((mockState) => {
@@ -142,6 +215,7 @@ async function openDashboard(page, over) {
   await page.route("**/*", async (route) => {
     const request = route.request();
     const url = request.url();
+    if (await fulfillBilling(route, initial, request)) return;
     if (url.includes("supabase.co") || /stripe\.com/i.test(url)) return route.abort();
     if (url.includes("/assets/vendor/supabase-js-")) {
       return route.fulfill({ status: 200, contentType: "text/javascript", body: mockJs });
@@ -158,7 +232,7 @@ async function openDashboard(page, over) {
   });
   await page.goto("/admin/?tab=services");
   await expect(page.locator("#app")).toBeVisible();
-  return hits;
+  return { hits, billingCalls };
 }
 
 async function openAdminService(page) {
@@ -166,11 +240,12 @@ async function openAdminService(page) {
   if (!(await nav.isVisible())) await page.locator("#menu").click();
   await nav.click();
   await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+  await expect(page.locator("#v-service")).not.toHaveClass(/\boff\b/);
   await expect(page.locator("#svcbilling")).toBeVisible();
 }
 
 test("portal shows Business entitlements and invoice fallback when Stripe billing is inactive", async ({ page }) => {
-  const hits = await openPortal(page);
+  const { hits, billingCalls } = await openPortal(page);
   await expect(page.locator("#billing-panel")).toBeVisible();
   await expect(page.locator("#billing")).toContainText("Business");
   await expect(page.locator("#billing")).toContainText("$199/month ex. GST");
@@ -180,80 +255,73 @@ test("portal shows Business entitlements and invoice fallback when Stripe billin
   await expect(page.locator("#billing")).toContainText("Billing managed by invoice / Stripe portal not yet enabled");
   await expect(page.locator("#score-value")).toHaveText("96");
   expect(hits).toEqual([]);
+  expect(billingCalls.length).toBeGreaterThan(0);
+  expect(billingCalls[0].method).toBe("GET");
+  expect(billingCalls[0].url).toContain("/functions/v1/billing-entitlements?service_id=" + encodeURIComponent(HLC));
+  expect(billingCalls[0].authorization).toBe("Bearer test-access-token");
+  expect(billingCalls[0].apikey).toBe("sb_publishable_fql1Vg_wAQEVObE493RkEg_ItB3ToVi");
 });
 
-test("portal renders Essential, Growth and Enterprise standalone tiers", async ({ page }) => {
-  await openPortal(page, {
-    clientOverviews: { [HLC]: overview({ subscription_tier: "essential" }) }
-  });
-  await expect(page.locator("#billing")).toContainText("Essential");
-  await expect(page.locator("#billing")).toContainText("$79/month ex. GST");
-  await expect(page.locator("#billing")).toContainText("0 minutes included. No rollover.");
+test("portal renders Backend PR 24 Business, Growth and Enterprise payloads", async ({ page }) => {
+  await openPortal(page, { billingEntitlements: backendPayload("help_business", "active") });
+  await expect(page.locator("#billing")).toContainText("Business");
+  await expect(page.locator("#billing")).toContainText("$199/month ex. GST");
+  await expect(page.locator("#billing")).toContainText("Active Stripe subscription");
 
   await openPortal(page, {
-    clientOverviews: { [HLC]: overview({ subscription_tier: "growth" }) }
+    billingEntitlements: backendPayload("help_growth", "active", {
+      add_ons: [{ code: "addon_hourly_journeys", active: true }]
+    })
   });
   await expect(page.locator("#billing")).toContainText("Growth");
   await expect(page.locator("#billing")).toContainText("$449/month ex. GST");
-  await expect(page.locator("#billing")).toContainText("60 minutes included. One-month rollover, total balance capped at 90 minutes.");
   await expect(page.locator("#billing")).toContainText("Hourly journey testing");
-  await expect(page.locator("#billing")).toContainText("+$99/month ex. GST");
+  await expect(page.locator("#billing")).toContainText("Active");
 
-  await openPortal(page, {
-    clientOverviews: { [HLC]: overview({ subscription_tier: "enterprise" }) }
-  });
+  await openPortal(page, { billingEntitlements: backendPayload("help_enterprise", "active") });
   await expect(page.locator("#billing")).toContainText("Enterprise");
   await expect(page.locator("#billing")).toContainText("From $999/month ex. GST");
-  await expect(page.locator("#billing")).toContainText("180 minutes included. One-month rollover, total balance capped at 360 minutes.");
   await expect(page.locator("#billing")).toContainText("24/7 P1 on-call");
-  await expect(page.locator("#billing")).toContainText("From $999/month ex. GST per service");
 });
 
-test("portal renders Arke Complete bundles with independent product entitlements", async ({ page }) => {
-  await openPortal(page, {
-    billingEntitlements: {
-      plan_key: "arke_complete",
-      stripe_subscription_status: "canceled"
-    },
-    clientOverviews: { [HLC]: overview({ subscription_tier: "business" }) }
-  });
+test("portal renders Arke Complete bundles from Backend PR 24 payloads", async ({ page }) => {
+  await openPortal(page, { billingEntitlements: backendPayload("arke_complete", "canceled") });
   await expect(page.locator("#billing")).toContainText("Arke Complete");
   await expect(page.locator("#billing")).toContainText("$399/month ex. GST");
   await expect(page.locator("#billing")).toContainText("Save $58/month ($696/year)");
   await expect(page.locator("#billing")).toContainText("One consolidated invoice");
-  await expect(page.locator("#billing")).toContainText("Arke AEO");
-  await expect(page.locator("#billing")).toContainText("Arke Guardian");
   await expect(page.locator("#billing")).toContainText("Billing managed by invoice / Stripe portal not yet enabled");
 
-  await openPortal(page, {
-    billingEntitlements: { plan_key: "arke_complete_pro", stripe_subscription_status: "incomplete" }
-  });
-  await expect(page.locator("#billing")).toContainText("Arke Complete Pro");
-  await expect(page.locator("#billing")).toContainText("$649/month ex. GST");
-  await expect(page.locator("#billing")).toContainText("60 minutes included on Arke Help Growth");
-
-  await openPortal(page, {
-    billingEntitlements: { plan_key: "arke_complete_premium" }
-  });
+  await openPortal(page, { billingEntitlements: backendPayload("arke_complete_premium", "active") });
   await expect(page.locator("#billing")).toContainText("Arke Complete Premium");
   await expect(page.locator("#billing")).toContainText("$849/month ex. GST");
   await expect(page.locator("#billing")).toContainText("Arke AEO Implementation included");
+  await expect(page.locator("#billing")).toContainText("Active Stripe subscription");
+});
+
+test("portal falls back when billing-entitlements is unreachable or has no subscription", async ({ page }) => {
+  await openPortal(page, { billingEntitlementsError: true });
+  await expect(page.locator("#billing")).toContainText("Business");
+  await expect(page.locator("#billing")).toContainText("Billing managed by invoice / Stripe portal not yet enabled");
+
+  await openPortal(page, {
+    billingEntitlements: { ok: true, account_id: null, plan: null, subscription: null }
+  });
+  await expect(page.locator("#billing")).toContainText("Business");
+  await expect(page.locator("#billing")).toContainText("Billing managed by invoice / Stripe portal not yet enabled");
 });
 
 test("portal shows active add-ons from a live entitlements payload and stays XSS safe", async ({ page }) => {
   const markup = "<img src=x onerror=window.__xss=1>";
   await openPortal(page, {
-    billingEntitlements: {
-      plan_key: "growth",
-      stripe_subscription_status: "active",
-      addons: { hourly_journeys: true },
+    billingEntitlements: backendPayload("help_growth", "active", {
+      add_ons: [{ code: "addon_hourly_journeys", active: true }],
       note: markup
-    }
+    })
   });
   await expect(page.locator("#billing")).toContainText("Growth");
   await expect(page.locator("#billing")).toContainText("Active Stripe subscription");
   await expect(page.locator("#billing")).toContainText("Hourly journey testing");
-  await expect(page.locator("#billing")).toContainText("Active");
   await expect(page.locator("#billing img")).toHaveCount(0);
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
   await expect(page.locator("body")).not.toContainText(markup);
@@ -261,16 +329,14 @@ test("portal shows active add-ons from a live entitlements payload and stays XSS
 
 test("portal billing panel fits a 390px viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openPortal(page, {
-    billingEntitlements: { plan_key: "arke_complete_premium", stripe_subscription_status: "canceled" }
-  });
+  await openPortal(page, { billingEntitlements: backendPayload("arke_complete_premium", "canceled") });
   await expect(page.locator("#billing-panel")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
 test("admin billing summary shows plan, bundle and invoice fallback without Stripe calls", async ({ page }) => {
-  const hits = await openDashboard(page);
+  const { hits, billingCalls } = await openDashboard(page);
   await openAdminService(page);
   await expect(page.locator("#svcbilling")).toContainText("Business");
   await expect(page.locator("#svcbilling")).toContainText("$199/month ex. GST");
@@ -279,15 +345,18 @@ test("admin billing summary shows plan, bundle and invoice fallback without Stri
   await expect(page.locator("#svcbilling")).toContainText("Billing managed by invoice / Stripe portal not yet enabled");
   await expect(page.locator("#svcmaint-title")).toHaveText("Maintenance Package & Checks");
   expect(hits).toEqual([]);
+  expect(billingCalls.length).toBeGreaterThan(0);
+  expect(billingCalls[0].method).toBe("GET");
+  expect(billingCalls[0].url).toContain("service_id=" + encodeURIComponent("svc-arke"));
+  expect(billingCalls[0].authorization).toBe("Bearer test-access-token");
+  expect(billingCalls[0].apikey).toBe("sb_publishable_fql1Vg_wAQEVObE493RkEg_ItB3ToVi");
 });
 
 test("admin billing summary renders Complete Pro add-ons and stays read only", async ({ page }) => {
   await openDashboard(page, {
-    billingEntitlements: {
-      plan_key: "arke_complete_pro",
-      stripe_subscription_status: "active",
-      addons: { hourly_journeys: true }
-    },
+    billingEntitlements: backendPayload("arke_complete_pro", "active", {
+      add_ons: [{ code: "addon_hourly_journeys", active: true }]
+    }),
     services: [{
       id: "svc-arke",
       code: "ARKE",

@@ -133,7 +133,7 @@ function portalState(over) {
 async function openPortal(page, over, pathName) {
   const hits = [];
   page.on("request", (req) => {
-    if (req.url().includes("supabase.co") && !req.url().includes("/functions/v1/client-") && !req.url().includes("/storage/v1/object/sign/")) hits.push(req.url());
+    if (req.url().includes("supabase.co") && !req.url().includes("/functions/v1/client-") && !req.url().includes("/functions/v1/billing-entitlements") && !req.url().includes("/storage/v1/object/sign/")) hits.push(req.url());
   });
   const initial = portalState(over);
   await page.addInitScript((mockState) => {
@@ -142,6 +142,23 @@ async function openPortal(page, over, pathName) {
   await page.route("**/*", async (route) => {
     const request = route.request();
     const url = request.url();
+    if (url.includes("/functions/v1/billing-entitlements")) {
+      if (initial.billingEntitlementsError) {
+        return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false }) });
+      }
+      if (Object.prototype.hasOwnProperty.call(initial, "billingEntitlements")) {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(initial.billingEntitlements)
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, account_id: null, plan: null, subscription: null })
+      });
+    }
     if (url.includes("/functions/v1/client-journey-evidence-url")) {
       return route.fulfill({
         status: 200,

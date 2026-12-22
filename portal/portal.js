@@ -296,11 +296,24 @@
   async function loadBilling(serviceId, overview) {
     var payload = null;
     var live = false;
-    var rpc = await sb.rpc("client_billing_entitlements", { p_service_id: serviceId });
-    if (rpc && !rpc.error && billing.hasEntitlementPayload(rpc.data)) {
-      payload = rpc.data;
-      live = true;
+    var sess = await sb.auth.getSession();
+    var token = sess && sess.data && sess.data.session && sess.data.session.access_token;
+    if (token && serviceId) {
+      try {
+        var res = await fetch(billing.entitlementsUrl(SB_URL, serviceId), {
+          method: "GET",
+          headers: {
+            Authorization: "Bearer " + token,
+            apikey: SB_KEY
+          }
+        });
+        if (res.status === 200) payload = await res.json().catch(function () { return null; });
+      } catch (e) {
+        payload = null;
+      }
     }
+    if (billing.hasEntitlementPayload(payload)) live = true;
+    else payload = null;
     paintBilling(billing.entitlementsView(payload, overview && overview.subscription_tier, { live: live }));
   }
 

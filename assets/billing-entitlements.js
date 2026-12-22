@@ -16,7 +16,16 @@
     arke_complete_bundle: "arke_complete",
     complete_pro: "arke_complete_pro",
     complete_premium: "arke_complete_premium",
-    pro: "growth"
+    pro: "growth",
+    help_essential: "essential",
+    help_business: "business",
+    help_growth: "growth",
+    help_enterprise: "enterprise",
+    help_pro: "growth",
+    arke_help_essential: "essential",
+    arke_help_business: "business",
+    arke_help_growth: "growth",
+    arke_help_enterprise: "enterprise"
   };
   var PLANS = {
     essential: {
@@ -173,30 +182,56 @@
 
   function payloadPlanKey(payload) {
     var src = asObject(payload);
+    var plan = asObject(src.plan);
+    var named = plan.key || plan.code || "";
+    if (!named && plan.name) named = plan.name;
     return normalizePlanKey(
-      src.plan_key || src.bundle_key || src.plan || src.subscription_tier || src.tier || src.arke_help_tier
+      named || src.plan_key || src.bundle_key || (typeof src.plan === "string" ? src.plan : "") || src.subscription_tier || src.tier || src.arke_help_tier
     );
+  }
+
+  function missingSubscription(payload) {
+    var src = asObject(payload);
+    if (Object.prototype.hasOwnProperty.call(src, "account_id") && src.account_id == null) return true;
+    if (Object.prototype.hasOwnProperty.call(src, "plan") && src.plan == null) return true;
+    return false;
   }
 
   function hasEntitlementPayload(data) {
     var src = asObject(asRows(data)[0]);
     if (!Object.keys(src).length) return false;
     if (src.ok === false) return false;
+    if (missingSubscription(src)) return false;
     return !!(
       payloadPlanKey(src) ||
       src.billing_status ||
       src.stripe_subscription_status ||
+      src.subscription_status ||
+      (src.subscription && src.subscription.status) ||
       src.stripe_subscription_id ||
       src.entitlements ||
-      src.addons
+      src.addons ||
+      src.add_ons
     );
   }
 
   function stripeActive(payload) {
     var src = asObject(payload);
-    var status = String(src.stripe_subscription_status || src.subscription_status || "").trim().toLowerCase();
+    var nested = asObject(src.subscription);
+    var status = String(nested.status || src.subscription_status || src.stripe_subscription_status || "").trim().toLowerCase();
     if (status === "active" || status === "trialing") return true;
     if (src.stripe_active === true) return true;
+    return false;
+  }
+
+  function entitlementsUrl(base, serviceId) {
+    var root = String(base || "").replace(/\/+$/, "");
+    return root + "/functions/v1/billing-entitlements?service_id=" + encodeURIComponent(serviceId == null ? "" : String(serviceId));
+  }
+
+  function entitlementEnabled(value) {
+    if (value === true) return true;
+    if (value && typeof value === "object") return value.enabled === true;
     return false;
   }
 
@@ -213,7 +248,7 @@
           return key === item.key && row.active !== false && row.included !== false;
         });
       } else if (Object.prototype.hasOwnProperty.call(entitlements, item.key)) {
-        active = entitlements[item.key] === true;
+        active = entitlementEnabled(entitlements[item.key]);
       }
       return {
         key: item.key,
@@ -226,13 +261,14 @@
 
   function addonFlag(payload, keys) {
     var src = asObject(payload);
-    var addons = src.addons;
+    var addons = src.add_ons != null ? src.add_ons : src.addons;
     var i;
     if (Array.isArray(addons)) {
       return addons.some(function (row) {
-        var key = typeof row === "string" ? row : (row && (row.key || row.name || row.addon));
+        var key = typeof row === "string" ? row : (row && (row.code || row.key || row.name || row.addon));
         var normalized = String(key || "").toLowerCase().replace(/[\s-]+/g, "_");
-        var active = typeof row === "string" ? true : row && row.active !== false && row.included !== false;
+        var active = typeof row === "string" ? true : row && row.active === true;
+        if (typeof row !== "string" && row && row.active == null) active = row.included !== false;
         return active && keys.indexOf(normalized) >= 0;
       });
     }
@@ -246,9 +282,9 @@
   function addonRows(plan, payload) {
     var hourlyAvailable = !!(plan && plan.hourlyJourneysAvailable);
     var onCallAvailable = !!(plan && plan.onCallAvailable);
-    var hourlyActive = hourlyAvailable && addonFlag(payload, ["hourly_journeys", "hourly_journey", "hourly"]);
-    var onCallActive = onCallAvailable && addonFlag(payload, ["p1_oncall", "on_call", "p1_on_call", "oncall"]);
-    var multiSite = onCallAvailable && addonFlag(payload, ["p1_oncall_multisite", "on_call_multisite", "multisite_oncall"]);
+    var hourlyActive = hourlyAvailable && addonFlag(payload, ["hourly_journeys", "hourly_journey", "hourly", "addon_hourly_journeys"]);
+    var onCallActive = onCallAvailable && addonFlag(payload, ["p1_oncall", "on_call", "p1_on_call", "oncall", "addon_p1_oncall_service"]);
+    var multiSite = onCallAvailable && addonFlag(payload, ["p1_oncall_multisite", "on_call_multisite", "multisite_oncall", "addon_p1_oncall_multisite"]);
     return [
       {
         key: "hourly_journeys",
@@ -284,10 +320,16 @@
     var addons = addonRows(plan, live ? src : null);
     var minutes = plan ? plan.engineeringMinutes : null;
     var cap = plan ? plan.rolloverCapMinutes : null;
-    if (live && src.engineering_minutes != null && isFinite(Number(src.engineering_minutes))) {
+    var helpEntitlement = asObject(asObject(src.entitlements).arke_help);
+    var aeoEntitlement = asObject(asObject(src.entitlements).arke_aeo);
+    if (live && helpEntitlement.engineering_minutes_included != null && isFinite(Number(helpEntitlement.engineering_minutes_included))) {
+      minutes = Number(helpEntitlement.engineering_minutes_included);
+    } else if (live && src.engineering_minutes != null && isFinite(Number(src.engineering_minutes))) {
       minutes = Number(src.engineering_minutes);
     }
-    if (live && src.rollover_cap_minutes != null && isFinite(Number(src.rollover_cap_minutes))) {
+    if (live && helpEntitlement.engineering_balance_cap_minutes != null && isFinite(Number(helpEntitlement.engineering_balance_cap_minutes))) {
+      cap = Number(helpEntitlement.engineering_balance_cap_minutes);
+    } else if (live && src.rollover_cap_minutes != null && isFinite(Number(src.rollover_cap_minutes))) {
       cap = Number(src.rollover_cap_minutes);
     }
     return {
@@ -310,7 +352,9 @@
       journeyLabel: plan ? plan.journeyLabel : "",
       products: products,
       addons: addons,
-      aeoImplementation: !!(plan && plan.products.aeo_implementation),
+      aeoImplementation: live
+        ? (aeoEntitlement.implementation_included === true || (aeoEntitlement.implementation_included == null && !!(plan && plan.products.aeo_implementation)))
+        : !!(plan && plan.products.aeo_implementation),
       consolidatedInvoice: !!(plan && plan.consolidatedInvoice),
       invoiceLabel: plan && plan.consolidatedInvoice ? "One consolidated invoice" : "Standalone invoice",
       savingsLabel: plan ? plan.savingsLabel : "",
@@ -343,6 +387,8 @@
     normalizePlanKey: normalizePlanKey,
     planCatalog: planCatalog,
     hasEntitlementPayload: hasEntitlementPayload,
+    missingSubscription: missingSubscription,
+    entitlementsUrl: entitlementsUrl,
     stripeActive: stripeActive,
     entitlementsView: entitlementsView,
     summaryLines: summaryLines
