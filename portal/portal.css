@@ -283,8 +283,44 @@ main { padding: 1rem 0 2.5rem; }
   padding: .7rem 0;
 }
 .report:first-child { border-top: 0; }
+.billing-grid {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.billing-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: .85rem;
+  min-width: 0;
+}
+.billing-card h3 { margin: 0 0 .35rem; font-size: 1rem; }
+.billing-status {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border: 1px solid var(--warn-line);
+  border-radius: 12px;
+  padding: .7rem .85rem;
+  margin: 0 0 .75rem;
+}
+.billing-status.active {
+  background: var(--ok-bg);
+  color: var(--ok);
+  border-color: #99F6E4;
+}
+.entitlement-list, .addon-list { list-style: none; padding: 0; margin: .4rem 0 0; }
+.entitlement-list li, .addon-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: .6rem;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding: .45rem 0;
+}
+.entitlement-list li:first-child, .addon-list li:first-child { border-top: 0; }
 @media (min-width: 640px) {
-  .cards, .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards, .metrics, .billing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pillars, .journeys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .banner { grid-template-columns: 180px minmax(0, 1fr); }
 }

@@ -10,7 +10,8 @@ const shipped = [
   "portal/index.html",
   "portal/portal.js",
   "portal/portal-helpers.js",
-  "portal/portal.css"
+  "portal/portal.css",
+  "assets/billing-entitlements.js"
 ];
 
 function hash10(rel) {
@@ -38,7 +39,8 @@ test("portal scripts and stylesheets use content-hash cache busting", () => {
     ["portal/portal.js", "portal.js"],
     ["assets/vendor/supabase-js-2.120.1.min.js", "/assets/vendor/supabase-js-2.120.1.min.js"],
     ["assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2", "/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2"],
-    ["assets/fonts/inter-latin-wght-normal.woff2", "/assets/fonts/inter-latin-wght-normal.woff2"]
+    ["assets/fonts/inter-latin-wght-normal.woff2", "/assets/fonts/inter-latin-wght-normal.woff2"],
+    ["assets/billing-entitlements.js", "/assets/billing-entitlements.js"]
   ];
   assets.forEach(([rel, href]) => {
     const token = hash10(rel);
@@ -65,6 +67,8 @@ test("portal rendering builds DOM with textContent and a separate auth storage k
   assert.match(js, /shouldCreateUser: false/);
   assert.match(js, /createElementNS/);
   assert.equal(js.includes("client_list_monthly_reports"), true);
+  assert.equal(js.includes("client_billing_entitlements"), true);
+  assert.equal(js.includes("stripe.com"), false);
   assert.equal(js.includes("staff_"), false);
   assert.equal(js.includes("sb.auth.signOut()"), false);
   assert.equal((js.match(/sb\.auth\.signOut\(\{ scope: "local" \}\)/g) || []).length, 3);

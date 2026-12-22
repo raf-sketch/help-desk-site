@@ -641,6 +641,9 @@ td .pill { margin: .1rem 0; }
   margin: 0 0 .3rem;
 }
 .mc-stale p { margin: 0; }
+#svcbilling { padding: 1rem 1.05rem; margin: 0 0 1rem; }
+#svcbilling .billing-list { list-style: none; padding: 0; margin: .4rem 0 .6rem; }
+#svcbilling .billing-list li { padding: .2rem 0; }
 .kv { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: .35rem .75rem; margin: 0 0 1rem; }
 .kv dt { color: var(--mute); font-size: .85rem; }
 .kv dd { margin: 0; overflow-wrap: anywhere; }

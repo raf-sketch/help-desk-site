@@ -128,6 +128,7 @@ test("session, not_found, and signed URL helpers stay client safe", () => {
   assert.equal(portal.signedUrlFromPayload({ url: "https://evil.example/x.pdf" }), "");
   assert.equal(portal.STORAGE_KEY, "arke-portal-auth");
   assert.equal(portal.CLIENT_RPCS.includes("client_list_monthly_reports"), true);
+  assert.equal(portal.CLIENT_RPCS.includes("client_billing_entitlements"), true);
 });
 
 test("overview metrics accept the backend SQL keys p95_latency_ms and open_incidents", () => {
