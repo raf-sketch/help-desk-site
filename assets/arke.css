@@ -513,10 +513,133 @@ details p { margin: 0; padding: .8rem 1rem 1rem; color: var(--mute); }
 main p, main li { margin: .3rem 0; }
 main ul { padding-left: 1.2rem; margin: .3rem 0; }
 .card a { display: inline-flex; align-items: center; min-height: 44px; }
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 80;
+  background: #fff;
+  color: var(--ink);
+  padding: .6rem 1rem;
+  border-radius: 999px;
+  min-height: 44px;
+}
+.skip:focus { top: .6rem; }
+body.home main {
+  max-width: 1120px;
+}
+body.home h2 { font-size: clamp(1.45rem, 3vw, 1.9rem); margin: 0 0 .7rem; }
+body.home h3 { font-family: var(--head); font-size: 1.08rem; margin: 0 0 .4rem; letter-spacing: -0.02em; }
+.hero { padding: .4rem 0 1.2rem; }
+.price-anchor { font-weight: 700; font-size: 1.15rem; margin: 0 0 1rem; }
+.cta-row { display: flex; flex-wrap: wrap; gap: .7rem; margin: 0 0 1.2rem; }
+.cta-row .btn, .plan .btn { width: auto; }
+.btn.ghost {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid #D1D5DB;
+  box-shadow: none;
+}
+.btn.ghost:hover { background: var(--bg2); color: var(--ink); }
+.trust {
+  display: grid;
+  gap: .55rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.trust li {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: .55rem .9rem;
+  font-size: .92rem;
+  font-weight: 600;
+}
+.band { margin: 2.2rem 0 0; scroll-margin-top: 5.5rem; }
+.hero, #pricing, #health-check, #contact, #support { scroll-margin-top: 5.5rem; }
+.pillars, .plans, .bundles, .status-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: 1fr;
+}
+.pillar p, .plan p, .status-grid p { color: var(--ink); }
+.bundle-callout {
+  margin: 1rem 0 0;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 1rem 1.15rem;
+  box-shadow: var(--shadow);
+}
+.plan { display: flex; flex-direction: column; gap: .35rem; }
+.plan ul, .status-grid ul, .terms, .bands { padding-left: 1.15rem; }
+.plan li { margin: .35rem 0; }
+.plan-kicker { text-transform: uppercase; letter-spacing: .12em; font-size: .78rem; font-weight: 700; color: var(--coral-ink); margin: 0; }
+.plan-price { margin: 0; color: var(--mute); }
+.plan-price span { display: block; font-family: var(--head); font-size: 2rem; font-weight: 800; color: var(--ink); letter-spacing: -0.03em; }
+.plan-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  background: #FFF1EA;
+  color: var(--coral-ink);
+  border-radius: 999px;
+  padding: .2rem .7rem;
+  font-size: .78rem;
+  font-weight: 700;
+  margin: 0;
+}
+.plan.rec { border-color: #F0B8A4; box-shadow: var(--shadow-lg); }
+.plan .btn { margin-top: auto; }
+.tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: .05rem .5rem;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  vertical-align: middle;
+}
+.tag.live { background: var(--ok-bg); color: var(--ok); }
+.tag.soon { background: var(--warn-bg); color: var(--amber-ink); }
+.table-wrap {
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+table { width: 100%; border-collapse: collapse; min-width: 720px; font-size: .92rem; }
+caption { text-align: left; font-weight: 700; padding: .85rem 1rem .2rem; }
+th, td { text-align: left; padding: .7rem .85rem; border-top: 1px solid var(--line); vertical-align: top; }
+thead th { background: var(--bg2); border-top: 0; }
+.bands { display: grid; gap: .4rem; list-style: none; padding: 0; }
+.cta-band form#hform, form#hform {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-lg);
+  padding: 1.25rem;
+  margin-top: 1rem;
+}
+#h-success { margin-top: 1rem; }
+@media (min-width: 760px) {
+  .trust { grid-template-columns: 1fr 1fr; }
+  .pillars, .bundles, .status-grid { grid-template-columns: repeat(3, 1fr); }
+  .plans { grid-template-columns: 1fr 1fr; }
+  form#hform { padding: 1.6rem 1.7rem; }
+}
+@media (min-width: 1100px) {
+  .plans { grid-template-columns: repeat(4, 1fr); }
+  .trust { grid-template-columns: repeat(4, 1fr); }
+}
 @media (max-width: 720px) {
   .nav { flex-basis: 100%; margin-left: 0; justify-content: flex-start; }
   main { padding-top: 1.35rem; }
   h1 { font-size: clamp(1.85rem, 8vw, 2.3rem); }
+  .cta-row .btn, .plan .btn { width: 100%; }
+  body.home .band, body.home .hero, body.home #pricing, body.home #health-check, body.home #contact, body.home #support { scroll-margin-top: 11.5rem; }
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) {
