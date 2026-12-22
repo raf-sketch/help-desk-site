@@ -130,6 +130,26 @@ test("session, not_found, and signed URL helpers stay client safe", () => {
   assert.equal(portal.CLIENT_RPCS.includes("client_list_monthly_reports"), true);
 });
 
+test("overview metrics accept the backend SQL keys p95_latency_ms and open_incidents", () => {
+  const metrics = portal.overviewMetrics({
+    health_status: "healthy",
+    p95_latency_ms: 241,
+    open_incidents: 2,
+    uptime_30d: 99.8
+  });
+  assert.equal(metrics.p95, "241 ms");
+  assert.equal(metrics.openIncidents, 2);
+  assert.equal(metrics.status.key, "incident");
+  assert.equal(metrics.status.label, "Incident Active");
+  const fallback = portal.overviewMetrics({
+    health_status: "healthy",
+    p95_ms: 180,
+    open_incident_count: 0
+  });
+  assert.equal(fallback.p95, "180 ms");
+  assert.equal(fallback.openIncidents, 0);
+});
+
 test("list helpers keep only the fixed client columns", () => {
   const services = portal.serviceList([{ service_id: "svc-hlc", code: "HLC", name: "Health Lead Connect", score: 91, score_band: "healthy", notes: "secret" }]);
   assert.equal(services[0].name, "Health Lead Connect");

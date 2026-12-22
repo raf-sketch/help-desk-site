@@ -264,7 +264,7 @@
   function statusPill(overview) {
     var src = asObject(overview);
     if (isPaused(src)) return { key: "paused", label: "Monitoring paused" };
-    if (asCount(src.open_incident_count) > 0) return { key: "incident", label: "Incident Active" };
+    if (asCount(src.open_incidents != null ? src.open_incidents : src.open_incident_count) > 0) return { key: "incident", label: "Incident Active" };
     var health = String(src.health_status || "").toLowerCase();
     if (health === "down") return { key: "incident", label: "Incident Active" };
     if (health === "degraded") return { key: "degraded", label: "Degraded" };
@@ -485,10 +485,10 @@
     var src = asObject(overview);
     return {
       uptime: formatPercent(src.uptime_30d != null ? src.uptime_30d : src.uptime_pct),
-      p95: formatMs(src.p95_ms != null ? src.p95_ms : src.latency_p95_ms),
+      p95: formatMs(src.p95_latency_ms != null ? src.p95_latency_ms : (src.p95_ms != null ? src.p95_ms : src.latency_p95_ms)),
       ssl: daysLeftLabel(src.ssl_days_left, src.ssl_expires_at),
       domain: daysLeftLabel(src.domain_days_left, src.domain_expires_at),
-      openIncidents: asCount(src.open_incident_count),
+      openIncidents: asCount(src.open_incidents != null ? src.open_incidents : src.open_incident_count),
       backup: backupView(src.backup || src.backups),
       security: securityRows(src.security || src.security_headers),
       status: statusPill(src)
