@@ -26,6 +26,8 @@ test("outage cap never lets a confirmed outage display above 25", () => {
   assert.equal(portal.applyScoreCap(92, 25), 25);
   assert.equal(portal.hasOutageCap(["Critical Outage"], 25), true);
   assert.equal(portal.hasOutageCap([{ label: "Critical Outage", cap: 25 }], 18), true);
+  assert.equal(portal.hasOutageCap(["Critical Security Risk"], 20), false);
+  assert.equal(portal.hasOutageCap(["Recovery At Risk"], 15), false);
   const view = portal.scoreView({
     score: 22,
     band: "critical",
@@ -45,6 +47,39 @@ test("outage cap never lets a confirmed outage display above 25", () => {
   assert.equal(view.outageCapped, true);
   assert.equal(view.band, "critical");
   assert.equal(view.pillars.length, 6);
+});
+
+test("non-outage caps do not trigger the Critical Outage banner", () => {
+  const security = portal.scoreView({
+    score: 20,
+    band: "critical",
+    caps_applied: ["Critical Security Risk"],
+    health_status: "healthy"
+  });
+  assert.equal(security.outageCapped, false);
+  assert.equal(security.score, 20);
+  const backups = portal.scoreView({
+    score: 15,
+    band: "critical",
+    caps_applied: ["Recovery At Risk"],
+    health_status: "degraded"
+  });
+  assert.equal(backups.outageCapped, false);
+  assert.equal(backups.score, 15);
+});
+
+test("score band is computed from the displayed post-cap score", () => {
+  const view = portal.scoreView({
+    score: 71,
+    band: "needs_attention",
+    score_band: "needs_attention",
+    caps_applied: ["Critical Outage"],
+    health_status: "healthy"
+  });
+  assert.equal(view.score, 25);
+  assert.equal(view.band, "critical");
+  assert.equal(view.bandLabel, "Critical");
+  assert.equal(view.outageCapped, true);
 });
 
 test("paused services are detected from score_state", () => {
@@ -89,6 +124,8 @@ test("session, not_found, and signed URL helpers stay client safe", () => {
     portal.signedUrlFromPayload({ url: "https://otzizwvltiiaaimjnwzd.supabase.co/storage/v1/object/sign/journey-evidence/a.webp?token=1" }).indexOf("https://") === 0,
     true
   );
+  assert.equal(portal.signedFileUrl(portal.SB_URL, "https://evil.example/x.pdf"), "");
+  assert.equal(portal.signedUrlFromPayload({ url: "https://evil.example/x.pdf" }), "");
   assert.equal(portal.STORAGE_KEY, "arke-portal-auth");
   assert.equal(portal.CLIENT_RPCS.includes("client_list_monthly_reports"), true);
 });

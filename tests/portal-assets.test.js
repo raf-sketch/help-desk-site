@@ -66,4 +66,6 @@ test("portal rendering builds DOM with textContent and a separate auth storage k
   assert.match(js, /createElementNS/);
   assert.equal(js.includes("client_list_monthly_reports"), true);
   assert.equal(js.includes("staff_"), false);
+  assert.equal(js.includes("sb.auth.signOut()"), false);
+  assert.equal((js.match(/sb\.auth\.signOut\(\{ scope: "local" \}\)/g) || []).length, 3);
 });

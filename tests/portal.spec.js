@@ -277,6 +277,20 @@ test("non-client accounts see the blocked portal state", async ({ page }) => {
   await expect(page.locator("#denied")).toContainText("This account does not have portal access.");
   await expect(page.locator("#denied")).toContainText("/admin/");
   await expect(page.locator("#app")).toBeHidden();
+  const blockedSignOut = await page.evaluate(() => window.__hdMock.signOutArgs || []);
+  expect(blockedSignOut.length).toBeGreaterThan(0);
+  blockedSignOut.forEach((args) => {
+    expect(args).toEqual({ scope: "local" });
+  });
+});
+
+test("portal sign out uses local scope only", async ({ page }) => {
+  await openPortal(page);
+  await expect(page.locator("#app")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.locator("#login")).toBeVisible();
+  const signOutArgs = await page.evaluate(() => window.__hdMock.signOutArgs || []);
+  expect(signOutArgs).toEqual([{ scope: "local" }]);
 });
 
 test("portal layout fits a 390px viewport without horizontal overflow", async ({ page }) => {

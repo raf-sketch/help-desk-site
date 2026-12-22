@@ -161,14 +161,13 @@
     return labels;
   }
 
-  function hasOutageCap(caps, score) {
-    var labels = capLabels(caps).map(function (label) { return label.toLowerCase(); });
-    if (labels.some(function (label) { return label.indexOf("outage") >= 0 || label.indexOf("critical outage") >= 0; })) {
-      return true;
-    }
-    var n = clampScore(score);
-    return n != null && n <= OUTAGE_CAP && labels.length > 0 && labels.some(function (label) {
-      return label.indexOf("critical") >= 0;
+  function serviceIsDown(row) {
+    return String((row && row.health_status) || "").toLowerCase() === "down";
+  }
+
+  function hasOutageCap(caps) {
+    return capLabels(caps).some(function (label) {
+      return label.toLowerCase().indexOf("outage") >= 0;
     });
   }
 
@@ -187,7 +186,7 @@
     var caps = nested.caps_applied || src.caps_applied || [];
     var n = clampScore(raw);
     if (n == null) return null;
-    if (hasOutageCap(caps, n) || (src.health_status === "down" && n <= OUTAGE_CAP)) {
+    if (hasOutageCap(caps) || serviceIsDown(src)) {
       return applyScoreCap(n, OUTAGE_CAP);
     }
     return n;
@@ -198,7 +197,7 @@
     var nested = typeof src.score === "object" && src.score ? src.score : src;
     var caps = nested.caps_applied || src.caps_applied || [];
     var score = displayScore(src.score && typeof src.score === "object" ? Object.assign({}, src, src.score) : src);
-    var band = nested.band || src.score_band || src.band || (score == null ? "critical" : scoreBand(score));
+    var band = score == null ? (nested.band || src.score_band || src.band || "critical") : scoreBand(score);
     var included = asCount(nested.pillars_included != null ? nested.pillars_included : src.pillars_included);
     var pillars = normalizePillars(nested.pillars || src.pillars);
     if (!included) {
@@ -211,7 +210,7 @@
       bandLabel: bandLabel(band),
       bandClass: bandClass(band),
       caps: capLabels(caps),
-      outageCapped: hasOutageCap(caps, score) || (score != null && score <= OUTAGE_CAP && capLabels(caps).length > 0),
+      outageCapped: hasOutageCap(caps) || serviceIsDown(src) || serviceIsDown(nested),
       pillarsIncluded: included || 0,
       pillarsNote: included ? ("Score reflects " + included + " of 6 monitoring pillars") : "",
       pillars: pillars,
@@ -321,10 +320,8 @@
   function signedFileUrl(base, value) {
     var url = httpsUrl(value);
     var prefix = String(base || SB_URL).replace(/\/+$/, "") + "/storage/v1/";
-    if (!url) return "";
-    if (url.indexOf(prefix) === 0) return url;
-    if (url.indexOf("https://") === 0) return url;
-    return "";
+    if (!url || url.indexOf(prefix) !== 0) return "";
+    return url;
   }
 
   function signedUrlFromPayload(payload) {

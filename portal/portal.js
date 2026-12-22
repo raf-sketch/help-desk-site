@@ -381,14 +381,14 @@
     if (sessionRes.error) {
       show("denied");
       setText("denied-copy", "Could not confirm portal access.");
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope: "local" });
       return;
     }
     var view = portal.sessionView(sessionRes.data);
     if (!view.client) {
       show("denied");
       setText("denied-copy", portal.noAccessMessage() + " " + portal.staffHintMessage());
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope: "local" });
       return;
     }
     session = view;
@@ -451,7 +451,7 @@
   });
 
   $("signout").addEventListener("click", function () {
-    sb.auth.signOut().then(function () {
+    sb.auth.signOut({ scope: "local" }).then(function () {
       session = null;
       services = [];
       currentId = "";

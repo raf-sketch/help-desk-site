@@ -915,9 +915,11 @@
             if (m.otpError) return Promise.resolve({ data: {}, error: { message: String(m.otpError) } });
             return Promise.resolve({ data: {}, error: null });
           },
-          signOut: function () {
+          signOut: function (options) {
             var m = window.__hdMock || {};
             m.signOutCalls = (m.signOutCalls || 0) + 1;
+            m.signOutArgs = m.signOutArgs || [];
+            m.signOutArgs.push(options || null);
             return Promise.resolve({ error: null });
           },
           onAuthStateChange: function () { return { data: { subscription: { unsubscribe: function () {} } } }; }
