@@ -1,0 +1,478 @@
+(function () {
+  var SB_URL = portal.SB_URL;
+  var SB_KEY = "sb_publishable_fql1Vg_wAQEVObE493RkEg_ItB3ToVi";
+  var sb = window.supabase.createClient(SB_URL, SB_KEY, {
+    auth: {
+      persistSession: true,
+      detectSessionInUrl: true,
+      flowType: "pkce",
+      storageKey: portal.STORAGE_KEY
+    }
+  });
+  var $ = function (id) { return document.getElementById(id); };
+  var session = null;
+  var services = [];
+  var currentId = "";
+  var shotUrl = "";
+
+  function el(tag, text, cls) {
+    var node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    if (cls) node.className = cls;
+    return node;
+  }
+
+  function svgEl(name) {
+    return document.createElementNS("http://www.w3.org/2000/svg", name);
+  }
+
+  function show(id) {
+    ["loading", "login", "denied", "app"].forEach(function (key) {
+      $(key).classList.toggle("hide", key !== id);
+    });
+  }
+
+  function setText(id, text) {
+    var node = $(id);
+    if (node) node.textContent = text == null ? "" : String(text);
+  }
+
+  function showError(id, message) {
+    var node = $(id);
+    if (!node) return;
+    node.textContent = message || "";
+    node.classList.toggle("hide", !message);
+  }
+
+  function requestedServiceId() {
+    try {
+      return new URLSearchParams(location.search).get("service") || "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function paintRing(score, bandClass) {
+    var host = $("score-ring");
+    portal.clearNode(host);
+    var svg = svgEl("svg");
+    svg.setAttribute("viewBox", "0 0 120 120");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", score == null ? "Health score unavailable" : ("Health score " + score + " out of 100"));
+    var track = svgEl("circle");
+    track.setAttribute("cx", "60");
+    track.setAttribute("cy", "60");
+    track.setAttribute("r", "48");
+    track.setAttribute("fill", "none");
+    track.setAttribute("stroke", "#E5E7EB");
+    track.setAttribute("stroke-width", "10");
+    var arc = svgEl("circle");
+    var radius = 48;
+    var circ = 2 * Math.PI * radius;
+    var pct = score == null ? 0 : Math.max(0, Math.min(100, score)) / 100;
+    arc.setAttribute("cx", "60");
+    arc.setAttribute("cy", "60");
+    arc.setAttribute("r", String(radius));
+    arc.setAttribute("fill", "none");
+    arc.setAttribute("stroke", bandClass === "band-healthy" ? "#0F6B61" : bandClass === "band-attention" ? "#7A4A00" : bandClass === "band-risk" ? "#9A3412" : "#9F2A12");
+    arc.setAttribute("stroke-width", "10");
+    arc.setAttribute("stroke-linecap", "round");
+    arc.setAttribute("stroke-dasharray", String(circ));
+    arc.setAttribute("stroke-dashoffset", String(circ * (1 - pct)));
+    arc.setAttribute("transform", "rotate(-90 60 60)");
+    svg.appendChild(track);
+    svg.appendChild(arc);
+    host.appendChild(svg);
+  }
+
+  function paintPortfolio() {
+    var host = $("portfolio");
+    portal.clearNode(host);
+    services.forEach(function (row) {
+      var btn = el("button", null, "svc-card");
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", row.serviceId === currentId ? "true" : "false");
+      btn.appendChild(el("strong", row.name));
+      btn.appendChild(el("span", row.code, "note"));
+      if (row.paused) btn.appendChild(el("span", "Monitoring paused", "pill paused"));
+      else if (row.score != null) btn.appendChild(el("span", String(row.score) + " / 100 · " + portal.bandLabel(row.scoreBand), portal.bandClass(row.scoreBand) + " band"));
+      else btn.appendChild(el("span", "Score pending", "note"));
+      btn.addEventListener("click", function () { openService(row.serviceId); });
+      host.appendChild(btn);
+    });
+    $("switcher-wrap").classList.toggle("hide", services.length < 2);
+    var select = $("service-switch");
+    portal.clearNode(select);
+    services.forEach(function (row) {
+      var opt = document.createElement("option");
+      opt.value = row.serviceId;
+      opt.textContent = row.name;
+      if (row.serviceId === currentId) opt.selected = true;
+      select.appendChild(opt);
+    });
+  }
+
+  function paintPillars(view) {
+    var host = $("pillars");
+    portal.clearNode(host);
+    view.pillars.forEach(function (pillar) {
+      var card = el("article", null, "pillar");
+      card.appendChild(el("h3", pillar.label));
+      card.appendChild(el("span", pillar.stateLabel, "badge st-" + pillar.state));
+      card.appendChild(el("p", "Weight " + pillar.weight, "note"));
+      card.appendChild(el("p", pillar.reason));
+      host.appendChild(card);
+    });
+    setText("pillars-note", view.pillarsNote);
+  }
+
+  function paintMetrics(overview) {
+    var metrics = portal.overviewMetrics(overview);
+    var host = $("metrics");
+    portal.clearNode(host);
+    [
+      ["30-day uptime", metrics.uptime],
+      ["p95 latency", metrics.p95],
+      ["SSL expiry", metrics.ssl],
+      ["Domain renewal", metrics.domain],
+      ["Open incidents", String(metrics.openIncidents)]
+    ].forEach(function (pair) {
+      var card = el("article", null, "metric");
+      card.appendChild(el("h3", pair[0]));
+      card.appendChild(el("p", pair[1]));
+      host.appendChild(card);
+    });
+    var pill = $("status-pill");
+    pill.className = "pill " + metrics.status.key;
+    pill.textContent = metrics.status.label;
+    setText("uptime-banner", metrics.uptime === "-" ? "30-day uptime unavailable" : ("30-day uptime " + metrics.uptime));
+
+    var backup = $("backup");
+    portal.clearNode(backup);
+    if (!metrics.backup.included) {
+      backup.appendChild(el("p", "Off-site backups are not included for this service."));
+    } else {
+      backup.appendChild(el("p", "Last successful off-site backup: " + metrics.backup.lastSuccessLabel));
+      backup.appendChild(el("p", "Storage region: " + metrics.backup.region));
+      backup.appendChild(el("p", "Successful backups in 30 days: " + metrics.backup.success30d + " of " + metrics.backup.runs30d));
+    }
+
+    var security = $("security");
+    portal.clearNode(security);
+    metrics.security.forEach(function (row) {
+      var line = el("p");
+      line.appendChild(el("strong", row.name + ": "));
+      line.appendChild(document.createTextNode(row.label));
+      security.appendChild(line);
+    });
+  }
+
+  function paintTrends(rows) {
+    var host = $("trends");
+    portal.clearNode(host);
+    if (!rows.length) {
+      host.appendChild(el("p", "No daily trend data yet.", "note"));
+      return;
+    }
+    var bars = el("div", null, "bars");
+    bars.setAttribute("role", "img");
+    bars.setAttribute("aria-label", "Daily uptime for the last 30 days");
+    rows.forEach(function (row) {
+      var bar = el("div", null, "bar" + (row.uptimePct != null && row.uptimePct < 99 ? " low" : ""));
+      var height = row.uptimePct == null ? 8 : Math.max(8, Math.round(row.uptimePct));
+      bar.style.height = height + "%";
+      bar.title = (row.day || "Day") + ": " + (row.uptimePct == null ? "no checks" : portal.formatPercent(row.uptimePct));
+      bars.appendChild(bar);
+    });
+    host.appendChild(bars);
+    var last = rows[rows.length - 1];
+    host.appendChild(el("p", "Latest day p95 latency: " + portal.formatMs(last && last.p95Ms), "note"));
+  }
+
+  function paintJourneys(rows) {
+    var host = $("journeys");
+    portal.clearNode(host);
+    if (!rows.length) {
+      host.appendChild(el("p", "No enabled customer journeys for this service.", "note"));
+      return;
+    }
+    rows.forEach(function (row) {
+      var card = el("article", null, "journey");
+      card.appendChild(el("h3", row.name));
+      card.appendChild(el("p", row.critical ? "Critical journey" : "Journey", "note"));
+      card.appendChild(el("p", "Last status: " + (row.lastStatus || "Pending initial check")));
+      card.appendChild(el("p", "Last passed: " + portal.formatBrisbane(row.lastPassedAt)));
+      card.appendChild(el("p", "30-day pass rate: " + portal.formatPercent(row.passRate)));
+      card.appendChild(el("p", "Average duration: " + portal.formatMs(row.avgDurationMs)));
+      if (row.screenshotRunId) {
+        var img = document.createElement("img");
+        img.className = "shot";
+        img.alt = "Masked screenshot for " + row.name;
+        img.hidden = true;
+        card.appendChild(img);
+        loadScreenshot(row.screenshotRunId, img, row.name);
+      }
+      host.appendChild(card);
+    });
+  }
+
+  function paintIncidents(rows) {
+    var host = $("incidents");
+    portal.clearNode(host);
+    if (!rows.length) {
+      host.appendChild(el("p", "No recent incidents.", "note"));
+      return;
+    }
+    var list = el("ol", null, "tl");
+    rows.forEach(function (row) {
+      var item = el("li");
+      item.appendChild(el("strong", row.category));
+      item.appendChild(el("span", " · " + (row.status || "open")));
+      item.appendChild(el("div", "Opened " + portal.formatBrisbane(row.openedAt), "note"));
+      item.appendChild(el("div", "Updated " + portal.formatBrisbane(row.updatedAt), "note"));
+      list.appendChild(item);
+    });
+    host.appendChild(list);
+  }
+
+  function paintReports(rows) {
+    var host = $("reports");
+    portal.clearNode(host);
+    if (!rows.length) {
+      host.appendChild(el("p", "No released monthly reports yet.", "note"));
+      return;
+    }
+    rows.forEach(function (row) {
+      var line = el("div", null, "report");
+      var meta = el("div");
+      meta.appendChild(el("strong", portal.formatMonth(row.periodMonth)));
+      meta.appendChild(el("div", "Released " + portal.formatBrisbane(row.generatedAt) + " · " + portal.formatBytes(row.sizeBytes), "note"));
+      var btn = el("button", "Download PDF", "btn sec");
+      btn.type = "button";
+      btn.addEventListener("click", function () { downloadReport(row.id, btn); });
+      line.appendChild(meta);
+      line.appendChild(btn);
+      host.appendChild(line);
+    });
+  }
+
+  async function invokeSigned(name, body) {
+    var sess = await sb.auth.getSession();
+    var token = sess && sess.data && sess.data.session && sess.data.session.access_token;
+    if (!token) return "";
+    var res = await fetch(SB_URL + "/functions/v1/" + name, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify(body || {})
+    });
+    var json = await res.json().catch(function () { return {}; });
+    if (res.status !== 200) return "";
+    return portal.signedUrlFromPayload(json);
+  }
+
+  async function loadScreenshot(runId, img, name) {
+    var url = await invokeSigned("client-journey-evidence-url", { run_id: runId });
+    if (!url) return;
+    img.src = url;
+    img.hidden = false;
+    img.tabIndex = 0;
+    img.setAttribute("role", "button");
+    img.addEventListener("click", function () { openShot(url, name); });
+    img.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        openShot(url, name);
+      }
+    });
+  }
+
+  function openShot(url, name) {
+    shotUrl = url;
+    var box = $("shot-view");
+    var img = $("shot-image");
+    img.src = url;
+    img.alt = "Masked screenshot for " + (name || "journey");
+    box.classList.remove("hide");
+    $("shot-close").focus();
+  }
+
+  function closeShot() {
+    $("shot-view").classList.add("hide");
+    $("shot-image").removeAttribute("src");
+    shotUrl = "";
+  }
+
+  async function downloadReport(reportId, btn) {
+    var original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Preparing...";
+    var url = await invokeSigned("client-monthly-report-url", { report_id: reportId });
+    btn.disabled = false;
+    btn.textContent = original;
+    if (!url) {
+      showError("apperr", "Could not prepare the report download.");
+      return;
+    }
+    var a = document.createElement("a");
+    a.setAttribute("href", url);
+    a.setAttribute("rel", "noopener noreferrer");
+    a.setAttribute("target", "_blank");
+    a.textContent = "Open PDF";
+    btn.parentNode.appendChild(a);
+    a.click();
+  }
+
+  function paintOverview(overview) {
+    var view = portal.scoreView(overview);
+    $("paused-banner").classList.toggle("hide", !view.paused);
+    $("score-panel").classList.toggle("hide", view.paused);
+    $("outage-banner").classList.toggle("hide", !view.outageCapped);
+    if (view.outageCapped) {
+      setText("outage-banner", "Critical Outage: health score is capped at 25/100 while this service is offline.");
+    }
+    if (view.paused) {
+      setText("service-title", overview.name || "Service");
+      return;
+    }
+    setText("service-title", overview.name || "Service");
+    setText("score-value", view.score == null ? "-" : String(view.score));
+    var band = $("score-band");
+    band.className = "band " + view.bandClass;
+    band.textContent = view.bandLabel;
+    paintRing(view.score, view.bandClass);
+    paintPillars(view);
+    paintMetrics(overview);
+    if (view.caps.length) setText("caps-note", "Caps applied: " + view.caps.join(", "));
+    else setText("caps-note", "");
+  }
+
+  async function openService(serviceId) {
+    currentId = serviceId || "";
+    paintPortfolio();
+    showError("apperr", "");
+    $("detail").classList.add("hide");
+    $("missing").classList.add("hide");
+    if (!currentId) return;
+    var overview = await sb.rpc("client_service_overview", { p_service_id: currentId });
+    if (overview.error) {
+      if (portal.rpcErrorKind(overview.error) === "not_found") {
+        $("missing").classList.remove("hide");
+        setText("missing", portal.notFoundMessage());
+        return;
+      }
+      showError("apperr", "Could not load this service.");
+      return;
+    }
+    var data = overview.data || {};
+    $("detail").classList.remove("hide");
+    paintOverview(data);
+    var incidents = await sb.rpc("client_list_incidents", { p_service_id: currentId, p_limit: 20 });
+    paintIncidents(incidents.error ? [] : portal.incidentList(incidents.data));
+    var journeys = await sb.rpc("client_list_journeys", { p_service_id: currentId });
+    paintJourneys(journeys.error ? [] : portal.journeyList(journeys.data));
+    var series = await sb.rpc("client_uptime_series", { p_service_id: currentId, p_days: 30 });
+    paintTrends(series.error ? [] : portal.uptimeSeries(series.data));
+    var reports = await sb.rpc("client_list_monthly_reports", { p_service_id: currentId });
+    paintReports(reports.error ? [] : portal.reportList(reports.data));
+  }
+
+  async function loadPortal() {
+    var sessionRes = await sb.rpc("client_portal_session");
+    if (sessionRes.error) {
+      show("denied");
+      setText("denied-copy", "Could not confirm portal access.");
+      await sb.auth.signOut({ scope: "local" });
+      return;
+    }
+    var view = portal.sessionView(sessionRes.data);
+    if (!view.client) {
+      show("denied");
+      setText("denied-copy", portal.noAccessMessage() + " " + portal.staffHintMessage());
+      await sb.auth.signOut({ scope: "local" });
+      return;
+    }
+    session = view;
+    setText("who", view.displayName || "Client");
+    show("app");
+    var listed = await sb.rpc("client_list_services");
+    if (listed.error) {
+      showError("apperr", "Could not load your services.");
+      return;
+    }
+    services = portal.serviceList(listed.data);
+    var wanted = requestedServiceId();
+    if (!services.length && !wanted) {
+      paintPortfolio();
+      $("empty-services").classList.remove("hide");
+      return;
+    }
+    $("empty-services").classList.add("hide");
+    var start = wanted || (services[0] && services[0].serviceId) || "";
+    await openService(start);
+  }
+
+  async function boot() {
+    var got = await sb.auth.getSession();
+    var current = got.data && got.data.session;
+    if (!current) {
+      show("login");
+      return;
+    }
+    await loadPortal();
+  }
+
+  $("login-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    showError("loginerr", "");
+    var check = portal.validateEmail($("email").value);
+    if (!check.ok) {
+      showError("loginerr", check.error);
+      return;
+    }
+    var args = portal.otpArgs(check.email);
+    $("login-btn").disabled = true;
+    sb.auth.signInWithOtp({
+      email: args.email,
+      options: {
+        emailRedirectTo: args.options.emailRedirectTo,
+        shouldCreateUser: false
+      }
+    }).then(function (res) {
+      $("login-btn").disabled = false;
+      if (res && res.error) {
+        showError("loginerr", "Could not send a sign-in link. Use the email address you were invited with.");
+        return;
+      }
+      setText("login-status", "Check your email for a sign-in link.");
+    }, function () {
+      $("login-btn").disabled = false;
+      showError("loginerr", "Could not send a sign-in link. Please try again.");
+    });
+  });
+
+  $("signout").addEventListener("click", function () {
+    sb.auth.signOut({ scope: "local" }).then(function () {
+      session = null;
+      services = [];
+      currentId = "";
+      show("login");
+    });
+  });
+  $("service-switch").addEventListener("change", function () {
+    openService($("service-switch").value);
+  });
+  $("shot-close").addEventListener("click", closeShot);
+  $("shot-view").addEventListener("click", function (ev) {
+    if (ev.target === $("shot-view")) closeShot();
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && !$("shot-view").classList.contains("hide")) closeShot();
+  });
+
+  sb.auth.onAuthStateChange(function (ev) {
+    if (ev === "SIGNED_OUT") {
+      session = null;
+    }
+  });
+  boot().catch(function () { show("login"); });
+})();

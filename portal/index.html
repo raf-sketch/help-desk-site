@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' https://otzizwvltiiaaimjnwzd.supabase.co; img-src 'self' data: https://otzizwvltiiaaimjnwzd.supabase.co; style-src 'self' 'unsafe-inline'; font-src 'self' data:">
+<title>Arke Help | Client portal</title>
+<link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="portal.css?v=030e0a4a27" as="style">
+<link rel="preload" href="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" as="script">
+<link rel="stylesheet" href="portal.css?v=030e0a4a27">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div id="loading" class="center"><div class="spin" aria-hidden="true"></div><p role="status">Loading...</p></div>
+
+<div id="login" class="gate hide">
+<a class="brand" href="/portal/"><svg class="mark" viewBox="0 0 36 36" width="32" height="32" aria-hidden="true" focusable="false"><path fill="none" stroke="#0A0F1E" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="butt" d="M6.2 32 18 4.2 29.8 32"/><rect x="6.4" y="16.6" width="23.2" height="4.6" rx=".6" fill="#F26A1B"/></svg><span>Arke Help</span></a>
+<h1>Client portal</h1>
+<p class="note">Invited clients only. We will email a sign-in link. This portal is read only.</p>
+<p id="loginerr" class="err hide" role="alert"></p>
+<p id="login-status" class="note" role="status"></p>
+<form id="login-form">
+<label for="email">Email</label>
+<input id="email" name="email" type="email" autocomplete="email" required>
+<button id="login-btn" class="btn" type="submit">Email me a sign-in link</button>
+</form>
+</div>
+
+<div id="denied" class="gate hide" role="alert">
+<a class="brand" href="/portal/"><svg class="mark" viewBox="0 0 36 36" width="32" height="32" aria-hidden="true" focusable="false"><path fill="none" stroke="#0A0F1E" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="butt" d="M6.2 32 18 4.2 29.8 32"/><rect x="6.4" y="16.6" width="23.2" height="4.6" rx=".6" fill="#F26A1B"/></svg><span>Arke Help</span></a>
+<h1>No portal access</h1>
+<p id="denied-copy">This account does not have portal access.</p>
+</div>
+
+<div id="app" class="hide">
+<header class="top">
+<div class="wrap topbar">
+<a class="brand" href="/portal/"><svg class="mark" viewBox="0 0 36 36" width="32" height="32" aria-hidden="true" focusable="false"><path fill="none" stroke="#0A0F1E" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="butt" d="M6.2 32 18 4.2 29.8 32"/><rect x="6.4" y="16.6" width="23.2" height="4.6" rx=".6" fill="#F26A1B"/></svg><span>Arke Help</span></a>
+<div class="who"><span id="who"></span><button type="button" id="signout" class="btn sec">Sign out</button></div>
+</div>
+</header>
+<main id="main" class="wrap">
+<p class="note">Times in Brisbane time. This portal is read only.</p>
+<p id="apperr" class="err hide" role="alert"></p>
+<section class="panel" aria-labelledby="portfolio-title">
+<h1 id="portfolio-title">Your services</h1>
+<p class="note">You can see only the services assigned to this account.</p>
+<div id="switcher-wrap" class="hide">
+<label for="service-switch">Service</label>
+<select id="service-switch"></select>
+</div>
+<div id="portfolio" class="cards"></div>
+<p id="empty-services" class="note hide">No services are assigned to this account.</p>
+</section>
+<p id="missing" class="err hide" role="alert"></p>
+<div id="detail" class="hide">
+<p id="paused-banner" class="panel hide" role="status">Monitoring paused</p>
+<p id="outage-banner" class="outage hide" role="alert"></p>
+<section class="panel banner" id="score-panel" aria-labelledby="service-title">
+<div class="ring-wrap">
+<div id="score-ring"></div>
+<div class="score-num"><span id="score-value">-</span><span class="note"> / 100</span></div>
+<span id="score-band" class="band band-critical">Critical</span>
+</div>
+<div>
+<h2 id="service-title">Service</h2>
+<p><span id="status-pill" class="pill">Unverified</span></p>
+<p id="uptime-banner" class="note"></p>
+<p id="caps-note" class="note"></p>
+<p id="pillars-note" class="note"></p>
+</div>
+</section>
+<section class="panel" aria-labelledby="pillars-title">
+<h2 id="pillars-title">Health pillars</h2>
+<div id="pillars" class="pillars"></div>
+</section>
+<section class="panel" aria-labelledby="metrics-title">
+<h2 id="metrics-title">Service health</h2>
+<div id="metrics" class="metrics"></div>
+</section>
+<section class="panel" aria-labelledby="trends-title">
+<h2 id="trends-title">30-day trends</h2>
+<div id="trends"></div>
+</section>
+<section class="panel" aria-labelledby="security-title">
+<h2 id="security-title">SSL, domain, and security posture</h2>
+<div id="security"></div>
+</section>
+<section class="panel" aria-labelledby="backup-title">
+<h2 id="backup-title">Off-site backups</h2>
+<div id="backup"></div>
+</section>
+<section class="panel" aria-labelledby="journeys-title">
+<h2 id="journeys-title">Customer journeys</h2>
+<div id="journeys" class="journeys"></div>
+</section>
+<section class="panel" aria-labelledby="incidents-title">
+<h2 id="incidents-title">Incidents</h2>
+<div id="incidents"></div>
+</section>
+<section class="panel" aria-labelledby="reports-title">
+<h2 id="reports-title">Monthly reports</h2>
+<div id="reports"></div>
+</section>
+</div>
+</main>
+</div>
+
+<div id="shot-view" class="shot-view hide" role="dialog" aria-modal="true" aria-labelledby="shot-title">
+<div>
+<h2 id="shot-title">Masked journey screenshot</h2>
+<img id="shot-image" alt="">
+<p><button type="button" class="btn sec" id="shot-close">Close screenshot</button></p>
+</div>
+</div>
+
+<script src="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="portal-helpers.js?v=671b25172b"></script>
+<script src="portal.js?v=9ebf3f35d0"></script>
+</body>
+</html>
