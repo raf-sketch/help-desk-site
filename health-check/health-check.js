@@ -393,7 +393,7 @@
     }
 
     function initTurnstile() {
-      if (!renderTurnstile()) setTimeout(initTurnstile, 300);
+      if (!renderTurnstile()) setTimeout(initTurnstile, 50);
     }
 
     function resetTurnstile() {
@@ -490,6 +490,7 @@
       }
       showFieldError("");
       input.value = checked.url;
+      renderTurnstile();
       var token = readTurnstileToken(form);
       if (!token) {
         showError(ERRORS.missing_turnstile);

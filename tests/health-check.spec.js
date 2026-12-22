@@ -172,6 +172,7 @@ async function openPage(page, options) {
   await expect(page.getByRole("heading", { name: "Check your website health in 15 seconds", exact: true })).toBeVisible();
   await expect(page.locator("#ts-health-check")).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => typeof window.turnstile)).toBe("object");
+  await expect(page.locator("#ts-health-check [name='cf-turnstile-response']")).toHaveCount(1);
 }
 
 async function submitUrl(page, url) {
