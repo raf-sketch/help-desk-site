@@ -1040,9 +1040,10 @@ async function loadServiceCheckTemplates(service){
  paintServiceChecks(service);
 }
 async function saveServiceMaintenance(){
- var check, r, saved, i;
+ var check, r, saved, i, targetId, pkg, notes;
  if(!currentService||!canWrite())return;
- check=hd.updateServiceMaintenanceArgs(currentService.id, $("svcmaintpkg").value, $("svcmaintnotes").value);
+ targetId=currentService.id;
+ check=hd.updateServiceMaintenanceArgs(targetId, $("svcmaintpkg").value, $("svcmaintnotes").value);
  if(!check.ok){$("svcmaintmsg").textContent=check.errors[0]; return}
  $("svcmaintsave").disabled=true;
  $("svcmaintmsg").textContent="Saving...";
@@ -1052,20 +1053,32 @@ async function saveServiceMaintenance(){
   p_maintenance_notes:check.p_maintenance_notes
  });
  $("svcmaintsave").disabled=false;
- if(!currentService)return;
- if(r.error){$("svcmaintmsg").textContent=hd.rpcErrorMessage(r.error)||"Could not save maintenance."; return}
+ if(r.error){
+  if(currentService&&currentService.id===targetId)$("svcmaintmsg").textContent=hd.rpcErrorMessage(r.error)||"Could not save maintenance.";
+  return;
+ }
  saved=r.data;
  if(Array.isArray(saved))saved=saved[0];
- currentService.maintenance_package=(saved&&saved.maintenance_package)||check.p_maintenance_package;
- currentService.maintenance_notes=saved&&Object.prototype.hasOwnProperty.call(saved,"maintenance_notes")?saved.maintenance_notes:check.p_maintenance_notes;
+ pkg=(saved&&saved.maintenance_package)||check.p_maintenance_package;
+ notes=saved&&Object.prototype.hasOwnProperty.call(saved,"maintenance_notes")?saved.maintenance_notes:check.p_maintenance_notes;
  for(i=0;i<serviceRows.length;i++){
-  if(serviceRows[i].id===currentService.id){
-   serviceRows[i].maintenance_package=currentService.maintenance_package;
-   serviceRows[i].maintenance_notes=currentService.maintenance_notes;
+  if(serviceRows[i].id===targetId){
+   serviceRows[i].maintenance_package=pkg;
+   serviceRows[i].maintenance_notes=notes;
   }
  }
- paintService(currentService);
- $("svcmaintmsg").textContent="Maintenance saved.";
+ for(i=0;i<(allServices||[]).length;i++){
+  if(allServices[i].id===targetId){
+   allServices[i].maintenance_package=pkg;
+   allServices[i].maintenance_notes=notes;
+  }
+ }
+ if(currentService&&currentService.id===targetId){
+  currentService.maintenance_package=pkg;
+  currentService.maintenance_notes=notes;
+  paintService(currentService);
+  $("svcmaintmsg").textContent="Maintenance saved.";
+ }
 }
 function clearServiceFormError(){
  var banner=$("svcformerr");

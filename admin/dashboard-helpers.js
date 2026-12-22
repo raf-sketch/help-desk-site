@@ -1712,14 +1712,14 @@
   }
 
   function uptimeStatusNote(service, latest) {
-    var status = statusLabel((service && service.health_status) || "unknown");
+    var status = statusLabel((latest && latest.health_status) || (service && service.health_status) || "unknown");
     var http = null;
     var latency = null;
     var parts;
     if (latest && latest.http_status != null && latest.http_status !== "") http = latest.http_status;
     else if (service && service.last_http_status != null && service.last_http_status !== "") http = service.last_http_status;
-    if (latest && latest.latency_ms != null && latest.latency_ms !== "") latency = latest.latency_ms;
-    else if (latest && latest.response_ms != null && latest.response_ms !== "") latency = latest.response_ms;
+    if (latest && latest.response_ms != null && latest.response_ms !== "") latency = latest.response_ms;
+    else if (latest && latest.latency_ms != null && latest.latency_ms !== "") latency = latest.latency_ms;
     else if (service && service.last_latency_ms != null && service.last_latency_ms !== "") latency = service.last_latency_ms;
     parts = [status];
     if (http != null) parts.push("HTTP " + http);
@@ -1755,6 +1755,8 @@
     var sentryState = !slug ? "not_linked" : (paused ? "paused" : "active");
     var sslState = !urlSet ? "not_configured" : (paused ? "paused" : "active");
     var auditState = (src.active === false || pkg === "paused") ? "paused" : "active";
+    var sslWhen = sslState === "not_configured" ? null : lastRun;
+    var sentryStatus = slug ? ("Linked (" + slug + ")") : "-";
     checks.push(serviceCheckRow(
       "uptime",
       "Uptime check",
@@ -1770,15 +1772,15 @@
       "Hourly (Mon-Fri)",
       sentryState,
       null,
-      slug || "Not linked",
-      slug
+      sentryStatus,
+      sentryStatus
     ));
     checks.push(serviceCheckRow(
       "ssl",
       "SSL certificate expiry",
       "Daily",
       sslState,
-      src.ssl_expires_at || null,
+      sslWhen,
       sslStatus,
       sslStatus
     ));
@@ -1788,7 +1790,7 @@
       "Fortnightly (Tue)",
       auditState,
       null,
-      checkStateLabel(auditState),
+      auditState === "active" ? "Scheduled" : "-",
       ""
     ));
     (templates || []).forEach(function (row) {

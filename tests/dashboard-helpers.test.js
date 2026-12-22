@@ -1048,14 +1048,14 @@ test("buildServiceChecks covers packages, paused monitoring, missing links, SSL 
   };
   const checks = [{
     checked_at: "2026-12-22T01:55:00.000Z",
-    health_status: "healthy",
-    http_status: 200,
-    latency_ms: 84
-  }, {
-    checked_at: "2026-12-21T01:00:00.000Z",
     health_status: "degraded",
     http_status: 503,
     response_ms: 1800
+  }, {
+    checked_at: "2026-12-21T01:00:00.000Z",
+    health_status: "healthy",
+    http_status: 200,
+    response_ms: 84
   }];
   const templates = [
     { id: "mt-1", service_id: "svc-1", title: "Weekly SSL check", cadence: "weekly", next_due_at: "2026-12-23T00:00:00.000Z", enabled: true },
@@ -1077,24 +1077,33 @@ test("buildServiceChecks covers packages, paused monitoring, missing links, SSL 
     assert.equal(rows[0].schedule, "Every 5 min");
     assert.equal(rows[0].state, "active");
     assert.equal(rows[0].whenAt, "2026-12-22T01:55:00.000Z");
-    assert.equal(rows[0].status, "Healthy, HTTP 200, 84 ms");
+    assert.equal(rows[0].status, "Degraded, HTTP 503, 1800 ms");
     assert.equal(rows[1].schedule, "Hourly (Mon-Fri)");
     assert.equal(rows[1].state, "active");
-    assert.equal(rows[1].detail, "arke-help");
+    assert.equal(rows[1].whenAt, null);
+    assert.equal(rows[1].status, "Linked (arke-help)");
+    assert.equal(rows[1].detail, "Linked (arke-help)");
     assert.equal(rows[2].schedule, "Daily");
     assert.equal(rows[2].state, "active");
+    assert.equal(rows[2].whenAt, "2026-12-22T01:55:00.000Z");
     assert.equal(rows[2].status, "30 days remaining");
     assert.equal(rows[3].schedule, "Fortnightly (Tue)");
     assert.equal(rows[3].state, "active");
+    assert.equal(rows[3].whenAt, null);
+    assert.equal(rows[3].status, "Scheduled");
     assert.equal(rows[4].schedule, "Weekly");
+    assert.equal(rows[4].whenAt, "2026-12-23T00:00:00.000Z");
     assert.equal(rows[5].schedule, "Fortnightly");
   });
 
   const pausedPkg = hd.buildServiceChecks(Object.assign({}, base, { maintenance_package: "paused" }), checks, templates, now);
   assert.equal(pausedPkg[0].state, "paused");
   assert.equal(pausedPkg[1].state, "paused");
+  assert.equal(pausedPkg[1].status, "Linked (arke-help)");
   assert.equal(pausedPkg[2].state, "paused");
+  assert.equal(pausedPkg[2].whenAt, "2026-12-22T01:55:00.000Z");
   assert.equal(pausedPkg[3].state, "paused");
+  assert.equal(pausedPkg[3].status, "-");
   assert.equal(pausedPkg[4].state, "active");
 
   const pausedMonitor = hd.buildServiceChecks(Object.assign({}, base, { monitoring_paused: true }), checks, [], now);
@@ -1113,16 +1122,24 @@ test("buildServiceChecks covers packages, paused monitoring, missing links, SSL 
   assert.equal(missing[0].whenAt, "2026-12-20T04:00:00.000Z");
   assert.equal(missing[1].state, "not_linked");
   assert.equal(missing[1].stateLabel, "Not linked");
+  assert.equal(missing[1].status, "-");
   assert.equal(missing[2].state, "not_configured");
+  assert.equal(missing[2].whenAt, null);
 
   const expired = hd.buildServiceChecks(Object.assign({}, base, { ssl_expires_at: "2026-12-21T00:00:00.000Z" }), [], [], now);
   assert.equal(expired[2].status, "Expired");
+  assert.equal(expired[2].whenAt, "2026-12-21T01:00:00.000Z");
   const unknown = hd.buildServiceChecks(Object.assign({}, base, { ssl_expires_at: null }), [], [], now);
   assert.equal(unknown[2].status, "Unknown");
   const oneDay = hd.buildServiceChecks(Object.assign({}, base, { ssl_expires_at: "2026-12-23T02:00:00.000Z" }), [], [], now);
   assert.equal(oneDay[2].status, "1 day remaining");
   const inactive = hd.buildServiceChecks(Object.assign({}, base, { active: false }), [], [], now);
   assert.equal(inactive[3].state, "paused");
+  assert.equal(inactive[3].status, "-");
+  const fallback = hd.buildServiceChecks(base, [], [], now);
+  assert.equal(fallback[0].status, "Healthy");
+  assert.equal(fallback[0].whenAt, "2026-12-21T01:00:00.000Z");
+  assert.equal(fallback[2].whenAt, "2026-12-21T01:00:00.000Z");
   assert.equal(hd.cadenceLabel("monthly"), "Monthly");
   assert.equal(hd.cadenceLabel("quarterly"), "Quarterly");
   const copy = hd.buildServiceChecks(base, checks, templates, now).map((row) => [row.name, row.schedule, row.stateLabel, row.status].join(" ")).join(" ");

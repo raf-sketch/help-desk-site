@@ -3496,7 +3496,7 @@ test("service cards and detail show maintenance package, notes and active checks
       service_id: "svc-arke",
       health_status: "healthy",
       http_status: 200,
-      latency_ms: 84,
+      response_ms: 84,
       checked_at: "2026-12-22T01:55:00.000Z"
     }]
   }, null, true, { home: true });
@@ -3516,11 +3516,13 @@ test("service cards and detail show maintenance package, notes and active checks
   await expect(page.locator("#svcchecks")).toContainText("Every 5 min");
   await expect(page.locator("#svcchecks")).toContainText("Sentry error monitoring");
   await expect(page.locator("#svcchecks")).toContainText("Hourly (Mon-Fri)");
-  await expect(page.locator("#svcchecks")).toContainText("arke-help");
+  await expect(page.locator("#svcchecks")).toContainText("Linked (arke-help)");
   await expect(page.locator("#svcchecks")).toContainText("SSL certificate expiry");
   await expect(page.locator("#svcchecks")).toContainText("Daily");
+  await expect(page.locator("#svcchecks tr").filter({ hasText: "SSL certificate expiry" })).toContainText("22 Dec 2026, 11:55 am");
   await expect(page.locator("#svcchecks")).toContainText("Security & maintenance audit");
   await expect(page.locator("#svcchecks")).toContainText("Fortnightly (Tue)");
+  await expect(page.locator("#svcchecks tr").filter({ hasText: "Security & maintenance audit" })).toContainText("Scheduled");
   await expect(page.locator("#svcchecks")).toContainText("Weekly SSL check");
   await expect(page.locator("#svcchecks")).toContainText("Fortnightly review");
   await expect(page.locator("#svcchecks")).not.toContainText("Disabled backup");
