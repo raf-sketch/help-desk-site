@@ -9,9 +9,9 @@
 <style>html{display:none}</style>
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/admin.css?v=4cd0176003" as="style">
+<link rel="preload" href="/assets/admin.css?v=c81b0bc5b8" as="style">
 <link rel="preload" href="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" as="script">
-<link rel="stylesheet" href="/assets/admin.css?v=4cd0176003">
+<link rel="stylesheet" href="/assets/admin.css?v=c81b0bc5b8">
 <script src="frame-guard.js?v=4c25305c99"></script>
 <script src="/assets/sentry-config.js?v=9e34349f6e"></script>
 <script src="/assets/sentry-reporter.js?v=83886cc880"></script>
@@ -169,6 +169,23 @@
 <p class="sub" id="svcsub"></p>
 <div id="svcbadges"></div>
 <dl class="kv" id="svcmeta"></dl>
+<div id="svcmaint" class="hform">
+<h2 class="sh" id="svcmaint-title">Maintenance Package & Checks</h2>
+<div id="svcmaintbadge"></div>
+<div id="svcmaintedit" data-write>
+<div class="formgrid">
+<div><label for="svcmaintpkg">Maintenance package</label>
+<select id="svcmaintpkg"><option value="full_monitoring">Full Monitoring</option><option value="uptime_only">Uptime Only</option><option value="paused">Paused</option><option value="client_managed">Client-Managed</option></select></div>
+<div class="wide"><label for="svcmaintnotes">Maintenance notes</label><textarea id="svcmaintnotes" rows="4" maxlength="4000" placeholder="Runbook and package notes for this service."></textarea></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="svcmaintsave">Save maintenance</button><span id="svcmaintmsg" class="note" role="status"></span></div>
+</div>
+<div id="svcmaintread" class="hide">
+<p class="note" id="svcmaintnotesread">No maintenance notes.</p>
+</div>
+<h3 class="sh">Active Checks & Schedule</h3>
+<div class="tw"><table class="fit" id="svccheckstable"><thead><tr><th>Check</th><th>Schedule</th><th>State</th><th>Last run / next due</th><th>Status</th></tr></thead><tbody id="svcchecks"></tbody></table></div>
+</div>
 <div id="healthform" class="hform" data-write>
 <h3>Health check</h3>
 <div class="formgrid">
@@ -560,12 +577,12 @@
 </div>
 <div id="toast" class="toast hide" role="status"></div>
 <script src="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-<script src="dashboard-helpers.js?v=61122a64f4"></script>
+<script src="dashboard-helpers.js?v=2357adf0cf"></script>
 <script src="mission-graph.js?v=6ca0363c77"></script>
 <script src="mission-canvas.js?v=cece024829"></script>
 <script src="mission-wallboard.js?v=35d16e7134"></script>
 <script src="mission-flow.js?v=8187f7b628"></script>
-<script src="dashboard.js?v=086349b2ea"></script>
+<script src="dashboard.js?v=04321ddb45"></script>
 
 </body>
 </html>

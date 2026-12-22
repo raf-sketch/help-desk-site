@@ -995,3 +995,154 @@ test("default tab, allowed tabs and fallbacks follow the staff role", () => {
   assert.equal(copy.includes("\u2014"), false);
   assert.equal(copy.includes("\u2013"), false);
 });
+
+test("maintenance package labels, options and update arguments", () => {
+  assert.equal(hd.maintenancePackageLabel("full_monitoring"), "Full Monitoring");
+  assert.equal(hd.maintenancePackageLabel("uptime_only"), "Uptime Only");
+  assert.equal(hd.maintenancePackageLabel("paused"), "Paused");
+  assert.equal(hd.maintenancePackageLabel("client_managed"), "Client-Managed");
+  assert.equal(hd.maintenancePackageLabel(""), "Full Monitoring");
+  assert.deepEqual(hd.maintenancePackageOptions().map((row) => [row.value, row.label]), [
+    ["full_monitoring", "Full Monitoring"],
+    ["uptime_only", "Uptime Only"],
+    ["paused", "Paused"],
+    ["client_managed", "Client-Managed"]
+  ]);
+  assert.equal(hd.canEditServiceMaintenance("owner"), true);
+  assert.equal(hd.canEditServiceMaintenance("agent"), true);
+  assert.equal(hd.canEditServiceMaintenance("viewer"), false);
+  const saved = hd.updateServiceMaintenanceArgs("svc-1", "uptime_only", "  Check the login path.  ");
+  assert.equal(saved.ok, true);
+  assert.deepEqual({
+    p_service_id: saved.p_service_id,
+    p_maintenance_package: saved.p_maintenance_package,
+    p_maintenance_notes: saved.p_maintenance_notes
+  }, {
+    p_service_id: "svc-1",
+    p_maintenance_package: "uptime_only",
+    p_maintenance_notes: "Check the login path."
+  });
+  assert.equal(hd.updateServiceMaintenanceArgs("svc-1", "paused", "   ").p_maintenance_notes, null);
+  const clamped = hd.updateServiceMaintenanceArgs("svc-1", "full_monitoring", "n".repeat(4001));
+  assert.equal(clamped.ok, true);
+  assert.equal(clamped.p_maintenance_notes.length, 4000);
+  assert.equal(hd.updateServiceMaintenanceArgs("svc-1", "gold", "notes").ok, false);
+  assert.equal(hd.updateServiceMaintenanceArgs("", "full_monitoring", "notes").ok, false);
+  const labels = hd.maintenancePackageOptions().map((row) => row.label).join(" ");
+  assert.equal(labels.includes("\u2014"), false);
+  assert.equal(labels.includes("\u2013"), false);
+});
+
+test("buildServiceChecks covers packages, paused monitoring, missing links, SSL and templates", () => {
+  const now = Date.parse("2026-12-22T02:00:00.000Z");
+  const base = {
+    id: "svc-1",
+    live_url: "https://arkehelp.com",
+    sentry_project_slug: "arke-help",
+    monitoring_paused: false,
+    active: true,
+    health_status: "healthy",
+    last_health_check_at: "2026-12-21T01:00:00.000Z",
+    ssl_expires_at: "2027-01-21T02:00:00.000Z",
+    maintenance_package: "full_monitoring"
+  };
+  const checks = [{
+    checked_at: "2026-12-22T01:55:00.000Z",
+    health_status: "degraded",
+    http_status: 503,
+    response_ms: 1800
+  }, {
+    checked_at: "2026-12-21T01:00:00.000Z",
+    health_status: "healthy",
+    http_status: 200,
+    response_ms: 84
+  }];
+  const templates = [
+    { id: "mt-1", service_id: "svc-1", title: "Weekly SSL check", cadence: "weekly", next_due_at: "2026-12-23T00:00:00.000Z", enabled: true },
+    { id: "mt-2", service_id: "svc-1", title: "Disabled backup", cadence: "monthly", next_due_at: "2026-12-24T00:00:00.000Z", enabled: false },
+    { id: "mt-3", service_id: "svc-2", title: "Other service", cadence: "quarterly", next_due_at: "2026-12-25T00:00:00.000Z", enabled: true },
+    { id: "mt-4", service_id: "svc-1", title: "Fortnightly review", cadence: "fortnightly", next_due_at: "2026-12-29T00:00:00.000Z", enabled: true }
+  ];
+
+  ["full_monitoring", "uptime_only", "client_managed"].forEach((pkg) => {
+    const rows = hd.buildServiceChecks(Object.assign({}, base, { maintenance_package: pkg }), checks, templates, now);
+    assert.deepEqual(rows.map((row) => row.name), [
+      "Uptime check",
+      "Sentry error monitoring",
+      "SSL certificate expiry",
+      "Security & maintenance audit",
+      "Weekly SSL check",
+      "Fortnightly review"
+    ]);
+    assert.equal(rows[0].schedule, "Every 5 min");
+    assert.equal(rows[0].state, "active");
+    assert.equal(rows[0].whenAt, "2026-12-22T01:55:00.000Z");
+    assert.equal(rows[0].status, "Degraded, HTTP 503, 1800 ms");
+    assert.equal(rows[1].schedule, "Hourly (Mon-Fri)");
+    assert.equal(rows[1].state, "active");
+    assert.equal(rows[1].whenAt, null);
+    assert.equal(rows[1].status, "Linked (arke-help)");
+    assert.equal(rows[1].detail, "Linked (arke-help)");
+    assert.equal(rows[2].schedule, "Daily");
+    assert.equal(rows[2].state, "active");
+    assert.equal(rows[2].whenAt, "2026-12-22T01:55:00.000Z");
+    assert.equal(rows[2].status, "30 days remaining");
+    assert.equal(rows[3].schedule, "Fortnightly (Tue)");
+    assert.equal(rows[3].state, "active");
+    assert.equal(rows[3].whenAt, null);
+    assert.equal(rows[3].status, "Scheduled");
+    assert.equal(rows[4].schedule, "Weekly");
+    assert.equal(rows[4].whenAt, "2026-12-23T00:00:00.000Z");
+    assert.equal(rows[5].schedule, "Fortnightly");
+  });
+
+  const pausedPkg = hd.buildServiceChecks(Object.assign({}, base, { maintenance_package: "paused" }), checks, templates, now);
+  assert.equal(pausedPkg[0].state, "paused");
+  assert.equal(pausedPkg[1].state, "paused");
+  assert.equal(pausedPkg[1].status, "Linked (arke-help)");
+  assert.equal(pausedPkg[2].state, "paused");
+  assert.equal(pausedPkg[2].whenAt, "2026-12-22T01:55:00.000Z");
+  assert.equal(pausedPkg[3].state, "paused");
+  assert.equal(pausedPkg[3].status, "-");
+  assert.equal(pausedPkg[4].state, "active");
+
+  const pausedMonitor = hd.buildServiceChecks(Object.assign({}, base, { monitoring_paused: true }), checks, [], now);
+  assert.equal(pausedMonitor[0].state, "paused");
+  assert.equal(pausedMonitor[1].state, "paused");
+  assert.equal(pausedMonitor[2].state, "paused");
+  assert.equal(pausedMonitor[3].state, "active");
+
+  const missing = hd.buildServiceChecks(Object.assign({}, base, {
+    live_url: "",
+    sentry_project_slug: null,
+    last_health_check_at: "2026-12-20T04:00:00.000Z"
+  }), [], [], now);
+  assert.equal(missing[0].state, "not_configured");
+  assert.equal(missing[0].stateLabel, "Not configured");
+  assert.equal(missing[0].whenAt, "2026-12-20T04:00:00.000Z");
+  assert.equal(missing[1].state, "not_linked");
+  assert.equal(missing[1].stateLabel, "Not linked");
+  assert.equal(missing[1].status, "-");
+  assert.equal(missing[2].state, "not_configured");
+  assert.equal(missing[2].whenAt, null);
+
+  const expired = hd.buildServiceChecks(Object.assign({}, base, { ssl_expires_at: "2026-12-21T00:00:00.000Z" }), [], [], now);
+  assert.equal(expired[2].status, "Expired");
+  assert.equal(expired[2].whenAt, "2026-12-21T01:00:00.000Z");
+  const unknown = hd.buildServiceChecks(Object.assign({}, base, { ssl_expires_at: null }), [], [], now);
+  assert.equal(unknown[2].status, "Unknown");
+  const oneDay = hd.buildServiceChecks(Object.assign({}, base, { ssl_expires_at: "2026-12-23T02:00:00.000Z" }), [], [], now);
+  assert.equal(oneDay[2].status, "1 day remaining");
+  const inactive = hd.buildServiceChecks(Object.assign({}, base, { active: false }), [], [], now);
+  assert.equal(inactive[3].state, "paused");
+  assert.equal(inactive[3].status, "-");
+  const fallback = hd.buildServiceChecks(base, [], [], now);
+  assert.equal(fallback[0].status, "Healthy");
+  assert.equal(fallback[0].whenAt, "2026-12-21T01:00:00.000Z");
+  assert.equal(fallback[2].whenAt, "2026-12-21T01:00:00.000Z");
+  assert.equal(hd.cadenceLabel("monthly"), "Monthly");
+  assert.equal(hd.cadenceLabel("quarterly"), "Quarterly");
+  const copy = hd.buildServiceChecks(base, checks, templates, now).map((row) => [row.name, row.schedule, row.stateLabel, row.status].join(" ")).join(" ");
+  assert.equal(copy.includes("\u2014"), false);
+  assert.equal(copy.includes("\u2013"), false);
+});

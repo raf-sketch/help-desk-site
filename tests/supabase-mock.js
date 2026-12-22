@@ -748,6 +748,24 @@
       if (!detail) return result(null, { message: "not_found", code: "P0002" });
       return result(Object.assign({}, detail));
     }
+    if (name === "staff_update_service_maintenance") {
+      var packages = ["full_monitoring", "uptime_only", "paused", "client_managed"];
+      if (currentRole(m) === "viewer") return forbidden();
+      if (!serviceVisible(m, args.p_service_id)) return forbidden();
+      if (packages.indexOf(args.p_maintenance_package) < 0) return result(null, { message: "invalid_package", code: "22023" });
+      if (args.p_maintenance_notes != null && String(args.p_maintenance_notes).length > 4000) return result(null, { message: "invalid_notes", code: "22023" });
+      var maintained = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0];
+      if (!maintained) return result(null, { message: "not_found", code: "P0002" });
+      maintained.maintenance_package = args.p_maintenance_package;
+      maintained.maintenance_notes = args.p_maintenance_notes == null || String(args.p_maintenance_notes).trim() === "" ? null : String(args.p_maintenance_notes);
+      maintained.updated_at = "2026-12-22T08:00:00.000Z";
+      return result({
+        id: maintained.id,
+        maintenance_package: maintained.maintenance_package,
+        maintenance_notes: maintained.maintenance_notes,
+        updated_at: maintained.updated_at
+      });
+    }
     if (name === "staff_upsert_service") {
       if (!isOwner(m)) return forbidden();
       var slug = args.p_sentry_project_slug == null ? "" : String(args.p_sentry_project_slug).trim();

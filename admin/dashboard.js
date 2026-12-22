@@ -8,6 +8,7 @@ var me=null,tickets=[],staff=[],siteBots={},current=null,existingDraft=null,LIMI
 var missionModel=null,missionBrain=null,missionFilter="all",missionPoll=null,missionChannel=null,missionLive=false,missionMotionWanted=true,missionSelectedId="",missionSeq=0,missionTimers=[];
 var missionView="brain",wallFilter="all",wallQuery="";
 var serviceRows=[],allServices=[],currentService=null,serviceTab="tickets",editingService=null,serviceEditorPreviousSlug="",svcFocus=null,workItems=[],editingWork=null,draftChecklist=[],releaseRows=[],editingRelease=null,releaseChecks=[],maintRows=[],editingMaint=null,maintChecks=[];
+var serviceHealthRows=[],serviceCheckTemplates=[];
 var ticketOffset=0,ticketTotal=0,workOffset=0,workTotal=0,projectRows=[],editingProject=null,pendingProject=null,failedLoads={};
 function when(v){return hd.formatBrisbane(v)}
 function show(id){["loading","login","denied","app"].forEach(function(x){$(x).classList.toggle("hide",x!==id)})}
@@ -66,9 +67,10 @@ async function boot(){
  if(!canWrite()){
   $("draftbox").classList.add("hide");$("statusbox").classList.add("hide");$("assignbox").classList.add("hide");$("hform").classList.add("hide");
   document.querySelectorAll("[data-write]").forEach(function(node){node.classList.add("hide")});
-  ["svcpause","svcslug","svccode","svcname","svctype","svcbot","svcsave","svcnew","svceditopen"].forEach(function(id){
+  ["svcpause","svcslug","svccode","svcname","svctype","svcbot","svcsave","svcnew","svceditopen","svcmaintpkg","svcmaintnotes","svcmaintsave"].forEach(function(id){
    var node=$(id); if(node)node.disabled=true;
   });
+  if($("svcmaintread"))$("svcmaintread").classList.remove("hide");
  }
  loadOverview();loadCounts();loadStaff();loadSites();loadServiceChoices();loadServiceView();loadTickets().then(function(ok){if(ok)openLinkedTicket()});subscribeLive();refreshJobsBadge();
  var startTab=hd.resolveDashboardTab(me.role, mg.viewFromSearch(location.search));
@@ -888,6 +890,7 @@ function serviceTile(row){
  top.appendChild(el("span", row.code||"", "note"));
  top.appendChild(el("span", hd.statusLabel(row.health_status||"unknown"), "badge "+hd.healthClass(row.health_status)));
  card.appendChild(top);
+ card.appendChild(el("span", hd.maintenancePackageLabel(row.maintenance_package), "badge "+hd.maintenancePackageClass(row.maintenance_package)));
  card.appendChild(el("div", "Owner bot: "+(row.owner_bot||"-"), "note"));
  var dl=document.createElement("dl"); dl.className="metrics";
  [["Open tickets", hd.asCount(row.open_tickets)],["Open work items", hd.asCount(row.open_work_items)],["Active bot handoffs", hd.asCount(row.active_handoffs)],["Pending approvals", hd.asCount(row.pending_approvals)],["Overdue maintenance", hd.asCount(row.overdue_maintenance)],["Last release", hd.lastReleaseLabel(row)]].forEach(function(pair){
@@ -917,6 +920,7 @@ function addMeta(dl, label, value, asLink){
 }
 async function openService(row){
  currentService=row; serviceTab="tickets"; view="service";
+ serviceHealthRows=[]; serviceCheckTemplates=[];
  markNav("services"); reveal("v-service");
  paintService(row);
  ticketOffset=0;
@@ -924,6 +928,7 @@ async function openService(row){
  if(currentService!==row)return;
  await loadTickets({silent:true});
  loadHealthHistory(row);
+ loadServiceCheckTemplates(row);
  if(currentService!==row)return;
  loadServicePanels();
 }
@@ -943,7 +948,10 @@ function paintService(row){
  badges.appendChild(el("span", hd.statusLabel(row.health_status||"unknown"), "badge "+hd.healthClass(row.health_status)));
  badges.appendChild(document.createTextNode(" "));
  badges.appendChild(el("span", hd.serviceTypeLabel(row.service_type), "badge b-closed"));
+ badges.appendChild(document.createTextNode(" "));
+ badges.appendChild(el("span", hd.maintenancePackageLabel(row.maintenance_package), "badge "+hd.maintenancePackageClass(row.maintenance_package)));
  paintMonitorBadges(badges, row);
+ paintServiceMaintenance(row);
  paintExpiry(badges, "SSL", row.ssl_expires_at);
  paintExpiry(badges, "Domain", row.domain_expires_at);
  var dl=$("svcmeta"); dl.textContent="";
@@ -983,6 +991,94 @@ function paintMonitorBadges(parent, row){
  if(hd.monitoringPaused(row))parent.appendChild(el("span","Monitoring paused","badge b-paused"));
  var sentry=hd.sentryPillText(row);
  if(sentry)parent.appendChild(el("span",sentry,"pill sentry"));
+}
+function paintServiceMaintenance(row){
+ var pkg, notes, badgeBox, readBox;
+ if(!row)return;
+ pkg=hd.maintenancePackage(row.maintenance_package);
+ notes=row.maintenance_notes==null?"":String(row.maintenance_notes);
+ badgeBox=$("svcmaintbadge");
+ if(badgeBox){
+  badgeBox.textContent="";
+  badgeBox.appendChild(el("span", hd.maintenancePackageLabel(pkg), "badge "+hd.maintenancePackageClass(pkg)));
+ }
+ if(canWrite()){
+  if($("svcmaintpkg"))$("svcmaintpkg").value=pkg;
+  if($("svcmaintnotes"))$("svcmaintnotes").value=notes;
+ }else{
+  readBox=$("svcmaintnotesread");
+  if($("svcmaintread"))$("svcmaintread").classList.remove("hide");
+  if(readBox)readBox.textContent=notes.trim()?notes:"No maintenance notes.";
+ }
+ paintServiceChecks(row);
+}
+function paintServiceChecks(row){
+ var body=$("svcchecks");
+ var checks, i, item, tr, state;
+ if(!body||!row)return;
+ body.textContent="";
+ checks=hd.buildServiceChecks(row, serviceHealthRows, serviceCheckTemplates, Date.now());
+ for(i=0;i<checks.length;i++){
+  item=checks[i];
+  tr=document.createElement("tr");
+  tr.appendChild(el("td", item.name));
+  tr.appendChild(el("td", item.schedule));
+  state=el("td");
+  state.appendChild(el("span", item.stateLabel, "pill check-"+item.state));
+  tr.appendChild(state);
+  tr.appendChild(el("td", item.whenLabel, "note"));
+  tr.appendChild(el("td", item.status||"-"));
+  body.appendChild(tr);
+ }
+}
+async function loadServiceCheckTemplates(service){
+ var r;
+ if(!service)return;
+ r=await sb.rpc("staff_list_maintenance_templates", {p_service_id:service.id});
+ if(currentService!==service)return;
+ serviceCheckTemplates=r.error?[]:(r.data||[]);
+ paintServiceChecks(service);
+}
+async function saveServiceMaintenance(){
+ var check, r, saved, i, targetId, pkg, notes;
+ if(!currentService||!canWrite())return;
+ targetId=currentService.id;
+ check=hd.updateServiceMaintenanceArgs(targetId, $("svcmaintpkg").value, $("svcmaintnotes").value);
+ if(!check.ok){$("svcmaintmsg").textContent=check.errors[0]; return}
+ $("svcmaintsave").disabled=true;
+ $("svcmaintmsg").textContent="Saving...";
+ r=await sb.rpc("staff_update_service_maintenance", {
+  p_service_id:check.p_service_id,
+  p_maintenance_package:check.p_maintenance_package,
+  p_maintenance_notes:check.p_maintenance_notes
+ });
+ $("svcmaintsave").disabled=false;
+ if(r.error){
+  if(currentService&&currentService.id===targetId)$("svcmaintmsg").textContent=hd.rpcErrorMessage(r.error)||"Could not save maintenance.";
+  return;
+ }
+ saved=r.data;
+ if(Array.isArray(saved))saved=saved[0];
+ pkg=(saved&&saved.maintenance_package)||check.p_maintenance_package;
+ notes=saved&&Object.prototype.hasOwnProperty.call(saved,"maintenance_notes")?saved.maintenance_notes:check.p_maintenance_notes;
+ for(i=0;i<serviceRows.length;i++){
+  if(serviceRows[i].id===targetId){
+   serviceRows[i].maintenance_package=pkg;
+   serviceRows[i].maintenance_notes=notes;
+  }
+ }
+ for(i=0;i<(allServices||[]).length;i++){
+  if(allServices[i].id===targetId){
+   allServices[i].maintenance_package=pkg;
+   allServices[i].maintenance_notes=notes;
+  }
+ }
+ if(currentService&&currentService.id===targetId){
+  currentService.maintenance_package=pkg;
+  currentService.maintenance_notes=notes;
+  paintService(currentService);
+  $("svcmaintmsg").textContent="Maintenance saved.";
+ }
 }
 function clearServiceFormError(){
  var banner=$("svcformerr");
@@ -1097,8 +1193,10 @@ async function loadHealthHistory(service){
  box.appendChild(el("h3","Health history","sh"));
  var r=await sb.rpc("staff_list_service_health_checks", hd.listHealthChecksArgs(service.id, 20));
  if(currentService!==service)return;
- if(r.error){box.appendChild(el("p","Could not load health history.","note")); return}
+ if(r.error){box.appendChild(el("p","Could not load health history.","note")); serviceHealthRows=[]; paintServiceChecks(service); return}
  var rows=r.data||[];
+ serviceHealthRows=rows;
+ paintServiceChecks(service);
  if(!rows.length){box.appendChild(el("p","No health checks yet.","note")); return}
  var table=document.createElement("table"); table.className="fit";
  var body=document.createElement("tbody");
@@ -2497,6 +2595,9 @@ function bindPhase1(){
  $("svcclear").addEventListener("click", function(){$("fsvctype").value=""; $("fneed").checked=false; loadServiceView()});
  $("svcback").addEventListener("click", function(){currentService=null; setView("services")});
  $("hvsave").addEventListener("click", saveHealth);
+ if($("svcmaintsave"))$("svcmaintsave").addEventListener("click", saveServiceMaintenance);
+ if($("svcmaintpkg"))$("svcmaintpkg").addEventListener("change", function(){if($("svcmaintmsg"))$("svcmaintmsg").textContent=""});
+ if($("svcmaintnotes"))$("svcmaintnotes").addEventListener("input", function(){if($("svcmaintmsg"))$("svcmaintmsg").textContent=""});
  document.querySelectorAll("#v-service .tabs button").forEach(function(b){b.addEventListener("click", function(){serviceTab=b.dataset.stab; loadServicePanels()})});
  ["wfservice","wfstatus","wfkind","wfassign"].forEach(function(id){$(id).addEventListener("change", function(){if(view==="work"){workOffset=0;loadWorkItems()}})});
  $("wclear").addEventListener("click", function(){workOffset=0;$("wfservice").value=""; $("wfstatus").value=""; $("wfkind").value=""; $("wfassign").value=""; if($("wq"))$("wq").value=""; loadWorkItems()});
