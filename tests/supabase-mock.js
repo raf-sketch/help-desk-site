@@ -19,6 +19,7 @@
     }
     else if (state.table === "client_service_access") {
       if (!m.portalReady) return result(null, { message: "Could not find the table public.client_service_access", code: "42P01" });
+      if (m.failClientAccess) return result(null, { message: "client_service_access unavailable", code: "57014" });
       rows = (m.clientAccess || []).slice();
     }
     else if (state.table === "ticket_attachments") {

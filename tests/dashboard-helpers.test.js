@@ -1293,9 +1293,12 @@ test("sites and flows status, provider, filters, score and attention queue", () 
   assert.equal(hd.siteFlowStatus(paused), "paused");
   assert.equal(hd.siteFlowStatus(clientManaged), "client_managed");
   assert.equal(hd.siteProvider(down), "lovable");
-  assert.equal(hd.siteProvider(clientManaged), "cloudflare");
+  assert.equal(hd.siteProvider(clientManaged), "ionos");
   assert.equal(hd.siteProvider({ dns_host: "ventraip.com.au" }), "ventraip");
   assert.equal(hd.siteProvider({ dns_host: "arkehelp.com" }), "other");
+  assert.equal(hd.siteProvider({ hosting_provider: "IONOS", name: "Cloudflare marketing site", dns_host: "cloudflare" }), "ionos");
+  assert.equal(hd.siteProvider({ dns_host: "ionos", name: "DNS and domains (IONOS, Name.com, Cloudflare, GoDaddy)" }), "ionos");
+  assert.equal(hd.siteProvider({ name: "Cloudflare edge" }), "cloudflare");
 
   const score = hd.siteHealthScore(healthy, { latencyMs: 120, journeys: [{ service_id: "svc-help", last_status: "passed" }] }, now);
   assert.equal(score.score, 100);
@@ -1346,4 +1349,18 @@ test("sites and flows status, provider, filters, score and attention queue", () 
   assert.equal(hd.rpcMissing({ code: "PGRST202", message: "Could not find the function" }), true);
   assert.match(hd.pauseMonitoringConfirm("Aliquot"), /Pause uptime monitoring for Aliquot/);
   assert.equal(hd.backupAgeLabel({ last_backup_status: "success", last_backup_at: "2026-12-22T00:00:00.000Z" }, now), "Success, 2 hours ago");
+
+  const accountPaused = { monitoring_paused: false, account_status: "paused", maintenance_package: "full_monitoring" };
+  const monitorPaused = { monitoring_paused: true, account_status: "active", maintenance_package: "full_monitoring" };
+  const packagePaused = { monitoring_paused: false, account_status: "active", maintenance_package: "paused" };
+  assert.equal(hd.siteMonitoringControl(accountPaused, "owner").actionable, false);
+  assert.match(hd.siteMonitoringControl(accountPaused, "owner").note, /account level/);
+  assert.equal(hd.siteMonitoringControl(clientManaged, "owner").actionable, false);
+  assert.match(hd.siteMonitoringControl(clientManaged, "agent").note, /client-managed/);
+  assert.equal(hd.siteMonitoringControl(monitorPaused, "agent").actionable, false);
+  assert.match(hd.siteMonitoringControl(monitorPaused, "agent").note, /Only an owner can resume/);
+  assert.equal(hd.siteMonitoringControl(monitorPaused, "owner").actionable, true);
+  assert.equal(hd.siteMonitoringControl(packagePaused, "agent").actionable, true);
+  assert.deepEqual(hd.resumeMonitoringPlan(packagePaused), { monitoringPaused: false, restorePackage: "full_monitoring" });
+  assert.deepEqual(hd.resumeMonitoringPlan(monitorPaused), { monitoringPaused: false, restorePackage: null });
 });

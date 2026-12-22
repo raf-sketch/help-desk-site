@@ -1985,17 +1985,65 @@
     return SITE_FLOW_STATUS_LABELS[key] || "Unknown";
   }
 
-  function siteProvider(row) {
-    var src = row || {};
-    var blob = [src.dns_host, src.name, src.live_url, src.repo_url, src.lovable_project_id, src.hosting_provider, src.platform, src.provider]
-      .map(function (part) { return String(part == null ? "" : part); })
-      .join(" ")
-      .toLowerCase();
-    if (src.lovable_project_id || blob.indexOf("lovable") >= 0) return "lovable";
+  function providerFromText(value) {
+    var blob = String(value == null ? "" : value).toLowerCase();
+    if (!blob) return "";
+    if (blob.indexOf("lovable") >= 0) return "lovable";
     if (blob.indexOf("cloudflare") >= 0) return "cloudflare";
     if (blob.indexOf("ionos") >= 0) return "ionos";
     if (blob.indexOf("ventraip") >= 0) return "ventraip";
-    return "other";
+    return "";
+  }
+
+  function siteProvider(row) {
+    var src = row || {};
+    var structured = providerFromText(src.hosting_provider) || providerFromText(src.platform) || providerFromText(src.provider) || providerFromText(src.dns_host);
+    if (structured) return structured;
+    if (src.lovable_project_id) return "lovable";
+    return providerFromText([src.name, src.live_url, src.repo_url].join(" ")) || "other";
+  }
+
+  function accountLevelMonitoringNote(row) {
+    var status = accountStatus(row && row.account_status);
+    if (status === "paused") return "This site is paused at the account level. The monitoring toggle cannot resume it.";
+    if (status === "client_managed") return "This account is client-managed. The monitoring toggle cannot resume it.";
+    return "";
+  }
+
+  function siteMonitoringControl(row, role) {
+    var src = row || {};
+    var paused = monitoringPaused(src) || maintenancePackage(src.maintenance_package) === "paused" || accountStatus(src.account_status) === "paused";
+    var accountNote = accountLevelMonitoringNote(src);
+    if (accountNote) {
+      return {
+        paused: true,
+        actionable: false,
+        label: "Resume monitoring",
+        note: accountNote
+      };
+    }
+    if (paused && monitoringPaused(src) && role !== "owner") {
+      return {
+        paused: true,
+        actionable: false,
+        label: "Resume monitoring",
+        note: "Monitoring is paused. Only an owner can resume it."
+      };
+    }
+    return {
+      paused: paused,
+      actionable: true,
+      label: paused ? "Resume monitoring" : "Pause monitoring",
+      note: ""
+    };
+  }
+
+  function resumeMonitoringPlan(row) {
+    var src = row || {};
+    return {
+      monitoringPaused: false,
+      restorePackage: maintenancePackage(src.maintenance_package) === "paused" ? "full_monitoring" : null
+    };
   }
 
   function siteProviderLabel(value) {
@@ -2589,6 +2637,9 @@
     siteFlowStatusLabel: siteFlowStatusLabel,
     siteProvider: siteProvider,
     siteProviderLabel: siteProviderLabel,
+    accountLevelMonitoringNote: accountLevelMonitoringNote,
+    siteMonitoringControl: siteMonitoringControl,
+    resumeMonitoringPlan: resumeMonitoringPlan,
     siteHealthScore: siteHealthScore,
     healthScoreBand: healthScoreBand,
     healthScoreBandLabel: healthScoreBandLabel,

@@ -1051,14 +1051,16 @@ function paintFlowControls(row){
  var paused, pauseBtn, checkBtn, ticketBtn, workBtn, refreshBtn;
  if(!box||!row)return;
  box.textContent="";
- paused=hd.monitoringPaused(row)||hd.siteFlowStatus(row)==="paused";
+ var control=hd.siteMonitoringControl(row, me&&me.role);
+ paused=control.paused;
  if(canWrite()){
-  pauseBtn=el("button", paused?"Resume monitoring":"Pause monitoring", "btn sec");
+  pauseBtn=el("button", control.label, "btn sec");
   pauseBtn.type="button";
-  pauseBtn.disabled=siteFlowBusy;
-  pauseBtn.addEventListener("click", function(){toggleSiteMonitoring(row)});
+  pauseBtn.disabled=siteFlowBusy||control.actionable!==true;
+  if(control.actionable===true)pauseBtn.addEventListener("click", function(){toggleSiteMonitoring(row)});
   box.appendChild(pauseBtn);
-  checkBtn=el("button", "Run check", "btn");
+  if(control.note)box.appendChild(el("p", control.note, "note"));
+  checkBtn=el("button", "Log manual check", "btn");
   checkBtn.type="button";
   checkBtn.addEventListener("click", function(){runSiteCheck(row)});
   box.appendChild(checkBtn);
@@ -1172,6 +1174,7 @@ function paintDrawerPortal(row){
  }
  if(sitePortalState==="error"){
   box.appendChild(el("p", "Could not load client portal access.", "note"));
+  return;
  }
  list=el("div", null, "portal-list");
  (sitePortalClients||[]).forEach(function(client){
@@ -1198,7 +1201,7 @@ function paintDrawerPortal(row){
  form.appendChild(email);
  form.appendChild(el("label", "Display name")).setAttribute("for","portalname");
  form.appendChild(name);
- invite=el("button", "Send portal invite", "btn");
+ invite=el("button", "Create portal invite", "btn");
  invite.type="button";
  invite.addEventListener("click", function(){invitePortalClient(row)});
  form.appendChild(invite);
@@ -1311,22 +1314,36 @@ function jumpSiteWork(row){
  loadWorkItems();
 }
 async function toggleSiteMonitoring(row){
- var paused, ok, r, nextPaused, pkg;
+ var control, paused, ok, r, nextPaused, pkg, plan;
  if(!row||!canWrite()||siteFlowBusy)return;
- paused=hd.monitoringPaused(row)||hd.siteFlowStatus(row)==="paused";
+ control=hd.siteMonitoringControl(row, me&&me.role);
+ if(control.actionable!==true){
+  setFlowMessage(control.note||"Monitoring cannot be changed from this toggle.");
+  paintFlowControls(row);
+  return;
+ }
+ paused=control.paused;
  ok=confirm(paused?hd.resumeMonitoringConfirm(row.name||row.code):hd.pauseMonitoringConfirm(row.name||row.code));
  if(!ok){setFlowMessage("Monitoring was not changed."); return}
  siteFlowBusy=true;
  setFlowMessage(paused?"Resuming monitoring...":"Pausing monitoring...");
  paintFlowControls(row);
  nextPaused=!paused;
+ plan=paused?hd.resumeMonitoringPlan(row):{monitoringPaused:true, restorePackage:null};
  if(canCatalog()){
   r=await sb.rpc("staff_upsert_service", hd.upsertServiceArgs({
    id:row.id,
-   monitoringPaused:nextPaused,
+   monitoringPaused:plan.monitoringPaused,
    sentryProjectSlug:row.sentry_project_slug||null,
    previousSentrySlug:row.sentry_project_slug||""
   }));
+  if(!r.error&&paused&&plan.restorePackage){
+   r=await sb.rpc("staff_update_service_maintenance", {
+    p_service_id:row.id,
+    p_maintenance_package:plan.restorePackage,
+    p_maintenance_notes:row.maintenance_notes||null
+   });
+  }
  }else{
   pkg=nextPaused?"paused":(row.maintenance_package==="paused"?"full_monitoring":hd.maintenancePackage(row.maintenance_package));
   r=await sb.rpc("staff_update_service_maintenance", {
@@ -1342,6 +1359,7 @@ async function toggleSiteMonitoring(row){
   return;
  }
  row.monitoring_paused=nextPaused;
+ if(paused&&plan.restorePackage)row.maintenance_package=plan.restorePackage;
  if(!canCatalog())row.maintenance_package=nextPaused?"paused":(row.maintenance_package==="paused"?"full_monitoring":row.maintenance_package);
  if(currentService&&currentService.id===row.id)paintService(row);
  await loadServiceView();
@@ -1395,8 +1413,8 @@ async function loadDrawerPortal(row){
  access=await sb.from("client_service_access").select("client_user_id,service_id,revoked_at").eq("service_id", row.id);
  if(currentService!==row)return;
  if(access.error){
-  sitePortalState="ready";
-  sitePortalClients=listed.data||[];
+  sitePortalClients=[];
+  sitePortalState=hd.rpcMissing(access.error)||access.error.code==="42P01"||access.error.code==="PGRST205"?"missing":"error";
   paintDrawerPortal(row);
   return;
  }

@@ -3863,7 +3863,7 @@ test("sites and flows attention queue, filters, drawer and flow controls", async
   await page.locator("#portalemail").fill("newclient@example.com");
   await page.locator("#portalname").fill("New Client");
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Send portal invite" }).click();
+  await page.getByRole("button", { name: "Create portal invite" }).click();
   await expect(page.locator("#svcflowmsg")).toHaveText("Portal invite saved.");
   const invite = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_invite_client_user").map((call) => call.args));
   expect(invite[0]).toMatchObject({ p_email: "newclient@example.com", p_service_ids: ["svc-peptide"] });
@@ -3883,7 +3883,7 @@ test("sites and flows attention queue, filters, drawer and flow controls", async
   const paused = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").map((call) => call.args));
   expect(paused[0]).toMatchObject({ p_id: "svc-help", p_monitoring_paused: true });
 
-  await page.getByRole("button", { name: "Run check" }).click();
+  await page.getByRole("button", { name: "Log manual check" }).click();
   await expect(page.locator("#hvnotes")).toBeFocused();
   await page.getByRole("button", { name: "Open tickets", exact: true }).click();
   await expect(page.locator("#v-tickets")).toBeVisible();
@@ -3896,6 +3896,103 @@ test("sites and flows stays honest when journeys and portal RPCs are missing", a
   await expect(page.locator("#dpanel-flows")).toContainText("Customer journeys are not available on this backend yet.");
   await page.locator("#dtab-portal").click();
   await expect(page.locator("#dpanel-portal")).toContainText("Client portal access RPCs are not available on this backend yet.");
+});
+
+test("sites and flows review fixes cover pause state, labels, portal fail-closed and provider priority", async ({ page }) => {
+  const services = sitesFlowsServices().concat([
+    {
+      id: "svc-paused-account",
+      code: "PAUSEACC",
+      name: "Paused Account Site",
+      service_type: "client_platform",
+      owner_bot: "Help Desk",
+      health_status: "healthy",
+      account_status: "paused",
+      monitoring_paused: false,
+      maintenance_package: "full_monitoring",
+      dns_host: "ionos",
+      active: true,
+      open_tickets: 0
+    },
+    {
+      id: "svc-ionos",
+      code: "IONOSSITE",
+      name: "Cloudflare marketing microsite",
+      service_type: "lead_site",
+      owner_bot: "Lead Pages",
+      health_status: "healthy",
+      dns_host: "ionos",
+      live_url: "https://cloudflare-example.test",
+      active: true,
+      open_tickets: 0
+    }
+  ]);
+
+  await openDashboard(page, {
+    services: services,
+    journeysReady: true,
+    portalReady: true,
+    failClientAccess: true,
+    clientUsers: [
+      { id: "cli-1", email: "pat@example.com", display_name: "Pat", status: "invited" },
+      { id: "cli-2", email: "other@example.com", display_name: "Other", status: "active" }
+    ],
+    clientAccess: [{ client_user_id: "cli-1", service_id: "svc-peptide", revoked_at: null }]
+  }, "/admin/?tab=services", true, { home: true });
+
+  await page.locator("#fsvcprovider").selectOption("ionos");
+  await expect(page.getByRole("button", { name: "Cloudflare marketing microsite", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "DNS and domains", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toHaveCount(0);
+  await page.locator("#svcclear").click();
+
+  await page.getByRole("button", { name: "Arke Bot", exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Resume monitoring" }).click();
+  await expect(page.locator("#svcflowmsg")).toHaveText("Monitoring resumed.");
+  const resumed = await page.evaluate(() => ({
+    upsert: window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").map((call) => call.args),
+    maint: window.__hdMock.calls.filter((call) => call.name === "staff_update_service_maintenance").map((call) => call.args)
+  }));
+  expect(resumed.upsert[0]).toMatchObject({ p_id: "svc-bot", p_monitoring_paused: false });
+  expect(resumed.maint[0]).toMatchObject({ p_service_id: "svc-bot", p_maintenance_package: "full_monitoring" });
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Paused Account Site", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Resume monitoring" })).toBeDisabled();
+  await expect(page.locator("#svcflowacts")).toContainText("paused at the account level");
+  await expect(page.getByRole("button", { name: "Log manual check" })).toBeVisible();
+  await page.locator("#dtab-portal").click();
+  await expect(page.locator("#dpanel-portal")).toContainText("Could not load client portal access.");
+  await expect(page.locator("#dpanel-portal")).not.toContainText("pat@example.com");
+  await expect(page.locator("#dpanel-portal")).not.toContainText("other@example.com");
+  await expect(page.getByRole("button", { name: "Revoke access" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create portal invite" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.goto("about:blank");
+  await openDashboard(page, {
+    email: "agent@example.com",
+    userId: "auth-agent",
+    services: sitesFlowsServices(),
+    workItems: [{
+      id: "w-bot",
+      service_id: "svc-bot",
+      service_name: "Arke Bot",
+      title: "Watch the bot service",
+      status: "in_progress",
+      kind: "maintenance",
+      priority: "normal",
+      assigned_to: "staff-agent",
+      assigned_to_email: "agent@example.com",
+      checklist: []
+    }]
+  }, "/admin/?tab=services", true, { home: true });
+  await page.getByRole("button", { name: "Arke Bot", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Resume monitoring" })).toBeDisabled();
+  await expect(page.locator("#svcflowacts")).toContainText("Only an owner can resume it");
+  const writes = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").length);
+  expect(writes).toBe(0);
 });
 
 test.describe("sites and flows at 390px and 1440px", () => {
