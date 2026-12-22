@@ -1,0 +1,278 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const hc = require("../health-check/health-check.js");
+
+const root = path.join(__dirname, "..");
+
+function read(rel) {
+  return fs.readFileSync(path.join(root, rel), "utf8");
+}
+
+function hash10(rel) {
+  return crypto.createHash("sha256").update(fs.readFileSync(path.join(root, rel))).digest("hex").slice(0, 10);
+}
+
+function cspContent(html) {
+  const match = html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
+  assert.ok(match, "missing Content-Security-Policy meta tag");
+  return match[1];
+}
+
+function category(status, score, maxScore, summary, details) {
+  return { status, score, max_score: maxScore, summary, details };
+}
+
+const healthyPayload = {
+  ok: true,
+  url: "healthy.example",
+  normalized_url: "https://healthy.example/",
+  final_url: "https://healthy.example/",
+  checked_at: "2026-12-22T22:00:00.000Z",
+  duration_ms: 840,
+  cached: false,
+  overall: {
+    score: 95,
+    max_score: 100,
+    band: "Excellent",
+    status: "pass",
+    summary: "Provisional health check score 95/100 (Excellent). This is a public snapshot, not the monthly Website Health Score."
+  },
+  categories: {
+    availability: category("pass", 25, 25, "The homepage responded with HTTP 200.", { reachable: true, http_status: 200, redirect_hops: 0 }),
+    speed: category("pass", 15, 15, "Homepage response completed in 380 ms.", { ttfb_ms: 120, total_ms: 380 }),
+    ssl: category("pass", 20, 20, "HTTPS is reachable and the certificate has 92 days remaining.", { https_reachable: true, days_remaining: 92 }),
+    dns_email: category("pass", 15, 15, "DNS and email authentication records look healthy.", {
+      a: ["1.1.1.1"],
+      aaaa: [],
+      mx: ["10 mail.healthy.example"],
+      spf: { present: true, policy: "pass", record: "v=spf1 -all" },
+      dmarc: { present: true, policy: "reject", record: "v=DMARC1; p=reject" }
+    }),
+    broken_links: category("warn", 10, 15, "Sampled 10 homepage links and found 1 broken.", { sampled: 10, broken: 1 }),
+    mobile: category("pass", 10, 10, "The homepage includes a mobile viewport tag with width=device-width.", { viewport_present: true, device_width: true })
+  },
+  recommendation: {
+    plan: "Essential",
+    plan_id: "essential",
+    price_aud_ex_gst: 79,
+    price_label: "Essential $79 AUD ex. GST",
+    reason: "This looks like a brochure or marketing website that mainly needs uptime, SSL, DNS, and email authentication cover."
+  },
+  cta: {
+    consultation_minutes: 15,
+    complimentary: true,
+    heading: "Book a complimentary 15-minute consultation",
+    booking_path: "/#health-check"
+  },
+  disclaimer: "This is a lightweight public snapshot, not a full Website Health Score. Deeper authenticated checks run only with written domain-owner authorisation."
+};
+
+const degradedPayload = {
+  ok: true,
+  url: "https://issues.example/",
+  normalized_url: "https://issues.example/",
+  final_url: "https://issues.example/",
+  checked_at: "2026-12-22T22:05:00.000Z",
+  duration_ms: 2100,
+  cached: false,
+  overall: {
+    score: 64,
+    max_score: 100,
+    band: "Action Required",
+    status: "fail",
+    summary: "Provisional health check score 64/100 (Action Required). This is a public snapshot, not the monthly Website Health Score."
+  },
+  categories: {
+    availability: category("pass", 25, 25, "The homepage responded with HTTP 200.", { reachable: true, http_status: 200, redirect_hops: 1 }),
+    speed: category("warn", 8, 15, "Homepage response completed in 2400 ms.", { ttfb_ms: 900, total_ms: 2400 }),
+    ssl: category("fail", 8, 20, "The TLS certificate expires in 9 days.", { https_reachable: true, days_remaining: 9 }),
+    dns_email: category("fail", 5, 15, "DNS and email authentication need attention: SPF missing, DMARC missing.", {
+      a: ["1.1.1.1"],
+      aaaa: [],
+      mx: [],
+      spf: { present: false, policy: "missing", record: null },
+      dmarc: { present: false, policy: "missing", record: null }
+    }),
+    broken_links: category("warn", 10, 15, "Sampled 12 homepage links and found 1 broken.", { sampled: 12, broken: 1 }),
+    mobile: category("warn", 8, 10, "A viewport tag is present, but it does not set width=device-width.", { viewport_present: true, device_width: false })
+  },
+  recommendation: {
+    plan: "Business",
+    plan_id: "business",
+    price_aud_ex_gst: 199,
+    price_label: "Business $199 AUD ex. GST",
+    reason: "This looks like a lead-generation or service website where downtime, email authentication, or broken pages would cost enquiries."
+  },
+  cta: {
+    consultation_minutes: 15,
+    complimentary: true,
+    heading: "Book a complimentary 15-minute consultation",
+    booking_path: "/#health-check"
+  },
+  disclaimer: "This is a lightweight public snapshot, not a full Website Health Score. Deeper authenticated checks run only with written domain-owner authorisation."
+};
+
+const downPayload = {
+  ok: true,
+  url: "https://down.example/",
+  normalized_url: "https://down.example/",
+  final_url: "https://down.example/",
+  checked_at: "2026-12-22T22:10:00.000Z",
+  duration_ms: 4000,
+  cached: false,
+  overall: {
+    score: 25,
+    max_score: 100,
+    band: "Action Required",
+    status: "fail",
+    summary: "Provisional health check score 25/100 (Action Required). A critical availability or certificate issue capped the score."
+  },
+  categories: {
+    availability: category("fail", 0, 25, "The website did not respond over HTTPS within the check window.", { reachable: false, http_status: null, redirect_hops: 0 }),
+    speed: category("unknown", 0, 15, "Load speed could not be measured.", { ttfb_ms: null, total_ms: null }),
+    ssl: category("fail", 0, 20, "HTTPS was not reachable for this host.", { https_reachable: false, days_remaining: null }),
+    dns_email: category("pass", 15, 15, "DNS and email authentication records look healthy.", {
+      a: ["1.1.1.1"],
+      aaaa: [],
+      mx: ["10 mail.down.example"],
+      spf: { present: true, policy: "pass", record: "v=spf1 -all" },
+      dmarc: { present: true, policy: "quarantine", record: "v=DMARC1; p=quarantine" }
+    }),
+    broken_links: category("unknown", 0, 15, "Broken-link sampling needs a readable homepage.", { sampled: 0, broken: 0 }),
+    mobile: category("unknown", 0, 10, "Mobile usability could not be checked without homepage HTML.", { viewport_present: false, device_width: false })
+  },
+  recommendation: {
+    plan: "Business",
+    plan_id: "business",
+    price_aud_ex_gst: 199,
+    price_label: "Business $199 AUD ex. GST",
+    reason: "This looks like a lead-generation or service website where downtime, email authentication, or broken pages would cost enquiries."
+  },
+  cta: {
+    consultation_minutes: 15,
+    complimentary: true,
+    heading: "Book a complimentary 15-minute consultation",
+    booking_path: "/#health-check"
+  },
+  disclaimer: "This is a lightweight public snapshot, not a full Website Health Score. Deeper authenticated checks run only with written domain-owner authorisation."
+};
+
+test("validateUrl accepts HTTPS addresses and adds https when the scheme is missing", () => {
+  assert.equal(hc.validateUrl("https://example.com/path").ok, true);
+  assert.equal(hc.validateUrl("example.com").url, "https://example.com/");
+  assert.equal(hc.validateUrl("https://example.com").url, "https://example.com/");
+});
+
+test("validateUrl rejects http, empty, javascript, data and credentialed addresses", () => {
+  assert.equal(hc.validateUrl("").ok, false);
+  assert.equal(hc.validateUrl("http://example.com").ok, false);
+  assert.equal(hc.validateUrl("javascript:alert(1)").ok, false);
+  assert.equal(hc.validateUrl("data:text/html,hi").ok, false);
+  assert.equal(hc.validateUrl("https://user:pass@example.com").ok, false);
+  assert.match(hc.validateUrl("http://example.com").error, /HTTPS/);
+});
+
+test("normalizeResult reads the Backend PR #22 healthy nested payload", () => {
+  const view = hc.normalizeResult(healthyPayload);
+  assert.equal(view.overall.score, 95);
+  assert.equal(view.overall.band, "Excellent");
+  assert.equal(view.overall.status, "pass");
+  assert.match(view.overall.summary, /95\/100/);
+  assert.equal(view.categories.availability.details.http_status, 200);
+  assert.equal(view.categories.speed.details.total_ms, 380);
+  assert.equal(view.categories.ssl.details.days_remaining, 92);
+  assert.equal(view.categories.dns_email.details.spf.present, true);
+  assert.equal(view.categories.dns_email.details.dmarc.present, true);
+  assert.equal(view.categories.broken_links.details.broken, 1);
+  assert.equal(view.categories.mobile.status, "pass");
+  assert.equal(view.recommendation.key, "essential");
+  assert.equal(view.cta.bookingPath, "/#health-check");
+  assert.equal(hc.checkCards(view).length, 6);
+  assert.notEqual(view.overall.summary, "This public snapshot looks healthy.");
+});
+
+test("normalizeResult reads the degraded Action Required payload with SSL and DNS failures", () => {
+  const view = hc.normalizeResult(degradedPayload);
+  assert.equal(view.overall.score, 64);
+  assert.equal(view.overall.band, "Action Required");
+  assert.equal(view.categories.ssl.status, "fail");
+  assert.equal(view.categories.dns_email.status, "fail");
+  assert.equal(view.categories.dns_email.details.spf.present, false);
+  assert.equal(view.recommendation.key, "business");
+  assert.match(view.recommendation.priceLabel, /AUD ex\. GST/);
+});
+
+test("normalizeResult reads the down payload capped at 25", () => {
+  const view = hc.normalizeResult(downPayload);
+  assert.equal(view.overall.score, 25);
+  assert.equal(view.overall.band, "Action Required");
+  assert.equal(view.categories.availability.status, "fail");
+  assert.equal(view.categories.ssl.status, "fail");
+  assert.match(view.overall.summary, /capped the score/);
+});
+
+test("plan prices stay on the published AUD ex. GST table", () => {
+  assert.equal(hc.planInfo("essential").price, "$79");
+  assert.equal(hc.planInfo("business").price, "$199");
+  assert.equal(hc.planInfo("growth").price, "$449");
+  assert.equal(hc.planInfo("enterprise").price, "from $999");
+  assert.equal(hc.planKey("Enterprise from $999"), "enterprise");
+});
+
+test("classifyFailure maps 429, blocked_url, invalid URLs, timeouts and network errors", () => {
+  assert.equal(hc.classifyFailure(429, { error: "rate_limited" }).kind, "rate_limited");
+  assert.match(hc.classifyFailure(429, {}).message, /Too many checks/);
+  assert.equal(hc.classifyFailure(400, { error: "blocked_url" }).kind, "blocked_host");
+  assert.equal(hc.classifyFailure(400, { error: "invalid_url" }).kind, "invalid_url");
+  assert.equal(hc.classifyFailure(400, { message: "private host blocked" }).kind, "blocked_host");
+  const timeout = new Error("The operation was aborted");
+  timeout.name = "AbortError";
+  assert.equal(hc.classifyFailure(0, null, timeout).kind, "timeout");
+  assert.equal(hc.classifyFailure(0, null, new Error("Failed to fetch")).kind, "network");
+});
+
+test("health check page uses strict CSP, no inline scripts, HTTPS help text and matching cache-bust hashes", () => {
+  const html = read("health-check/index.html");
+  const csp = cspContent(html);
+  assert.match(csp, /script-src 'self'/);
+  assert.equal(csp.includes("unsafe-inline"), false);
+  assert.equal(csp.includes("unsafe-eval"), false);
+  assert.match(csp, /connect-src 'self' https:\/\/otzizwvltiiaaimjnwzd\.supabase\.co/);
+  assert.match(csp, /style-src 'self'/);
+  assert.equal(/<script(?![^>]*\bsrc\s*=)/i.test(html), false);
+  assert.equal(/\sstyle\s*=/.test(html), false);
+  assert.match(html, /https:\/\//);
+  assert.match(html, /Bare domains are checked as https/);
+  assert.match(html, new RegExp("health-check\\.css\\?v=" + hash10("health-check/health-check.css")));
+  assert.match(html, new RegExp("health-check\\.js\\?v=" + hash10("health-check/health-check.js")));
+  assert.match(html, new RegExp("/assets/arke\\.css\\?v=" + hash10("assets/arke.css")));
+  assert.match(html, /Check your website health in 15 seconds/);
+});
+
+test("health check sources avoid unsafe HTML sinks and keep the consultation intake path", () => {
+  const files = ["health-check/index.html", "health-check/health-check.js", "health-check/health-check.css"];
+  files.forEach((rel) => {
+    const text = read(rel);
+    assert.equal(/\binnerHTML\b|\bouterHTML\b|insertAdjacentHTML|document\.write|\beval\(|javascript:/i.test(text), false, rel);
+  });
+  const js = read("health-check/health-check.js");
+  assert.match(js, /function el\(/);
+  assert.match(js, /textContent/);
+  assert.match(js, /categories/);
+  assert.match(js, /https:\/\/otzizwvltiiaaimjnwzd\.supabase\.co\/functions\/v1\/public-website-health-check/);
+  assert.equal(hc.CONSULT_HREF, "/#contact");
+  assert.equal(hc.API_URL, "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/public-website-health-check");
+});
+
+test("package scripts keep portal tests and include the health check files", () => {
+  const pkg = JSON.parse(read("package.json"));
+  assert.match(pkg.scripts.test, /tests\/portal-helpers\.test\.js/);
+  assert.match(pkg.scripts.test, /tests\/portal-assets\.test\.js/);
+  assert.match(pkg.scripts.test, /tests\/health-check\.test\.js/);
+  const config = read("playwright.config.js");
+  assert.match(config, /portal\.spec\.js/);
+  assert.match(config, /health-check\.spec\.js/);
+});
