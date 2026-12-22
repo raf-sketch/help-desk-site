@@ -25,11 +25,23 @@ test("homepage lists Arke Help tiers and Arke Complete bundles in AUD ex. GST", 
   assert.match(html, /Recommended \/ Most popular/);
   assert.match(html, /id="plan-growth"[\s\S]*\$449/);
   assert.match(html, /id="plan-enterprise"[\s\S]*From \$999/);
-  assert.match(html, /id="bundle-complete"[\s\S]*\$379/);
-  assert.match(html, /id="bundle-pro"[\s\S]*\$599/);
-  assert.match(html, /id="bundle-premium"[\s\S]*\$799/);
-  assert.match(html, /Save \$78\/month \(\$936\/year\)/);
-  assert.match(html, /Save \$108\/month \(\$1,296\/year\)/);
+  assert.match(html, /id="bundle-complete"[\s\S]*\$399/);
+  assert.match(html, /id="bundle-pro"[\s\S]*\$649/);
+  assert.match(html, /id="bundle-premium"[\s\S]*\$849/);
+  assert.match(html, /starting at <strong>\$399\/month ex\. GST<\/strong> \(save \$58\/month, \$696\/year\)/);
+  assert.match(html, /Save \$58\/month \(\$696\/year\)/);
+  assert.match(html, /1 to 3 static pages weekly/);
+  assert.match(html, /drawn from your included 30 minutes/);
+  assert.match(html, /60 minutes monthly engineering, 1-month rollover, with your total balance capped at 90 minutes/);
+  assert.match(html, /every 4 hours on up to 3 journeys/);
+  assert.match(html, /Hourly journey testing available as an add-on for \+\$99\/month/);
+  assert.match(html, /\$999\/month is the entry price for low-complexity Enterprise sites/);
+  assert.match(html, /\$1,499 to \$2,499\/month/);
+  assert.match(html, /Enterprise clients only, custom scoped, from \$999\/month per service \(or \$1,500\/month for multi-site retainers\)/);
+  assert.match(html, /No rollover on Essential or Business\. Growth allows 1-month rollover, with your total balance capped at 90 minutes\. Enterprise allows 1-month rollover capped at 2x the monthly allowance \(6 hours\)\./);
+  assert.equal(html.includes("$379"), false);
+  assert.equal(html.includes("$499/month"), false);
+  assert.equal(html.includes("$1,296"), false);
 });
 
 test("homepage distinguishes Live Now capabilities from Phase 2 rollout", () => {
