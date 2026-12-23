@@ -1604,6 +1604,18 @@ test("service editor validates operational fields and tier filter keeps growth a
   assert.equal(hd.upsertServiceArgs(check).p_subscription_tier, "growth");
   assert.equal(hd.upsertServiceArgs(check).p_uptime_interval_seconds, 300);
   assert.equal(hd.upsertServiceArgs(check).p_degraded_ms_threshold, 1500);
+  assert.equal(hd.validateServiceEditor({
+    code: "ARKEHELP",
+    name: "Arke Online Support",
+    serviceType: "arke_product",
+    ownerBot: "Help Desk",
+    degradedMsThreshold: 1500,
+    downMsThreshold: 1500
+  }).ok, false);
+  assert.deepEqual(hd.assignedClientServices({
+    services: [{ service_id: "svc-help", code: "ARKEHELP", name: "Arke Online Support" }]
+  }), [{ service_id: "svc-help", code: "ARKEHELP", name: "Arke Online Support" }]);
+  assert.equal(hd.ALERT_STATUSES.indexOf("dismissed") >= 0, true);
   const rows = [
     { id: "a", active: true, subscription_tier: "growth" },
     { id: "b", active: true, subscription_tier: "standard" },

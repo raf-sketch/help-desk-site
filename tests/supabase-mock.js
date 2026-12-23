@@ -951,16 +951,20 @@
       if (!isOwner(m)) return forbidden();
       if (!m.portalReady) return result(null, { message: "Could not find the function public.staff_list_client_users", code: "PGRST202" });
       return result((m.clientUsers || []).map(function (client) {
-        var access = (m.clientAccess || []).filter(function (row) { return row.client_user_id === client.id; });
-        return Object.assign({}, client, {
-          service_ids: access.filter(function (row) { return !row.revoked_at; }).map(function (row) { return row.service_id; }),
-          access: access
+        var access = (m.clientAccess || []).filter(function (row) { return row.client_user_id === client.id && !row.revoked_at; });
+        var services = Array.isArray(client.services) ? client.services : access.map(function (row) {
+          var svc = (m.services || []).filter(function (item) { return item.id === row.service_id; })[0] || {};
+          return { service_id: row.service_id, code: svc.code || "", name: svc.name || "" };
         });
+        return Object.assign({}, client, { services: services });
       }));
     }
     if (name === "staff_set_client_status") {
       if (!isOwner(m)) return forbidden();
       if (!m.portalReady) return result(null, { message: "Could not find the function public.staff_set_client_status", code: "PGRST202" });
+      if (["invited", "active", "suspended"].indexOf(args.p_status) < 0) {
+        return result(null, { message: "invalid_status", code: "22023" });
+      }
       (m.clientUsers || []).forEach(function (row) {
         if (row.id === args.p_client_user_id) row.status = args.p_status;
       });

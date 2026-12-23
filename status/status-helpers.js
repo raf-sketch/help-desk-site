@@ -86,7 +86,10 @@
       return key !== "resolved" && key !== "closed";
     });
     var overall = body.status || body.overall || body.overall_status || body.platform_status;
-    var uptime = body.uptime_24h;
+    var summary = asObject(body.summary);
+    var uptime = summary.uptime_24h_pct;
+    if (uptime == null) uptime = body.uptime_24h_pct;
+    if (uptime == null) uptime = body.uptime_24h;
     if (uptime == null) uptime = body.uptime24h;
     if (uptime == null) uptime = body.aggregate_uptime_24h;
     if (uptime == null) uptime = body.uptime;

@@ -231,7 +231,7 @@ async function openDashboard(page, over, path, expectApp, options) {
       return route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ ok: true, status: initial.runNowStatus || "queued", journey_id: body.journey_id })
+        body: JSON.stringify({ ok: true, mode: initial.runNowMode || initial.runNowStatus || "queued", journey_id: body.journey_id })
       });
     }
     if (url.includes("/functions/v1/staff-journey-evidence-url")) {
@@ -4375,13 +4375,15 @@ test("client directory lists users, resends invites and updates status", async (
       status: "invited",
       invited_at: "2026-12-20T01:00:00.000Z",
       activated_at: null,
-      last_seen_at: null
+      last_seen_at: null,
+      services: [{ service_id: "svc-peptide", code: "PEPTIDEDOC", name: "Peptide Doctor" }]
     }],
     clientAccess: [{ client_user_id: "cli-1", service_id: "svc-peptide", revoked_at: null }]
   }, "/admin/?tab=clients", true, { home: true });
   await expect(page.getByRole("heading", { name: "Client Portal", exact: true })).toBeVisible();
   await expect(page.locator("#clientrows")).toContainText("pat@example.com");
   await expect(page.locator("#clientrows")).toContainText("Peptide Doctor");
+  await expect(page.getByRole("button", { name: "Toggle access" })).toBeVisible();
   await page.locator("#clientinviteemail").fill("new@example.com");
   await page.locator("#clientinvitename").fill("New Client");
   await page.locator("#clientinviteservice").selectOption("svc-help");
@@ -4389,15 +4391,25 @@ test("client directory lists users, resends invites and updates status", async (
   await expect(page.locator("#clientinvitemsg")).toHaveText("Invite email sent.");
   const invite = await page.evaluate(() => window.__hdMock.inviteCalls || []);
   expect(invite[0].body).toMatchObject({ email: "new@example.com", display_name: "New Client", service_ids: ["svc-help"] });
-  await page.getByRole("button", { name: "Resend invite" }).click();
+  await page.getByRole("button", { name: "Resend invite" }).first().click();
   await expect(page.locator("#clientdirmsg")).toHaveText("Invite email sent.");
   const resent = await page.evaluate(() => (window.__hdMock.inviteCalls || []).map((call) => call.body));
   expect(resent[1]).toMatchObject({ email: "pat@example.com", resend_only: true });
+  await page.getByRole("button", { name: "Toggle access" }).first().click();
+  await expect(page.locator("#clientdirmsg")).toHaveText("Service access revoked.");
+  const accessCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_set_client_access").map((call) => call.args));
+  expect(accessCalls[0]).toMatchObject({ p_client_user_id: "cli-1", p_service_id: "svc-peptide", p_revoke: true });
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Suspend" }).click();
+  await page.getByRole("button", { name: "Revoke" }).click();
   await expect(page.locator("#clientdirmsg")).toHaveText("Client status updated.");
   const statusCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_set_client_status").map((call) => call.args));
   expect(statusCalls[0]).toMatchObject({ p_client_user_id: "cli-1", p_status: "suspended" });
+  await expect(page.getByRole("button", { name: "Reactivate" })).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Reactivate" }).click();
+  await expect(page.locator("#clientdirmsg")).toHaveText("Client status updated.");
+  const reactivated = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_set_client_status").map((call) => call.args));
+  expect(reactivated[1]).toMatchObject({ p_client_user_id: "cli-1", p_status: "active" });
 });
 
 test("alerts panel acknowledges one row and bulk dismisses selected alerts", async ({ page }) => {

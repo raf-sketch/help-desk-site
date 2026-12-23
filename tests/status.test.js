@@ -18,12 +18,13 @@ function read(rel) {
 test("public status helpers parse overall status, uptime, components and incidents", () => {
   const view = statusPage.parsePublicStatus({
     status: "degraded",
-    uptime_24h: 99.91,
+    summary: { uptime_24h_pct: 99.91 },
     components: [{ name: "Help desk", status: "operational" }, { name: "<img src=x>", status: "down" }],
     incidents: [{ title: "API latency", status: "investigating", started_at: "2026-12-23T01:00:00.000Z" }]
   });
   assert.equal(view.overallLabel, "Degraded");
   assert.equal(view.uptime24h, "99.91%");
+  assert.equal(statusPage.parsePublicStatus({ status: "operational", uptime_24h_pct: 98.5 }).uptime24h, "98.50%");
   assert.equal(view.components[1].name, "<img src=x>");
   assert.equal(view.incidents[0].title, "API latency");
   assert.equal(statusPage.parsePublicStatus({ status: "operational", incidents: [] }).incidents.length, 0);

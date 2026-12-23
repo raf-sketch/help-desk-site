@@ -101,8 +101,8 @@
     "tpl06_dom_console_smoke"
   ];
   var JOURNEY_KEY = /^[a-z0-9][a-z0-9-]{1,60}$/;
-  var CLIENT_STATUSES = ["invited", "active", "suspended", "revoked"];
-  var ALERT_STATUSES = ["queued", "sending", "sent", "failed", "skipped"];
+  var CLIENT_STATUSES = ["invited", "active", "suspended"];
+  var ALERT_STATUSES = ["queued", "sending", "sent", "failed", "skipped", "dismissed"];
   var BACKUP_OVERDUE_MS = 26 * HOUR;
   var CADENCE_LABELS = {
     weekly: "Weekly",
@@ -544,7 +544,7 @@
     } else {
       down = null;
     }
-    if (degraded != null && down != null && down < degraded) errors.push("Down threshold must be greater than or equal to the degraded threshold.");
+    if (degraded != null && down != null && down <= degraded) errors.push("Down threshold must be greater than the degraded threshold.");
     return {
       ok: errors.length === 0,
       errors: errors,
@@ -2761,16 +2761,33 @@
     }).length;
   }
 
+  function assignedClientServices(client) {
+    var src = client || {};
+    if (Array.isArray(src.services)) {
+      return src.services.map(function (item) {
+        if (!item) return null;
+        if (typeof item === "string") return { service_id: item, code: "", name: item };
+        return {
+          service_id: item.service_id || item.id || "",
+          code: item.code || "",
+          name: item.name || ""
+        };
+      }).filter(function (item) { return item && item.service_id; });
+    }
+    return [];
+  }
+
   function assignedServiceLabels(client, access, services) {
+    var assigned = assignedClientServices(client);
+    if (assigned.length) {
+      return assigned.map(function (item) {
+        return item.name || item.code || item.service_id;
+      }).filter(Boolean);
+    }
     var ids = (access || []).filter(function (row) {
       return row && row.client_user_id === client.id && !row.revoked_at;
     }).map(function (row) { return row.service_id; });
     if (Array.isArray(client.service_ids)) ids = client.service_ids;
-    if (Array.isArray(client.services)) {
-      return client.services.map(function (item) {
-        return typeof item === "string" ? item : (item.name || item.code || item.service_id || "");
-      }).filter(Boolean);
-    }
     return ids.map(function (id) {
       var match = (services || []).filter(function (svc) { return svc.id === id; })[0];
       return match ? (match.name || match.code || id) : id;
@@ -3043,6 +3060,7 @@
     staffAcknowledgeAlertArgs: staffAcknowledgeAlertArgs,
     staffBulkAcknowledgeAlertsArgs: staffBulkAcknowledgeAlertsArgs,
     unacknowledgedAlertCount: unacknowledgedAlertCount,
+    assignedClientServices: assignedClientServices,
     assignedServiceLabels: assignedServiceLabels,
     SERVICE_EDITOR_TIERS: SERVICE_EDITOR_TIERS,
     JOURNEY_TEMPLATES: JOURNEY_TEMPLATES,

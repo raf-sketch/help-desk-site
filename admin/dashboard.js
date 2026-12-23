@@ -3450,7 +3450,7 @@ async function runJourneyNow(journey){
   setFlowMessage(r.missing?"Run now is not available on this backend yet.":(r.error||"Could not start the journey."));
   return;
  }
- status=hd.journeyRunStatusLabel(r.data&& (r.data.status||r.data.state));
+ status=hd.journeyRunStatusLabel(r.data&& (r.data.mode||r.data.status||r.data.state));
  if(status!=="queued"&&status!=="triggered"){
   setFlowMessage("Journey run returned status: "+(status||"unknown")+".");
   return;
@@ -3618,6 +3618,7 @@ function paintClientDirectory(){
   var actions=el("div", null, "client-row-actions");
   var resend, suspend, reactivate, revoke, accessBtn;
   var labels=hd.assignedServiceLabels(client, client.access||[], allServices||serviceRows);
+  var assigned=hd.assignedClientServices(client);
   tr.appendChild(el("td", client.email||"-"));
   tr.appendChild(el("td", client.display_name||"-"));
   tr.appendChild(el("td", client.status||"-"));
@@ -3630,21 +3631,23 @@ function paintClientDirectory(){
    resend.type="button";
    resend.addEventListener("click", function(){resendClientInvite(client)});
    actions.appendChild(resend);
-   suspend=el("button", "Suspend", "btn sec");
-   suspend.type="button";
-   suspend.addEventListener("click", function(){setClientStatus(client, "suspended")});
-   actions.appendChild(suspend);
-   reactivate=el("button", "Reactivate", "btn sec");
-   reactivate.type="button";
-   reactivate.addEventListener("click", function(){setClientStatus(client, "active")});
-   actions.appendChild(reactivate);
-   revoke=el("button", "Revoke", "btn danger");
-   revoke.type="button";
-   revoke.addEventListener("click", function(){setClientStatus(client, "revoked")});
-   actions.appendChild(revoke);
-   (client.service_ids||labels).forEach(function(item, idx){
-    var serviceId=client.service_ids?client.service_ids[idx]:null;
-    if(!serviceId&&client.access&&client.access[idx])serviceId=client.access[idx].service_id;
+   if(client.status==="suspended"){
+    reactivate=el("button", "Reactivate", "btn sec");
+    reactivate.type="button";
+    reactivate.addEventListener("click", function(){setClientStatus(client, "active")});
+    actions.appendChild(reactivate);
+   }else{
+    suspend=el("button", "Suspend", "btn sec");
+    suspend.type="button";
+    suspend.addEventListener("click", function(){setClientStatus(client, "suspended")});
+    actions.appendChild(suspend);
+    revoke=el("button", "Revoke", "btn danger");
+    revoke.type="button";
+    revoke.addEventListener("click", function(){setClientStatus(client, "suspended")});
+    actions.appendChild(revoke);
+   }
+   assigned.forEach(function(item){
+    var serviceId=item&&item.service_id;
     if(!serviceId)return;
     accessBtn=el("button", "Toggle access", "btn sec");
     accessBtn.type="button";
@@ -3704,7 +3707,7 @@ async function resendClientInvite(client){
 async function setClientStatus(client, status){
  var r;
  if(!client||!client.id||!canCatalog())return;
- if(!confirm((status==="revoked"?"Revoke":status==="suspended"?"Suspend":"Reactivate")+" portal access for "+(client.email||"this client")+"?"))return;
+ if(!confirm((status==="suspended"?"Suspend":"Reactivate")+" portal access for "+(client.email||"this client")+"?"))return;
  r=await sb.rpc("staff_set_client_status", hd.staffSetClientStatusArgs(client.id, status));
  if(r.error){$("clientdirmsg").textContent=hd.rpcErrorMessage(r.error)||"Could not update that client."; return;}
  $("clientdirmsg").textContent="Client status updated.";
@@ -3713,7 +3716,7 @@ async function setClientStatus(client, status){
 async function toggleClientAccess(client, serviceId){
  var r, revoked;
  if(!client||!client.id||!serviceId||!canCatalog())return;
- revoked=!(client.access||[]).some(function(row){return row.service_id===serviceId&&row.revoked_at;});
+ revoked=hd.assignedClientServices(client).some(function(item){return item&&item.service_id===serviceId;});
  r=await sb.rpc("staff_set_client_access", hd.staffSetClientAccessArgs(client.id, serviceId, revoked));
  if(r.error){$("clientdirmsg").textContent=hd.rpcErrorMessage(r.error)||"Could not update service access."; return;}
  $("clientdirmsg").textContent=revoked?"Service access revoked.":"Service access restored.";

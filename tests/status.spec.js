@@ -10,7 +10,7 @@ test("status page renders live overall status, components and incidents", async 
       contentType: "application/json",
       body: JSON.stringify({
         status: "operational",
-        uptime_24h: 99.98,
+        summary: { uptime_24h_pct: 99.98 },
         generated_at: "2026-12-23T08:00:00.000Z",
         components: [{ name: "Help desk", status: "operational" }],
         incidents: []
