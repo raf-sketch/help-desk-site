@@ -8,9 +8,9 @@
 <title>Arke Help | Client portal</title>
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="portal.css?v=fb20bee42b" as="style">
+<link rel="preload" href="portal.css?v=48ae0ea801" as="style">
 <link rel="preload" href="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" as="script">
-<link rel="stylesheet" href="portal.css?v=fb20bee42b">
+<link rel="stylesheet" href="portal.css?v=48ae0ea801">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -58,14 +58,21 @@
 </section>
 <p id="missing" class="err hide" role="alert"></p>
 <div id="detail" class="hide">
-<p id="paused-banner" class="panel hide" role="status">Monitoring paused</p>
-<p id="outage-banner" class="outage hide" role="alert"></p>
-<section class="panel" id="billing-panel" aria-labelledby="billing-title">
+<section class="panel" id="ecosystem-panel" aria-labelledby="ecosystem-title">
+<h2 id="ecosystem-title">Arke ecosystem</h2>
+<p class="note">Unified view of Arke Help, Arke AEO and Arke Guardian for this service.</p>
+<div id="eco-switch" class="eco-switch" role="tablist" aria-label="Arke products"></div>
+<div id="eco-overview" class="eco-cards" role="tabpanel" aria-labelledby="eco-tab-overview"></div>
+<div id="eco-product" class="eco-product hide" role="tabpanel"></div>
+</section>
+<p id="paused-banner" class="panel hide help-only" role="status">Monitoring paused</p>
+<p id="outage-banner" class="outage hide help-only" role="alert"></p>
+<section class="panel help-only" id="billing-panel" aria-labelledby="billing-title">
 <h2 id="billing-title">Plan &amp; Entitlements</h2>
 <p class="note">Read only. Prices in AUD ex. GST.</p>
 <div id="billing"></div>
 </section>
-<section class="panel banner" id="score-panel" aria-labelledby="service-title">
+<section class="panel banner help-only" id="score-panel" aria-labelledby="service-title">
 <div class="ring-wrap">
 <div id="score-ring"></div>
 <div class="score-num"><span id="score-value">-</span><span class="note"> / 100</span></div>
@@ -80,35 +87,35 @@
 <p id="pillars-note" class="note"></p>
 </div>
 </section>
-<section class="panel" aria-labelledby="pillars-title">
+<section class="panel help-only" aria-labelledby="pillars-title">
 <h2 id="pillars-title">Health pillars</h2>
 <div id="pillars" class="pillars"></div>
 </section>
-<section class="panel" aria-labelledby="metrics-title">
+<section class="panel help-only" aria-labelledby="metrics-title">
 <h2 id="metrics-title">Service health</h2>
 <div id="metrics" class="metrics"></div>
 </section>
-<section class="panel" aria-labelledby="trends-title">
+<section class="panel help-only" aria-labelledby="trends-title">
 <h2 id="trends-title">30-day trends</h2>
 <div id="trends"></div>
 </section>
-<section class="panel" aria-labelledby="security-title">
+<section class="panel help-only" aria-labelledby="security-title">
 <h2 id="security-title">SSL, domain, and security posture</h2>
 <div id="security"></div>
 </section>
-<section class="panel" aria-labelledby="backup-title">
+<section class="panel help-only" aria-labelledby="backup-title">
 <h2 id="backup-title">Off-site backups</h2>
 <div id="backup"></div>
 </section>
-<section class="panel" aria-labelledby="journeys-title">
+<section class="panel help-only" aria-labelledby="journeys-title">
 <h2 id="journeys-title">Customer journeys</h2>
 <div id="journeys" class="journeys"></div>
 </section>
-<section class="panel" aria-labelledby="incidents-title">
+<section class="panel help-only" aria-labelledby="incidents-title">
 <h2 id="incidents-title">Incidents</h2>
 <div id="incidents"></div>
 </section>
-<section class="panel" aria-labelledby="reports-title">
+<section class="panel help-only" aria-labelledby="reports-title">
 <h2 id="reports-title">Monthly reports</h2>
 <div id="reports"></div>
 </section>
@@ -125,8 +132,8 @@
 </div>
 
 <script src="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-<script src="/assets/billing-entitlements.js?v=ff01c79bdc"></script>
+<script src="/assets/billing-entitlements.js?v=4517661533"></script>
 <script src="portal-helpers.js?v=e364de3e24"></script>
-<script src="portal.js?v=f9e2508d23"></script>
+<script src="portal.js?v=1b391587c9"></script>
 </body>
 </html>

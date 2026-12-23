@@ -249,6 +249,115 @@ test("billing copy uses Australian English and avoids dash punctuation", () => {
   });
 });
 
+function completeEcosystemPayload() {
+  const payload = backendPayload("arke_complete", "active");
+  payload.bundle = {
+    is_bundle: true,
+    components: [
+      { product: "arke_help", plan_code: "help_business" },
+      { product: "arke_aeo", plan_code: "aeo_standard" },
+      { product: "arke_guardian", plan_code: "guardian_business" }
+    ]
+  };
+  payload.ecosystem = {
+    unified: true,
+    products: {
+      arke_help: { included: true },
+      arke_aeo: { included: true, url: "https://arkeaeo.com", score: 88, visibility_score: 91 },
+      arke_guardian: { included: true, url: "https://evil.example", reputation_score: 77 }
+    }
+  };
+  return payload;
+}
+
+test("ecosystem view uses live Help health and never copies AEO or Guardian scores", () => {
+  const view = billing.ecosystemView(completeEcosystemPayload(), "business", { live: true }, {
+    score: 96,
+    statusLabel: "All Systems Operational",
+    bandLabel: "Healthy"
+  });
+  assert.equal(view.bundled, true);
+  assert.equal(view.products[0].score, 96);
+  assert.equal(view.products[0].scoreLabel, "96 / 100");
+  assert.equal(view.products[0].statusLabel, "All Systems Operational");
+  assert.equal(view.products[1].entitlementLabel, "Included in your bundle");
+  assert.equal(view.products[2].entitlementLabel, "Included in your bundle");
+  assert.equal(view.products[1].score, null);
+  assert.equal(view.products[2].score, null);
+  assert.equal(view.products[1].metricsNote, "Live metrics not yet wired");
+  assert.equal(view.products[2].metricsNote, "Live metrics not yet wired");
+  assert.equal(view.products[1].href, "https://arkeaeo.com");
+  assert.equal(view.products[2].href, "https://arkeguardian.com");
+  assert.equal(JSON.stringify(view).includes("88"), false);
+  assert.equal(JSON.stringify(view).includes("91"), false);
+  assert.equal(JSON.stringify(view).includes("77"), false);
+});
+
+test("standalone live plans mark AEO and Guardian as not included", () => {
+  const view = billing.ecosystemView(backendPayload("help_business", "active"), "business", { live: true }, {
+    score: 96,
+    statusLabel: "All Systems Operational",
+    bandLabel: "Healthy"
+  });
+  assert.equal(view.bundled, false);
+  assert.equal(view.products[0].entitlementLabel, "Included");
+  assert.equal(view.products[1].entitlementLabel, "Not included");
+  assert.equal(view.products[2].entitlementLabel, "Not included");
+  assert.equal(view.products[1].upgradeNote, "Available on Arke Complete bundles.");
+  assert.equal(view.products[0].scoreLabel, "96 / 100");
+});
+
+test("canceled, missing and unreachable entitlements keep invoice card fallback without fake scores", () => {
+  const canceled = billing.ecosystemView(backendPayload("arke_complete", "canceled"), "business", { live: true }, {
+    score: 81,
+    statusLabel: "Degraded",
+    bandLabel: "Needs attention"
+  });
+  assert.equal(canceled.products[1].entitlementLabel, "Not included");
+  assert.equal(canceled.products[2].entitlementLabel, "Not included");
+  assert.equal(canceled.products[1].score, null);
+  assert.equal(canceled.products[0].score, 81);
+
+  const missing = { ok: true, account_id: null, plan: null, subscription: null };
+  const fallback = billing.ecosystemView(missing, "business", { live: true }, {
+    score: 96,
+    statusLabel: "All Systems Operational",
+    bandLabel: "Healthy"
+  });
+  assert.equal(fallback.live, false);
+  assert.equal(fallback.products[0].scoreLabel, "96 / 100");
+  assert.equal(fallback.products[1].entitlementLabel, billing.INVOICE_CARD);
+  assert.equal(fallback.products[2].entitlementLabel, billing.INVOICE_CARD);
+  assert.equal(fallback.products[1].metricsNote, billing.UNWIRED_METRICS);
+
+  const unreachable = billing.ecosystemView(null, "growth", { live: false }, { score: 70, statusLabel: "Unverified" });
+  assert.equal(unreachable.products[1].entitlementLabel, "Billing managed by invoice");
+  assert.equal(unreachable.products[2].score, null);
+});
+
+test("ecosystem view falls back to entitlements and bundle fields when the ecosystem block is absent", () => {
+  const payload = backendPayload("arke_complete_pro", "active");
+  payload.bundle = { is_bundle: true, components: [{ product: "arke_help" }, { product: "arke_aeo" }, { product: "arke_guardian" }] };
+  const view = billing.ecosystemView(payload, "", { live: true }, { score: 90, statusLabel: "All Systems Operational" });
+  assert.equal(view.bundled, true);
+  assert.deepEqual(view.products.map((row) => row.entitlementLabel), [
+    "Included in your bundle",
+    "Included in your bundle",
+    "Included in your bundle"
+  ]);
+});
+
+test("ecosystem copy uses Australian English and avoids dash punctuation", () => {
+  const lines = [
+    billing.INVOICE_CARD,
+    billing.INCLUDED_BUNDLE,
+    billing.UNWIRED_METRICS,
+    billing.ecosystemView(null, "business", { live: false }, {}).products[1].upgradeNote
+  ].join(" ");
+  assert.equal(lines.includes("\u2014"), false);
+  assert.equal(lines.includes("\u2013"), false);
+});
+
 test("shipped billing files contain no unsafe HTML sinks, Stripe hosts or billing mutations", () => {
   shipped.forEach((rel) => {
     const text = fs.readFileSync(path.join(__dirname, "..", rel), "utf8");

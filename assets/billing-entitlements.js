@@ -6,7 +6,23 @@
   if (root) root.billing = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   var FALLBACK_BILLING = "Billing managed by invoice / Stripe portal not yet enabled";
+  var INVOICE_CARD = "Billing managed by invoice";
+  var INCLUDED_BUNDLE = "Included in your bundle";
+  var INCLUDED = "Included";
+  var NOT_INCLUDED = "Not included";
+  var UNWIRED_METRICS = "Live metrics not yet wired";
   var PRODUCTS = [
+    { key: "arke_help", label: "Arke Help" },
+    { key: "arke_aeo", label: "Arke AEO" },
+    { key: "arke_guardian", label: "Arke Guardian" }
+  ];
+  var PRODUCT_LINKS = {
+    arke_help: "",
+    arke_aeo: "https://arkeaeo.com",
+    arke_guardian: "https://arkeguardian.com"
+  };
+  var SWITCHER = [
+    { key: "overview", label: "Overview" },
     { key: "arke_help", label: "Arke Help" },
     { key: "arke_aeo", label: "Arke AEO" },
     { key: "arke_guardian", label: "Arke Guardian" }
@@ -309,6 +325,166 @@
     ];
   }
 
+  function productKey(value) {
+    return String(value == null ? "" : value).trim().toLowerCase().replace(/[\s-]+/g, "_");
+  }
+
+  function ecosystemBlock(payload) {
+    return asObject(asObject(asRows(payload)[0]).ecosystem);
+  }
+
+  function ecosystemProduct(block, key) {
+    var src = asObject(block);
+    var products = src.products;
+    var i;
+    var row;
+    var named;
+    if (Array.isArray(products)) {
+      for (i = 0; i < products.length; i += 1) {
+        row = products[i];
+        named = typeof row === "string" ? row : (row && (row.key || row.product || row.code || row.name));
+        if (productKey(named) === key) return typeof row === "string" ? { key: key, included: true } : asObject(row);
+      }
+      return {};
+    }
+    products = asObject(products);
+    if (Object.prototype.hasOwnProperty.call(products, key)) {
+      row = products[key];
+      if (row === true) return { key: key, included: true };
+      if (row === false) return { key: key, included: false };
+      return asObject(row);
+    }
+    if (Object.prototype.hasOwnProperty.call(src, key)) {
+      row = src[key];
+      if (row === true) return { key: key, included: true };
+      if (row === false) return { key: key, included: false };
+      return asObject(row);
+    }
+    return {};
+  }
+
+  function explicitFlag(row, keys) {
+    var src = asObject(row);
+    var i;
+    for (i = 0; i < keys.length; i += 1) {
+      if (src[keys[i]] === true) return true;
+      if (src[keys[i]] === false) return false;
+    }
+    return null;
+  }
+
+  function bundleIncludes(payload, key) {
+    var bundle = asObject(asObject(payload).bundle);
+    var components = Array.isArray(bundle.components) ? bundle.components : [];
+    if (bundle.is_bundle !== true && !components.length) return null;
+    return components.some(function (row) {
+      return productKey(row && (row.product || row.key || row.code)) === key;
+    });
+  }
+
+  function liveProductIncluded(key, plan, payload) {
+    var src = asObject(payload);
+    var ecoFlag = explicitFlag(ecosystemProduct(ecosystemBlock(src), key), ["included", "enabled", "entitled", "active"]);
+    var entitlements = asObject(src.entitlements);
+    var list = Array.isArray(src.entitlements) ? src.entitlements : null;
+    var bundled;
+    if (ecoFlag != null) return ecoFlag;
+    if (list) {
+      return list.some(function (row) {
+        if (typeof row === "string") return productKey(row) === key;
+        var named = productKey(row && (row.key || row.product || row.name));
+        return named === key && row.active !== false && row.included !== false && row.enabled !== false;
+      });
+    }
+    if (Object.prototype.hasOwnProperty.call(entitlements, key)) return entitlementEnabled(entitlements[key]);
+    bundled = bundleIncludes(src, key);
+    if (bundled != null) return bundled;
+    return !!(plan && plan.products[key] === true);
+  }
+
+  function safeProductUrl(key, candidate) {
+    var allowed = PRODUCT_LINKS[key] || "";
+    var url = String(candidate == null ? "" : candidate).trim();
+    if (!allowed) return "";
+    if (!url) return allowed;
+    if (url === allowed || url === allowed + "/") return allowed;
+    return allowed;
+  }
+
+  function helpHealthView(helpHealth) {
+    var src = asObject(helpHealth);
+    var score = src.score;
+    var n = score == null || score === "" ? null : Number(score);
+    if (n != null && !isFinite(n)) n = null;
+    if (n != null) {
+      n = Math.floor(n + 0.5);
+      if (n < 0) n = 0;
+      if (n > 100) n = 100;
+    }
+    return {
+      score: n,
+      scoreLabel: n == null ? "Score pending" : (String(n) + " / 100"),
+      statusLabel: src.statusLabel ? String(src.statusLabel) : (src.paused ? "Monitoring paused" : "Unverified"),
+      bandLabel: src.bandLabel ? String(src.bandLabel) : "",
+      paused: src.paused === true
+    };
+  }
+
+  function cardEntitlementLabel(key, included, bundled, live) {
+    if (!live) return key === "arke_help" && included ? INCLUDED : INVOICE_CARD;
+    if (included && bundled) return INCLUDED_BUNDLE;
+    if (included) return INCLUDED;
+    return NOT_INCLUDED;
+  }
+
+  function ecosystemView(payload, fallbackTier, options, helpHealth) {
+    var opts = asObject(options);
+    var view = entitlementsView(payload, fallbackTier, opts);
+    var live = view.live === true;
+    var src = live ? asObject(asRows(payload)[0]) : {};
+    var eco = live ? ecosystemBlock(src) : {};
+    var bundle = asObject(src.bundle);
+    var plan = planCatalog(view.planKey || fallbackTier);
+    var bundled = view.bundleActive || bundle.is_bundle === true || eco.unified === true || eco.bundle === true || eco.is_bundle === true;
+    var health = helpHealthView(helpHealth);
+    var products = PRODUCTS.map(function (item) {
+      var ecoRow = live ? ecosystemProduct(eco, item.key) : {};
+      var included = live ? liveProductIncluded(item.key, plan, src) : (item.key === "arke_help" && !!(plan && plan.products.arke_help));
+      var href = item.key === "arke_help" ? "" : safeProductUrl(item.key, ecoRow.url || ecoRow.href || ecoRow.deep_link);
+      var external = !!href;
+      var help = item.key === "arke_help";
+      return {
+        key: item.key,
+        label: item.label,
+        included: included === true,
+        entitlementLabel: cardEntitlementLabel(item.key, included === true, bundled, live),
+        upgradeNote: !live || included ? "" : "Available on Arke Complete bundles.",
+        href: href,
+        external: external,
+        liveMetrics: help,
+        metricsNote: help ? "" : UNWIRED_METRICS,
+        score: help ? health.score : null,
+        scoreLabel: help ? health.scoreLabel : "",
+        statusLabel: help ? health.statusLabel : "",
+        bandLabel: help ? health.bandLabel : "",
+        paused: help ? health.paused : false
+      };
+    });
+    return {
+      live: live,
+      bundled: bundled,
+      showSwitcher: true,
+      planLabel: view.planLabel,
+      billingStatus: view.billingStatus,
+      fallback: view.fallback,
+      products: products,
+      switcher: SWITCHER.slice(),
+      unwiredNote: UNWIRED_METRICS,
+      invoiceCard: INVOICE_CARD,
+      includedBundle: INCLUDED_BUNDLE
+    };
+  }
+
   function entitlementsView(payload, fallbackTier, options) {
     var opts = asObject(options);
     var live = opts.live === true && hasEntitlementPayload(payload);
@@ -382,7 +558,11 @@
 
   return {
     FALLBACK_BILLING: FALLBACK_BILLING,
+    INVOICE_CARD: INVOICE_CARD,
+    INCLUDED_BUNDLE: INCLUDED_BUNDLE,
+    UNWIRED_METRICS: UNWIRED_METRICS,
     PRODUCTS: PRODUCTS,
+    PRODUCT_LINKS: PRODUCT_LINKS,
     PLANS: PLANS,
     normalizePlanKey: normalizePlanKey,
     planCatalog: planCatalog,
@@ -391,6 +571,7 @@
     entitlementsUrl: entitlementsUrl,
     stripeActive: stripeActive,
     entitlementsView: entitlementsView,
+    ecosystemView: ecosystemView,
     summaryLines: summaryLines
   };
 });
