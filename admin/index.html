@@ -9,9 +9,9 @@
 <style>html{display:none}</style>
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/admin.css?v=22cb1bfb51" as="style">
+<link rel="preload" href="/assets/admin.css?v=be6adb3fc2" as="style">
 <link rel="preload" href="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" as="script">
-<link rel="stylesheet" href="/assets/admin.css?v=22cb1bfb51">
+<link rel="stylesheet" href="/assets/admin.css?v=be6adb3fc2">
 <script src="frame-guard.js?v=4c25305c99"></script>
 <script src="/assets/sentry-config.js?v=9e34349f6e"></script>
 <script src="/assets/sentry-reporter.js?v=83886cc880"></script>
@@ -40,6 +40,9 @@
 <button type="button" data-view="tickets">Tickets <span class="c" id="n-tickets">0</span></button>
 <button type="button" data-view="work">Work items</button>
 <button type="button" data-view="services">Services <span class="c" id="n-services">0</span></button>
+<button type="button" data-view="reports">Monthly Reports</button>
+<button type="button" data-view="checks">Checks</button>
+<button type="button" data-view="sites_tenants">Sites &amp; Tenants</button>
 <button type="button" data-view="projects">Projects</button>
 <button type="button" data-view="releases">Releases</button>
 <button type="button" data-view="chats">Chats <span class="c" id="n-chats">0</span></button>
@@ -210,6 +213,12 @@
 <p class="note">Read only. Prices in AUD ex. GST.</p>
 <div id="svcbillingbody"></div>
 </section>
+<div id="svc-run-checks-wrap" class="hform">
+<h2 class="sh">Run check now</h2>
+<p class="note">Runs one live check for this service. Performance stays honest if the PageSpeed key is not set.</p>
+<div id="svc-run-checks" class="flowacts"></div>
+<p class="note" id="svc-run-checks-msg" role="status"></p>
+</div>
 <div id="svcmaint" class="hform">
 <h2 class="sh" id="svcmaint-title">Maintenance Package & Checks</h2>
 <div id="svcmaintbadge"></div>
@@ -256,6 +265,7 @@
 <section id="v-tickets" class="hide">
 <h1 class="pt" id="vtitle">Tickets</h1>
 <p class="sub" id="vsub">All requests from the contact form.</p>
+<div class="acts"><button type="button" class="btn" id="ticket-new" data-write>New Ticket</button></div>
 <div class="cards" id="totals" aria-label="Overview"></div>
 <details class="panel sites"><summary>Breakdown by site</summary>
 <div class="tw"><table><thead><tr><th>Site</th><th>Total</th><th>New</th><th>Open</th><th>Waiting</th><th>Resolved</th><th>Closed</th><th>Health flagged</th></tr></thead><tbody id="ovrows"></tbody></table></div></details>
@@ -501,6 +511,76 @@
 </div>
 </section>
 
+<section id="v-reports" class="hide">
+<h1 class="pt">Monthly Reports</h1>
+<p class="sub">Generate, review, download and release monthly executive reports. Times in Brisbane time.</p>
+<div class="panel">
+<div class="bar">
+<div><label for="mr-service">Service</label><select id="mr-service"><option value="">All services</option></select></div>
+</div>
+<div id="mr-list" class="batch2-list"></div>
+</div>
+<div class="panel hform" data-write>
+<h2 class="sh">Generate report</h2>
+<div class="formgrid">
+<div><label for="mr-gen-service">Service</label><select id="mr-gen-service"><option value="">Choose a service</option></select></div>
+<div><label for="mr-gen-month">Period month</label><input id="mr-gen-month" type="month"></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="mr-generate">Generate report</button><span id="mr-gen-msg" class="note" role="status"></span></div>
+</div>
+<div class="panel" id="mr-preview"></div>
+</section>
+
+<section id="v-checks" class="hide">
+<h1 class="pt">Checks</h1>
+<p class="sub">Run a check now and inspect SSL, DNS, broken links and performance results.</p>
+<div class="panel">
+<div class="bar">
+<div><label for="checks-service">Service</label><select id="checks-service"><option value="">All services</option></select></div>
+</div>
+<div id="checks-run" class="flowacts"></div>
+<p class="note" id="checks-run-msg" role="status"></p>
+<div class="tabs" role="tablist" aria-label="Check result tabs">
+<button type="button" role="tab" data-check-tab="ssl" aria-selected="true">SSL &amp; DNS</button>
+<button type="button" role="tab" data-check-tab="links" aria-selected="false">Broken Links</button>
+<button type="button" role="tab" data-check-tab="perf" aria-selected="false">Performance</button>
+</div>
+<div id="check-panel-ssl" class="dpanel"></div>
+<div id="check-panel-links" class="dpanel hide"></div>
+<div id="check-panel-perf" class="dpanel hide"></div>
+</div>
+</section>
+
+<section id="v-sites-tenants" class="hide">
+<h1 class="pt">Sites &amp; Tenants</h1>
+<p class="sub">Manage tenant records and site intake flags, aliases and notification emails.</p>
+<div class="panel" id="st-list"></div>
+<div class="panel hform" data-write>
+<h2 class="sh">Tenant</h2>
+<div class="formgrid">
+<div><label for="st-tenant-name">Name</label><input id="st-tenant-name" maxlength="200"></div>
+<div><label for="st-tenant-slug">Slug</label><input id="st-tenant-slug" maxlength="61" autocomplete="off" spellcheck="false"></div>
+<div><label for="st-tenant-status">Status</label><select id="st-tenant-status"><option value="active">Active</option><option value="paused">Paused</option><option value="closed">Closed</option></select></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="st-tenant-save">Save tenant</button><button type="button" class="btn sec" id="st-tenant-new">New tenant</button><span id="st-tenant-msg" class="note" role="status"></span></div>
+</div>
+<div class="panel hform" data-write>
+<h2 class="sh">Site</h2>
+<div class="formgrid">
+<div><label for="st-site-tenant">Tenant</label><select id="st-site-tenant"><option value="">Choose a tenant</option></select></div>
+<div><label for="st-site-code">Code</label><input id="st-site-code" maxlength="40" autocomplete="off"></div>
+<div><label for="st-site-name">Name</label><input id="st-site-name" maxlength="200"></div>
+<div><label for="st-site-bot">Owner bot</label><input id="st-site-bot" maxlength="80"></div>
+<div class="wide"><label for="st-site-aliases">Aliases</label><textarea id="st-site-aliases" rows="3" placeholder="One alias per line"></textarea></div>
+<div class="wide"><label for="st-site-emails">Notify emails</label><textarea id="st-site-emails" rows="3" placeholder="One email per line"></textarea></div>
+<div class="chk"><label class="sw" for="st-site-health"><input id="st-site-health" type="checkbox"> Healthcare</label></div>
+<div class="chk"><label class="sw" for="st-site-attach"><input id="st-site-attach" type="checkbox" checked> Attachments enabled</label></div>
+<div class="chk"><label class="sw" for="st-site-match"><input id="st-site-match" type="checkbox"> Matchable</label></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="st-site-save">Save site</button><button type="button" class="btn sec" id="st-site-new">New site</button><span id="st-site-msg" class="note" role="status"></span></div>
+</div>
+</section>
+
 <section id="v-workload" class="hide">
 <h1 class="pt">Workload</h1>
 <p class="sub">Open and overdue tickets and work items for each staff member. Times and due dates use Brisbane time.</p>
@@ -526,6 +606,7 @@
 <dt>Created</dt><dd id="dcre"></dd>
 <dt>Updated</dt><dd id="dupd"></dd>
 <dt>Assignee</dt><dd id="dassignee"></dd>
+<dt>Priority</dt><dd id="dprioritylabel">Normal</dd>
 <dt>Routed to</dt><dd id="drouted"></dd>
 <dt>Routed at</dt><dd id="droutedat"></dd>
 <dt id="dresl" class="hide">Resolved</dt><dd id="dres" class="hide"></dd>
@@ -534,6 +615,29 @@
 <label>Message</label>
 <pre class="msgbox" id="dbody"></pre>
 <p class="note" id="dflags"></p>
+<div id="d-batch2" class="batch2-ticket">
+<div id="d-sla" class="sla-box" aria-live="polite"></div>
+<div id="d-priority-box" class="statusbox" data-write>
+<div><label for="d-priority">Priority</label>
+<select id="d-priority"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>
+<button type="button" class="btn sec" id="d-priority-save">Save priority</button>
+<span id="d-priority-msg" class="note" role="status" style="flex-basis:100%"></span>
+</div>
+<div id="d-internal-box" class="internal-box" data-write>
+<h3 class="sh">Internal staff note</h3>
+<p class="note">Internal only. Not visible to client.</p>
+<div id="d-internal-list"></div>
+<label for="d-internal-body">Internal note</label>
+<textarea id="d-internal-body" rows="4" maxlength="4000" placeholder="Staff only. This is not sent to the client."></textarea>
+<div class="acts"><button type="button" class="btn" id="d-internal-save">Save internal note</button><span id="d-internal-msg" class="note" role="status"></span></div>
+</div>
+<div id="d-merge-box" class="statusbox" data-write>
+<div><label for="d-merge-target">Merge into ticket</label><select id="d-merge-target"><option value="">Choose a ticket</option></select></div>
+<div><label for="d-merge-reason">Merge reason</label><input id="d-merge-reason" maxlength="400"></div>
+<button type="button" class="btn danger" id="d-merge-save">Merge ticket</button>
+<span id="d-merge-msg" class="note" role="status" style="flex-basis:100%"></span>
+</div>
+</div>
 <div id="assignbox" class="statusbox" data-owner>
 <div><label for="dassign">Assign to</label>
 <select id="dassign"><option value="">Unassigned</option></select></div>
@@ -586,6 +690,7 @@
 <select id="dchan"><option value="email">email</option><option value="chat">chat</option></select></div>
 <div><label for="dtext">Your draft</label>
 <textarea id="dtext" rows="7" maxlength="10000" placeholder="Write the reply. Save draft keeps a copy for staff."></textarea></div></div>
+<div id="d-reply-attach" class="reply-attach"></div>
 <p class="note" style="margin:0">Save draft keeps a copy for staff. Send email reply and Send as chat reply deliver this text.</p>
 <p class="note" style="margin:.4rem 0 0"><b>Replies are sent from your own email; never include passwords or PINs.</b></p>
 <div class="acts">
@@ -617,15 +722,44 @@
 <div class="acts"><button type="button" class="btn" id="svcsave">Save service</button><span id="svcformmsg" class="note" role="status"></span></div>
 </div>
 </div>
+<div id="new-ticket" class="batch2-modal hide" role="dialog" aria-modal="true" aria-labelledby="nt-title">
+<div class="batch2-modal-card">
+<h2 id="nt-title">New Ticket</h2>
+<p class="note">Log a phone, walk-in or other manual ticket.</p>
+<div class="formgrid">
+<div><label for="nt-site">Site</label><select id="nt-site"><option value="">Choose a site</option></select></div>
+<div><label for="nt-type">Type</label><select id="nt-type"><option value="login">login</option><option value="orders">orders</option><option value="billing">billing</option><option value="reports">reports</option><option value="medical">medical</option><option value="other" selected>other</option></select></div>
+<div><label for="nt-priority">Priority</label><select id="nt-priority"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>
+<div><label for="nt-assign">Assign to</label><select id="nt-assign"><option value="">Unassigned</option></select></div>
+<div><label for="nt-name">Requester name</label><input id="nt-name" maxlength="120"></div>
+<div><label for="nt-email">Requester email</label><input id="nt-email" type="email" maxlength="200"></div>
+<div class="wide"><label for="nt-subject">Subject</label><input id="nt-subject" maxlength="300"></div>
+<div class="wide"><label for="nt-body">Details</label><textarea id="nt-body" rows="5" maxlength="8000"></textarea></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="nt-save">Create ticket</button><button type="button" class="btn sec" id="nt-close">Cancel</button><span id="nt-msg" class="note" role="status"></span></div>
+</div>
+</div>
+<div id="mr-email" class="batch2-modal hide" role="dialog" aria-modal="true" aria-labelledby="mr-email-title">
+<div class="batch2-modal-card">
+<h2 id="mr-email-title">Email to clients</h2>
+<label for="mr-email-to">Recipient emails</label>
+<textarea id="mr-email-to" rows="4" placeholder="One email per line"></textarea>
+<div class="acts"><button type="button" class="btn" id="mr-email-send">Send report</button><button type="button" class="btn sec" id="mr-email-close">Cancel</button><span id="mr-email-msg" class="note" role="status"></span></div>
+</div>
+</div>
 <div id="toast" class="toast hide" role="status"></div>
 <script src="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="/assets/billing-entitlements.js?v=4d737e6f72"></script>
-<script src="dashboard-helpers.js?v=f108ccb8ad"></script>
+<script src="dashboard-helpers.js?v=d52a0a7e70"></script>
+<script src="batch2-helpers.js?v=21a53e968c"></script>
 <script src="mission-graph.js?v=6ca0363c77"></script>
 <script src="mission-canvas.js?v=cece024829"></script>
 <script src="mission-wallboard.js?v=35d16e7134"></script>
 <script src="mission-flow.js?v=8187f7b628"></script>
-<script src="dashboard.js?v=489dc18494"></script>
+<script src="batch2-reports.js?v=d4b07321c0"></script>
+<script src="batch2-checks.js?v=11a854f90a"></script>
+<script src="batch2-ticketing.js?v=bf53472e28"></script>
+<script src="dashboard.js?v=efdb5d32fb"></script>
 
 </body>
 </html>

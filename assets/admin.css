@@ -1151,3 +1151,42 @@ td .pill { margin: .1rem 0; }
   .site-drawer { width: 100%; }
   .tiles { grid-template-columns: 1fr; }
 }
+.batch2-list, .batch2-ticket { display: grid; gap: .75rem; }
+.batch2-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: .75rem .85rem;
+  background: #fff;
+  display: grid;
+  gap: .35rem;
+}
+.batch2-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 24, 39, .45);
+  z-index: 140;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+.batch2-modal-card {
+  width: min(640px, 100%);
+  background: #fff;
+  border-radius: 16px;
+  padding: 1.1rem 1.15rem;
+  box-shadow: var(--shadow-lg);
+  max-height: 90vh;
+  overflow: auto;
+}
+.internal-box {
+  border: 1px solid #C4B5FD;
+  background: #F5F3FF;
+  border-radius: 12px;
+  padding: .85rem;
+}
+.internal-note {
+  border-top: 1px solid #DDD6FE;
+  padding: .45rem 0;
+}
+.sla-box { display: grid; gap: .25rem; }
+.reply-attach { display: grid; gap: .35rem; margin: .4rem 0; }
