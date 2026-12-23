@@ -27,6 +27,15 @@ test("public status helpers parse overall status, uptime, components and inciden
   assert.equal(statusPage.parsePublicStatus({ status: "operational", uptime_24h_pct: 98.5 }).uptime24h, "98.50%");
   assert.equal(view.components[1].name, "<img src=x>");
   assert.equal(view.incidents[0].title, "API latency");
+  assert.equal(statusPage.parsePublicStatus({
+    status: "degraded",
+    incidents: [{ title: "API latency", severity: "major", status: "investigating" }],
+    maintenance_windows: { count: 1, windows: [{ title: "Database upgrade", starts_at: "2026-12-24T01:00:00.000Z" }] }
+  }).maintenanceWindows[0].title, "Database upgrade");
+  assert.equal(statusPage.parsePublicStatus({
+    status: "operational",
+    maintenance_windows: [{ title: "Legacy window", starts_at: "2026-12-24T01:00:00.000Z" }]
+  }).maintenanceWindows[0].title, "Legacy window");
   assert.equal(statusPage.parsePublicStatus({ status: "operational", incidents: [] }).incidents.length, 0);
   assert.equal(statusPage.publicStatusUrl(statusPage.SB_URL), "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/public-status");
   assert.equal(statusPage.fallbackState("missing").title.includes("not available"), true);

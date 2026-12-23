@@ -11,6 +11,7 @@ const shipped = [
   "portal/portal.js",
   "portal/portal-helpers.js",
   "portal/portal-tickets.js",
+  "portal/portal-batch3.js",
   "portal/portal.css",
   "assets/billing-entitlements.js"
 ];
@@ -38,6 +39,7 @@ test("portal scripts and stylesheets use content-hash cache busting", () => {
     ["portal/portal.css", "portal.css"],
     ["portal/portal-helpers.js", "portal-helpers.js"],
     ["portal/portal-tickets.js", "portal-tickets.js"],
+    ["portal/portal-batch3.js", "portal-batch3.js"],
     ["portal/portal.js", "portal.js"],
     ["assets/vendor/supabase-js-2.120.1.min.js", "/assets/vendor/supabase-js-2.120.1.min.js"],
     ["assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2", "/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2"],

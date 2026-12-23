@@ -69,6 +69,10 @@ async function boot(){
  if(window.Batch2Reports)Batch2Reports.bind();
  if(window.Batch2Checks)Batch2Checks.bind();
  if(window.Batch2Ticketing)Batch2Ticketing.bind();
+ if(window.Batch3Incidents)Batch3Incidents.bind();
+ if(window.Batch3Visual)Batch3Visual.bind();
+ if(window.Batch3Backups)Batch3Backups.bind();
+ if(window.Batch3Plans)Batch3Plans.bind();
  if(!canWrite()){
   $("draftbox").classList.add("hide");$("statusbox").classList.add("hide");$("assignbox").classList.add("hide");$("hform").classList.add("hide");
   document.querySelectorAll("[data-write]").forEach(function(node){node.classList.add("hide")});
@@ -90,7 +94,7 @@ function markNav(v){
  $("side").classList.remove("open");$("menu").setAttribute("aria-expanded","false");
 }
 function reveal(id){
- ["v-mission","v-services","v-alerts","v-clients","v-tickets","v-queues","v-work","v-releases","v-workload","v-staff","v-projects","v-jobs","v-reports","v-checks","v-sites-tenants"].forEach(function(sec){
+ ["v-mission","v-services","v-alerts","v-clients","v-tickets","v-queues","v-work","v-releases","v-workload","v-staff","v-projects","v-jobs","v-reports","v-checks","v-sites-tenants","v-incidents","v-visual","v-backups","v-plans"].forEach(function(sec){
   if(!$(sec))return;
   $(sec).classList.toggle("hide",sec!==id);
  });
@@ -129,6 +133,10 @@ function setView(v){
  if(v==="reports"){reveal("v-reports");if(window.Batch2Reports)Batch2Reports.onShow();return}
  if(v==="checks"){reveal("v-checks");if(window.Batch2Checks)Batch2Checks.onChecksShow();return}
  if(v==="sites_tenants"){reveal("v-sites-tenants");if(window.Batch2Checks)Batch2Checks.onSitesShow();return}
+ if(v==="incidents"){reveal("v-incidents");if(window.Batch3Incidents)Batch3Incidents.onShow();return}
+ if(v==="visual"){reveal("v-visual");if(window.Batch3Visual)Batch3Visual.onShow();return}
+ if(v==="backups"){reveal("v-backups");if(window.Batch3Backups)Batch3Backups.onShow();return}
+ if(v==="plans"){reveal("v-plans");if(window.Batch3Plans)Batch3Plans.onShow();return}
  if(v==="alerts"){reveal("v-alerts");loadAlerts();return}
  if(v==="clients"){reveal("v-clients");loadClientDirectory();return}
  if(v==="projects"){reveal("v-projects");loadProjects();return}

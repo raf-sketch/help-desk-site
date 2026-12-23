@@ -121,7 +121,7 @@ input[type="email"], select {
   color: var(--ink);
 }
 .btn {
-  background: linear-gradient(100deg, #F26A1B, #F58F54);
+  background: var(--brand-primary, var(--coral));
   color: #1a0e0a;
   border: 0;
   padding: .55rem 1.05rem;
@@ -422,3 +422,8 @@ main { padding: 1rem 0 2.5rem; }
 .ticket-thread { padding-left: 1.1rem; }
 #portal-ticket-thread, #portal-new-ticket { margin-top: .85rem; display: grid; gap: .45rem; }
 #portal-new-ticket textarea, #portal-ticket-thread textarea { width: 100%; min-height: 88px; }
+.brand-logo { display: block; width: 32px; height: 32px; object-fit: contain; }
+.restore-list { display: grid; gap: .75rem; margin: 0 0 1rem; }
+.restore-card { border: 1px solid var(--line); border-radius: 12px; padding: .75rem .85rem; display: grid; gap: .3rem; }
+#portal-restore-form { display: grid; gap: .45rem; }
+#portal-restore-form textarea, #portal-restore-form input, #portal-restore-form select { width: 100%; }

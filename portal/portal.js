@@ -656,6 +656,7 @@
     paintTrends(series.error ? [] : portal.uptimeSeries(series.data));
     var reports = await sb.rpc("client_list_monthly_reports", { p_service_id: currentId });
     paintReports(reports.error ? [] : portal.reportList(reports.data));
+    if (window.PortalBatch3) PortalBatch3.onService(currentId);
   }
 
   async function loadPortal() {
@@ -676,6 +677,7 @@
     session = view;
     setText("who", view.displayName || "Client");
     show("app");
+    if (window.PortalBatch3) await PortalBatch3.afterSignIn(sb);
     var listed = await sb.rpc("client_list_services");
     if (listed.error) {
       showError("apperr", "Could not load your services.");
@@ -761,5 +763,6 @@
     }
   });
   if (window.PortalTickets) PortalTickets.bind(sb);
+  if (window.PortalBatch3) PortalBatch3.bind(sb);
   boot().catch(function () { show("login"); });
 })();
