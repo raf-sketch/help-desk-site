@@ -763,7 +763,15 @@ test("search pagination clamps the window and builds rpc arguments", () => {
     p_active: true,
     p_monitoring_paused: true,
     p_sentry_project_slug: null,
-    p_clear_sentry_project_slug: true
+    p_clear_sentry_project_slug: true,
+    p_live_url: null,
+    p_staging_url: null,
+    p_repo_url: null,
+    p_dns_host: "",
+    p_supabase_project_ref: "",
+    p_notes: "",
+    p_is_healthcare: false,
+    p_attachments_enabled: true
   });
   const renamed = hd.validateServiceEditor({
     id: "svc-help",
@@ -964,12 +972,12 @@ test("default tab, allowed tabs and fallbacks follow the staff role", () => {
   assert.equal(hd.defaultDashboardTab("owner"), "mission");
   assert.equal(hd.defaultDashboardTab("agent"), "jobs");
   assert.equal(hd.defaultDashboardTab("viewer"), "jobs");
-  assert.deepEqual(hd.allowedDashboardTabs("owner"), ["mission", "jobs", "tickets", "work", "services", "projects", "releases", "chats", "approvals", "with_bot", "workload", "staff"]);
-  assert.deepEqual(hd.allowedDashboardTabs("agent"), ["jobs", "tickets", "work", "services", "projects", "releases", "chats"]);
+  assert.deepEqual(hd.allowedDashboardTabs("owner"), ["mission", "jobs", "tickets", "work", "services", "alerts", "clients", "projects", "releases", "chats", "approvals", "with_bot", "workload", "staff"]);
+  assert.deepEqual(hd.allowedDashboardTabs("agent"), ["jobs", "tickets", "work", "services", "alerts", "projects", "releases", "chats"]);
   assert.deepEqual(hd.allowedDashboardTabs("viewer"), ["jobs", "tickets", "work", "services", "projects", "releases", "chats"]);
   assert.deepEqual(hd.hiddenDashboardTabs("owner"), []);
-  assert.deepEqual(hd.hiddenDashboardTabs("agent"), ["mission", "workload", "approvals", "with_bot", "staff"]);
-  assert.deepEqual(hd.hiddenDashboardTabs("viewer"), ["mission", "workload", "approvals", "with_bot", "staff"]);
+  assert.deepEqual(hd.hiddenDashboardTabs("agent"), ["mission", "clients", "workload", "approvals", "with_bot", "staff"]);
+  assert.deepEqual(hd.hiddenDashboardTabs("viewer"), ["mission", "clients", "workload", "approvals", "with_bot", "staff", "alerts"]);
   assert.equal(hd.tabAllowed("owner", "mission"), true);
   assert.equal(hd.tabAllowed("agent", "mission"), false);
   assert.equal(hd.tabAllowed("viewer", "staff"), false);
@@ -1164,6 +1172,7 @@ test("account status and subscription tier labels fall back when omitted", () =>
   assert.equal(hd.accountStatusLabel("gold"), "");
   assert.equal(hd.subscriptionTierLabel("essential"), "Essential");
   assert.equal(hd.subscriptionTierLabel("business"), "Business");
+  assert.equal(hd.subscriptionTierLabel("growth"), "Growth");
   assert.equal(hd.subscriptionTierLabel("pro"), "Pro");
   assert.equal(hd.subscriptionTierLabel("enterprise"), "Enterprise");
   assert.equal(hd.subscriptionTierLabel("internal"), "Internal");
@@ -1570,3 +1579,52 @@ test("uptime cadence badges and check schedule follow 60s enterprise or 300s def
   }, [], [], Date.parse("2026-12-22T02:00:00.000Z"));
   assert.equal(missing[0].schedule, "Every 5 min");
 });
+
+test("service editor validates operational fields and tier filter keeps growth and legacy standard", () => {
+  const check = hd.validateServiceEditor({
+    code: "ARKEHELP",
+    name: "Arke Online Support",
+    serviceType: "arke_product",
+    ownerBot: "Help Desk",
+    liveUrl: "https://arkehelp.com",
+    stagingUrl: "https://staging.arkehelp.com",
+    repoUrl: "https://github.com/raf-sketch/help-desk-site",
+    dnsHost: "cloudflare",
+    supabaseProjectRef: "otzizwvltiiaaimjnwzd",
+    notes: "Primary help desk",
+    subscriptionTier: "growth",
+    uptimeIntervalSeconds: 300,
+    isHealthcare: false,
+    attachmentsEnabled: true,
+    degradedMsThreshold: 1500,
+    downMsThreshold: 10000,
+    active: true
+  });
+  assert.equal(check.ok, true);
+  assert.equal(hd.upsertServiceArgs(check).p_subscription_tier, "growth");
+  assert.equal(hd.upsertServiceArgs(check).p_uptime_interval_seconds, 300);
+  assert.equal(hd.upsertServiceArgs(check).p_degraded_ms_threshold, 1500);
+  const rows = [
+    { id: "a", active: true, subscription_tier: "growth" },
+    { id: "b", active: true, subscription_tier: "standard" },
+    { id: "c", active: true, subscription_tier: "essential" }
+  ];
+  assert.deepEqual(hd.filterSiteFlows(rows, { tier: "growth" }).map((row) => row.id), ["a"]);
+  assert.deepEqual(hd.filterSiteFlows(rows, { tier: "standard" }).map((row) => row.id), ["b"]);
+  assert.equal(hd.validateJourneyEditor({
+    name: "Checkout",
+    journeyKey: "checkout",
+    template: "tpl04_checkout_connectivity",
+    targetUrl: "https://example.com/checkout",
+    intervalMinutes: 60
+  }).ok, true);
+  assert.deepEqual(hd.staffInviteClientBody({ email: "pat@example.com", displayName: "Pat", serviceIds: ["svc-help"] }), {
+    email: "pat@example.com",
+    display_name: "Pat",
+    service_ids: ["svc-help"]
+  });
+  assert.equal(hd.inviteEmailResultMessage({ email_sent: false, warning: "Invite saved, but the email was not sent." }), "Invite saved, but the email was not sent.");
+  assert.deepEqual(hd.staffListAlertsArgs("queued", true, 20), { p_status: "queued", p_unacknowledged_only: true, p_limit: 20 });
+  assert.equal(hd.staffSignedDownloadUrl("https://otzizwvltiiaaimjnwzd.supabase.co", "https://evil.example/storage/v1/object/sign/x"), "");
+});
+

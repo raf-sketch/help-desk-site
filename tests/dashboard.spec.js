@@ -175,7 +175,7 @@ function dashboardState(over) {
 async function openDashboard(page, over, path, expectApp, options) {
   const hits = [];
   page.on("request", (req) => {
-    if (req.url().includes("supabase.co") && !req.url().includes("/functions/v1/billing-entitlements")) hits.push(req.url());
+    if (req.url().includes("supabase.co") && !req.url().includes("/functions/v1/billing-entitlements") && !req.url().includes("/functions/v1/staff-invite-client-user") && !req.url().includes("/functions/v1/staff-run-journey-now") && !req.url().includes("/functions/v1/staff-journey-evidence-url") && !req.url().includes("/storage/v1/object/sign/journey-evidence/")) hits.push(req.url());
   });
   const initial = dashboardState(over);
   await page.addInitScript((mockState) => {
@@ -200,6 +200,56 @@ async function openDashboard(page, over, path, expectApp, options) {
         contentType: "application/json",
         body: JSON.stringify({ ok: true, account_id: null, plan: null, subscription: null })
       });
+    }
+    if (url.includes("/functions/v1/staff-invite-client-user")) {
+      let body = {};
+      try { body = request.postDataJSON() || {}; } catch (err) { body = {}; }
+      initial.inviteCalls = initial.inviteCalls || [];
+      initial.inviteCalls.push({ headers: request.headers(), body: body });
+      await page.evaluate((payload) => {
+        window.__hdMock.inviteCalls = window.__hdMock.inviteCalls || [];
+        window.__hdMock.inviteCalls.push(payload);
+      }, { headers: request.headers(), body: body });
+      if (initial.inviteMissing) {
+        return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not_found" }) });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(initial.inviteResponse || { ok: true, email_sent: body.resend_only ? true : initial.emailSent !== false, warning: initial.emailSent === false ? "Invite saved, but the email was not sent." : null })
+      });
+    }
+    if (url.includes("/functions/v1/staff-run-journey-now")) {
+      let body = {};
+      try { body = request.postDataJSON() || {}; } catch (err) { body = {}; }
+      initial.runNowCalls = initial.runNowCalls || [];
+      initial.runNowCalls.push(body);
+      await page.evaluate((payload) => {
+        window.__hdMock.runNowCalls = window.__hdMock.runNowCalls || [];
+        window.__hdMock.runNowCalls.push(payload);
+      }, body);
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, status: initial.runNowStatus || "queued", journey_id: body.journey_id })
+      });
+    }
+    if (url.includes("/functions/v1/staff-journey-evidence-url")) {
+      let body = {};
+      try { body = request.postDataJSON() || {}; } catch (err) { body = {}; }
+      const origin = initial.evidenceOrigin || "https://otzizwvltiiaaimjnwzd.supabase.co";
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true,
+          url: origin + "/storage/v1/object/sign/journey-evidence/" + encodeURIComponent(body.run_id || "run") + ".webp?token=test",
+          expires_in: 120
+        })
+      });
+    }
+    if (url.includes("/storage/v1/object/sign/journey-evidence/")) {
+      return route.fulfill({ status: 200, contentType: "image/webp", body: "img" });
     }
     if (url.includes("/functions/v1/staff-attachment-url")) {
       let body = {};
@@ -3079,7 +3129,7 @@ test("owner keeps Mission Control, all tabs, and My jobs switching", async ({ pa
   }, null, true, { home: true });
   await expect(page.locator("nav").getByRole("button", { name: "Mission Control" })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("#v-mission")).toBeVisible();
-  for (const name of ["Mission Control", /^My jobs/, /^Tickets/, "Work items", /^Services/, "Projects", "Releases", /^Chats/, "Approvals", "With a bot", "Workload", "Staff"]) {
+  for (const name of ["Mission Control", /^My jobs/, /^Tickets/, "Work items", /^Services/, "Alerts", "Clients", "Projects", "Releases", /^Chats/, "Approvals", "With a bot", "Workload", "Staff"]) {
     await expect(page.locator("nav").getByRole("button", { name })).toBeVisible();
   }
   await showNav(page, /^My jobs/);
@@ -3121,10 +3171,10 @@ test("an agent defaults to My jobs and only sees assigned work", async ({ page }
   await expect(page.locator("nav").getByRole("button", { name: /^My jobs/ })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("#v-jobs")).toBeVisible();
   await expect(page.locator("#v-mission")).toBeHidden();
-  for (const name of ["Mission Control", "Approvals", "With a bot", "Workload", "Staff"]) {
+  for (const name of ["Mission Control", "Clients", "Approvals", "With a bot", "Workload", "Staff"]) {
     await expect(page.locator("nav").getByRole("button", { name })).toHaveCount(0);
   }
-  for (const name of [/^My jobs/, /^Tickets/, "Work items", /^Services/, "Projects", "Releases", /^Chats/]) {
+  for (const name of [/^My jobs/, /^Tickets/, "Work items", /^Services/, "Alerts", "Projects", "Releases", /^Chats/]) {
     await expect(page.locator("nav").getByRole("button", { name })).toBeVisible();
   }
   const missionCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_get_mission_control").length);
@@ -3222,7 +3272,7 @@ test("a viewer defaults to My jobs and stays read only", async ({ page }) => {
   }, null, true, { home: true });
   await expect(page.locator("nav").getByRole("button", { name: /^My jobs/ })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("#v-jobs")).toBeVisible();
-  for (const name of ["Mission Control", "Approvals", "With a bot", "Workload", "Staff"]) {
+  for (const name of ["Mission Control", "Alerts", "Clients", "Approvals", "With a bot", "Workload", "Staff"]) {
     await expect(page.locator("nav").getByRole("button", { name })).toHaveCount(0);
   }
   const missionCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_get_mission_control").length);
@@ -3881,9 +3931,9 @@ test("sites and flows attention queue, filters, drawer and flow controls", async
   await page.locator("#portalname").fill("New Client");
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Create portal invite" }).click();
-  await expect(page.locator("#svcflowmsg")).toHaveText("Portal invite saved.");
-  const invite = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_invite_client_user").map((call) => call.args));
-  expect(invite[0]).toMatchObject({ p_email: "newclient@example.com", p_service_ids: ["svc-peptide"] });
+  await expect(page.locator("#svcflowmsg")).toHaveText("Invite email sent.");
+  const invite = await page.evaluate(() => window.__hdMock.inviteCalls || []);
+  expect(invite[0].body).toMatchObject({ email: "newclient@example.com", service_ids: ["svc-peptide"] });
 
   await page.keyboard.press("Escape");
   await expect(page.locator("#v-service")).toHaveClass(/\boff\b/);
@@ -4219,3 +4269,155 @@ test.describe("uptime cadence at 390px", () => {
     await expectNoOverflow(page);
   });
 });
+
+test("expanded service editor saves operational fields and growth tier filter works", async ({ page }) => {
+  await openDashboard(page, { services: sitesFlowsServices() }, "/admin/?tab=services", true, { home: true });
+  await page.locator("#fsvctier").selectOption("growth");
+  await expect(page.getByRole("button", { name: "Aliquot", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Arke Online Support", exact: true })).toHaveCount(0);
+  await page.locator("#svcclear").click();
+  await page.locator("#fsvctier").selectOption("standard");
+  await expect(page.getByRole("button", { name: "DNS and domains", exact: true })).toBeVisible();
+  await page.locator("#svcclear").click();
+  await serviceCard(page, "Arke Online Support").getByRole("button", { name: "Edit service" }).click();
+  await expect(page.locator("#svclive")).toHaveValue("https://arkehelp.com");
+  await page.locator("#svclive").fill("https://arkehelp.com");
+  await page.locator("#svcstaging").fill("https://staging.arkehelp.com");
+  await page.locator("#svcrepo").fill("https://github.com/raf-sketch/help-desk-site");
+  await page.locator("#svcdns").fill("cloudflare");
+  await page.locator("#svcsupabase").fill("otzizwvltiiaaimjnwzd");
+  await page.locator("#svctier").selectOption("business");
+  await page.locator("#svcinterval").selectOption("300");
+  await page.locator("#svcdegraded").fill("1800");
+  await page.locator("#svcdown").fill("9000");
+  await page.locator("#svcnotes").fill("Primary help desk");
+  await page.getByRole("checkbox", { name: "Healthcare privacy controls" }).uncheck();
+  await page.getByRole("checkbox", { name: "Ticket attachments enabled" }).check();
+  await page.getByRole("button", { name: "Save service" }).click();
+  await expect(page.locator("#svcformmsg")).toHaveText("Service saved.");
+  const saved = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_service").map((call) => call.args).pop());
+  expect(saved).toMatchObject({
+    p_id: "svc-help",
+    p_live_url: "https://arkehelp.com",
+    p_staging_url: "https://staging.arkehelp.com",
+    p_repo_url: "https://github.com/raf-sketch/help-desk-site",
+    p_dns_host: "cloudflare",
+    p_supabase_project_ref: "otzizwvltiiaaimjnwzd",
+    p_subscription_tier: "business",
+    p_uptime_interval_seconds: 300,
+    p_degraded_ms_threshold: 1800,
+    p_down_ms_threshold: 9000,
+    p_notes: "Primary help desk",
+    p_attachments_enabled: true
+  });
+});
+
+test("journeys can be created, run now, and screenshots open from a signed url", async ({ page }) => {
+  await openDashboard(page, {
+    services: sitesFlowsServices(),
+    journeysReady: true,
+    journeys: [{
+      id: "j-checkout",
+      service_id: "svc-peptide",
+      journey_key: "checkout",
+      name: "Checkout",
+      template: "tpl04_checkout_connectivity",
+      target_url: "https://peptidedoctorau.com/checkout",
+      interval_minutes: 360,
+      last_status: "failed",
+      enabled: true
+    }],
+    journeyRuns: [{
+      id: "run-1",
+      journey_id: "j-checkout",
+      status: "failed",
+      duration_ms: 840,
+      failed_step: "submit",
+      finished_at: "2026-12-23T01:00:00.000Z",
+      screenshot_path: "svc/j-checkout/run-1.webp"
+    }]
+  }, "/admin/?tab=services", true, { home: true });
+  await page.getByRole("button", { name: "Peptide Doctor", exact: true }).click();
+  await page.locator("#dtab-flows").click();
+  await page.getByRole("button", { name: "Create journey" }).click();
+  await page.locator("#journeyname").fill("Contact form");
+  await page.locator("#journeykey").fill("contact-form");
+  await page.locator("#journeytemplate").selectOption("tpl01_contact_form");
+  await page.locator("#journeytarget").fill("https://peptidedoctorau.com/contact");
+  await page.getByRole("button", { name: "Save journey" }).click();
+  await expect(page.locator("#dpanel-flows")).toContainText("Contact form");
+  const created = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_upsert_customer_journey").map((call) => call.args).pop());
+  expect(created).toMatchObject({ p_name: "Contact form", p_journey_key: "contact-form", p_service_id: "svc-peptide" });
+  await page.locator("#dpanel-flows").getByRole("button", { name: "Run now" }).first().click();
+  await expect(page.locator("#svcflowmsg")).toHaveText("Journey run queued.");
+  const runNow = await page.evaluate(() => window.__hdMock.runNowCalls || []);
+  expect(runNow[0].journey_id).toBe("j-checkout");
+  await page.locator("#dpanel-flows").getByRole("button", { name: "Show run history" }).first().click();
+  await expect(page.locator("#dpanel-flows")).toContainText("Failed step: submit");
+  await page.getByRole("button", { name: "View screenshot" }).click();
+  await expect(page.locator("#shotview")).toBeVisible();
+  await expect(page.locator("#shotimage")).toHaveAttribute("src", /otzizwvltiiaaimjnwzd\.supabase\.co\/storage\/v1\//);
+  await page.locator("#shotclose").click();
+  await expect(page.locator("#shotview")).toHaveClass(/\boff\b/);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator("#dpanel-flows").getByRole("button", { name: "Delete journey" }).first().click();
+  await expect(page.locator("#svcflowmsg")).toHaveText("Journey deleted.");
+});
+
+test("client directory lists users, resends invites and updates status", async ({ page }) => {
+  await openDashboard(page, {
+    services: sitesFlowsServices(),
+    portalReady: true,
+    clientUsers: [{
+      id: "cli-1",
+      email: "pat@example.com",
+      display_name: "Pat",
+      status: "invited",
+      invited_at: "2026-12-20T01:00:00.000Z",
+      activated_at: null,
+      last_seen_at: null
+    }],
+    clientAccess: [{ client_user_id: "cli-1", service_id: "svc-peptide", revoked_at: null }]
+  }, "/admin/?tab=clients", true, { home: true });
+  await expect(page.getByRole("heading", { name: "Client Portal", exact: true })).toBeVisible();
+  await expect(page.locator("#clientrows")).toContainText("pat@example.com");
+  await expect(page.locator("#clientrows")).toContainText("Peptide Doctor");
+  await page.locator("#clientinviteemail").fill("new@example.com");
+  await page.locator("#clientinvitename").fill("New Client");
+  await page.locator("#clientinviteservice").selectOption("svc-help");
+  await page.locator("#clientinvitebtn").click();
+  await expect(page.locator("#clientinvitemsg")).toHaveText("Invite email sent.");
+  const invite = await page.evaluate(() => window.__hdMock.inviteCalls || []);
+  expect(invite[0].body).toMatchObject({ email: "new@example.com", display_name: "New Client", service_ids: ["svc-help"] });
+  await page.getByRole("button", { name: "Resend invite" }).click();
+  await expect(page.locator("#clientdirmsg")).toHaveText("Invite email sent.");
+  const resent = await page.evaluate(() => (window.__hdMock.inviteCalls || []).map((call) => call.body));
+  expect(resent[1]).toMatchObject({ email: "pat@example.com", resend_only: true });
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Suspend" }).click();
+  await expect(page.locator("#clientdirmsg")).toHaveText("Client status updated.");
+  const statusCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_set_client_status").map((call) => call.args));
+  expect(statusCalls[0]).toMatchObject({ p_client_user_id: "cli-1", p_status: "suspended" });
+});
+
+test("alerts panel acknowledges one row and bulk dismisses selected alerts", async ({ page }) => {
+  await openDashboard(page, {
+    alertsReady: true,
+    alerts: [
+      { id: "al-1", kind: "New ticket", status: "queued", created_at: "2026-12-23T01:00:00.000Z", acknowledged_at: null },
+      { id: "al-2", kind: "Customer follow-up", status: "failed", created_at: "2026-12-23T02:00:00.000Z", acknowledged_at: null }
+    ]
+  }, "/admin/?tab=alerts", true, { home: true });
+  await expect(page.getByRole("heading", { name: "Alerts", exact: true })).toBeVisible();
+  await expect(page.locator("#n-alerts")).toHaveText("2");
+  await page.locator("#alertrows").getByRole("button", { name: "Acknowledge" }).first().click();
+  await expect(page.locator("#alertmsg")).toHaveText("Alert acknowledged.");
+  await expect(page.locator("#n-alerts")).toHaveText("1");
+  await page.locator("#falertunack").uncheck();
+  await page.locator("#alertrows input[type=checkbox]").nth(1).check();
+  await page.getByRole("button", { name: "Dismiss selected" }).click();
+  await expect(page.locator("#alertmsg")).toHaveText("Selected alerts dismissed.");
+  const bulk = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_bulk_acknowledge_alerts").map((call) => call.args));
+  expect(bulk[0].p_dismiss).toBe(true);
+});
+

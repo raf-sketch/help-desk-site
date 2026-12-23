@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'self' https://otzizwvltiiaaimjnwzd.supabase.co wss://otzizwvltiiaaimjnwzd.supabase.co https://*.ingest.us.sentry.io; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'self' https://otzizwvltiiaaimjnwzd.supabase.co wss://otzizwvltiiaaimjnwzd.supabase.co https://*.ingest.us.sentry.io; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://otzizwvltiiaaimjnwzd.supabase.co; font-src 'self' data:">
 <title>Arke Help | Staff</title>
 <style>html{display:none}</style>
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/admin.css?v=22cb1bfb51" as="style">
+<link rel="preload" href="/assets/admin.css?v=da68c6724c" as="style">
 <link rel="preload" href="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" as="script">
-<link rel="stylesheet" href="/assets/admin.css?v=22cb1bfb51">
+<link rel="stylesheet" href="/assets/admin.css?v=da68c6724c">
 <script src="frame-guard.js?v=4c25305c99"></script>
 <script src="/assets/sentry-config.js?v=9e34349f6e"></script>
 <script src="/assets/sentry-reporter.js?v=83886cc880"></script>
@@ -40,6 +40,8 @@
 <button type="button" data-view="tickets">Tickets <span class="c" id="n-tickets">0</span></button>
 <button type="button" data-view="work">Work items</button>
 <button type="button" data-view="services">Services <span class="c" id="n-services">0</span></button>
+<button type="button" data-view="alerts">Alerts <span class="c" id="n-alerts">0</span></button>
+<button type="button" data-view="clients" class="owner-only">Clients</button>
 <button type="button" data-view="projects">Projects</button>
 <button type="button" data-view="releases">Releases</button>
 <button type="button" data-view="chats">Chats <span class="c" id="n-chats">0</span></button>
@@ -161,7 +163,7 @@
 <div><label for="fsvcstatus">Status</label>
 <select id="fsvcstatus"><option value="">All statuses</option><option value="healthy">Healthy</option><option value="degraded">Degraded</option><option value="down">Down</option><option value="paused">Paused</option><option value="client_managed">Client-managed</option></select></div>
 <div><label for="fsvctier">Plan tier</label>
-<select id="fsvctier"><option value="">All tiers</option><option value="essential">Essential</option><option value="business">Business</option><option value="pro">Pro</option><option value="enterprise">Enterprise</option><option value="internal">Internal</option><option value="standard">Standard</option></select></div>
+<select id="fsvctier"><option value="">All tiers</option><option value="essential">Essential</option><option value="business">Business</option><option value="growth">Growth</option><option value="enterprise">Enterprise</option><option value="standard">Standard</option></select></div>
 <div><label for="fsvcprovider">Provider</label>
 <select id="fsvcprovider"><option value="">All providers</option><option value="cloudflare">Cloudflare</option><option value="lovable">Lovable</option><option value="ionos">IONOS</option><option value="ventraip">VentraIP</option><option value="other">Other</option></select></div>
 <div><label for="fsvctype">Service type</label>
@@ -290,6 +292,43 @@
 <h1 class="pt" id="qtitle">Approvals</h1>
 <p class="sub" id="qsub">Handoffs waiting for an owner.</p>
 <div id="queue"></div>
+</section>
+
+<section id="v-alerts" class="hide">
+<h1 class="pt">Alerts</h1>
+<p class="sub">Acknowledge or dismiss queued monitoring and ticket alerts.</p>
+<div class="panel">
+<div class="bar" id="alertfilters">
+<div><label for="falertstatus">Status</label>
+<select id="falertstatus"><option value="">All statuses</option><option value="queued">Queued</option><option value="sending">Sending</option><option value="sent">Sent</option><option value="failed">Failed</option><option value="skipped">Skipped</option></select></div>
+<div class="chk"><label class="sw" for="falertunack"><input id="falertunack" type="checkbox" checked> Unacknowledged only</label></div>
+<button type="button" class="btn sec" id="alertreload">Refresh</button>
+<button type="button" class="btn" id="alertbulkack" data-write>Acknowledge selected</button>
+<button type="button" class="btn sec" id="alertbulkdismiss" data-write>Dismiss selected</button>
+</div>
+<p class="note" id="alertmsg" role="status"></p>
+<div class="tw"><table class="fit"><thead><tr><th></th><th>Kind</th><th>Status</th><th>Created</th><th>Acknowledged</th><th></th></tr></thead><tbody id="alertrows"></tbody></table></div>
+<p class="note hide" id="alertempty">No alerts match these filters.</p>
+</div>
+</section>
+
+<section id="v-clients" class="hide">
+<h1 class="pt">Client Portal</h1>
+<p class="sub">Invite clients, resend invite emails, and manage portal access.</p>
+<div class="panel">
+<div class="hform" data-write data-owner>
+<h2 class="sh" style="margin-top:0">Invite a client</h2>
+<div class="formgrid">
+<div><label for="clientinviteemail">Client email</label><input id="clientinviteemail" type="email" autocomplete="off"></div>
+<div><label for="clientinvitename">Display name</label><input id="clientinvitename" maxlength="120" autocomplete="off"></div>
+<div class="wide"><label for="clientinviteservice">Service</label><select id="clientinviteservice"></select></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="clientinvitebtn">Send invite</button><span id="clientinvitemsg" class="note" role="status"></span></div>
+</div>
+<p class="note" id="clientdirmsg" role="status"></p>
+<div class="tw"><table class="fit"><thead><tr><th>Email</th><th>Display name</th><th>Status</th><th>Assigned services</th><th>Invited</th><th>Activated</th><th>Last seen</th><th></th></tr></thead><tbody id="clientrows"></tbody></table></div>
+<p class="note hide" id="clientempty">No client portal users are listed.</p>
+</div>
 </section>
 
 <section id="v-staff" class="hide">
@@ -613,19 +652,54 @@
 <div><label for="svctype">Service type</label>
 <select id="svctype"><option value="">Choose a type</option><option value="arke_product">Arke products</option><option value="client_platform">Client platforms</option><option value="lead_site">Lead and promo sites</option><option value="shared_infra">Shared infrastructure</option></select></div>
 <div><label for="svcbot">Owner bot</label><select id="svcbot"></select></div>
+<div class="wide"><label for="svclive">Live URL</label><input id="svclive" maxlength="500" autocomplete="off" spellcheck="false" placeholder="https://"></div>
+<div class="wide"><label for="svcstaging">Staging URL</label><input id="svcstaging" maxlength="500" autocomplete="off" spellcheck="false" placeholder="https://"></div>
+<div class="wide"><label for="svcrepo">Repository URL</label><input id="svcrepo" maxlength="500" autocomplete="off" spellcheck="false" placeholder="https://"></div>
+<div><label for="svcdns">DNS host</label><input id="svcdns" maxlength="200" autocomplete="off"></div>
+<div><label for="svcsupabase">Supabase project ref</label><input id="svcsupabase" maxlength="80" autocomplete="off" spellcheck="false"></div>
+<div><label for="svctier">Subscription tier</label>
+<select id="svctier"><option value="">Choose a tier</option><option value="essential">Essential</option><option value="business">Business</option><option value="growth">Growth</option><option value="enterprise">Enterprise</option></select></div>
+<div><label for="svcinterval">Uptime interval</label>
+<select id="svcinterval"><option value="300">Every 5 minutes</option><option value="60">Every 1 minute</option></select></div>
+<div><label for="svcdegraded">Degraded threshold (ms)</label><input id="svcdegraded" inputmode="numeric" placeholder="1500"></div>
+<div><label for="svcdown">Down threshold (ms)</label><input id="svcdown" inputmode="numeric" placeholder="10000"></div>
+<div class="wide"><label for="svcnotes">Notes</label><textarea id="svcnotes" rows="3" maxlength="8000"></textarea></div>
+<div class="wide"><label class="sw" for="svcactive"><input id="svcactive" type="checkbox" checked> Service is active</label></div>
+<div class="wide"><label class="sw" for="svchealthcare"><input id="svchealthcare" type="checkbox"> Healthcare privacy controls</label></div>
+<div class="wide"><label class="sw" for="svcattach"><input id="svcattach" type="checkbox" checked> Ticket attachments enabled</label></div>
 </div>
 <div class="acts"><button type="button" class="btn" id="svcsave">Save service</button><span id="svcformmsg" class="note" role="status"></span></div>
 </div>
 </div>
+<div class="slide off" id="journeyedit" role="dialog" aria-modal="true" aria-labelledby="journeyedittitle" tabindex="-1">
+<header><div><h2 id="journeyedittitle">Journey</h2></div><button type="button" class="x" id="journeyeditclose" aria-label="Close journey">&times;</button></header>
+<div class="bd" data-write data-owner>
+<p id="journeyformerr" class="err hide" role="alert"></p>
+<div class="formgrid">
+<div><label for="journeyname">Name</label><input id="journeyname" maxlength="120" autocomplete="off"></div>
+<div><label for="journeykey">Journey key</label><input id="journeykey" maxlength="61" autocomplete="off" spellcheck="false"></div>
+<div><label for="journeytemplate">Template</label>
+<select id="journeytemplate"><option value="tpl01_contact_form">Contact form</option><option value="tpl02_auth_login">Auth login</option><option value="tpl03_booking_flow">Booking flow</option><option value="tpl04_checkout_connectivity">Checkout connectivity</option><option value="tpl05_api_webhook_health">API webhook health</option><option value="tpl06_dom_console_smoke">DOM console smoke</option></select></div>
+<div class="wide"><label for="journeytarget">Target URL</label><input id="journeytarget" maxlength="500" autocomplete="off" spellcheck="false" placeholder="https://"></div>
+<div><label for="journeyinterval">Interval (minutes)</label><input id="journeyinterval" inputmode="numeric" value="360"></div>
+<div class="wide"><label class="sw" for="journeyenabled"><input id="journeyenabled" type="checkbox"> Journey enabled</label></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="journeysave">Save journey</button><span id="journeyformmsg" class="note" role="status"></span></div>
+</div>
+</div>
+<div class="slide off" id="shotview" role="dialog" aria-modal="true" aria-labelledby="shottitle" tabindex="-1">
+<header><div><h2 id="shottitle">Journey screenshot</h2></div><button type="button" class="x" id="shotclose" aria-label="Close screenshot">&times;</button></header>
+<div class="bd"><img id="shotimage" alt="Journey screenshot" hidden></div>
+</div>
 <div id="toast" class="toast hide" role="status"></div>
 <script src="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="/assets/billing-entitlements.js?v=4d737e6f72"></script>
-<script src="dashboard-helpers.js?v=f108ccb8ad"></script>
-<script src="mission-graph.js?v=6ca0363c77"></script>
+<script src="dashboard-helpers.js?v=b140430dce"></script>
+<script src="mission-graph.js?v=bb1343e89a"></script>
 <script src="mission-canvas.js?v=cece024829"></script>
 <script src="mission-wallboard.js?v=35d16e7134"></script>
 <script src="mission-flow.js?v=8187f7b628"></script>
-<script src="dashboard.js?v=489dc18494"></script>
+<script src="dashboard.js?v=7c8a5377c1"></script>
 
 </body>
 </html>

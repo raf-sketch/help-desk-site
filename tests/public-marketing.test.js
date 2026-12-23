@@ -44,15 +44,26 @@ test("homepage lists Arke Help tiers and Arke Complete bundles in AUD ex. GST", 
   assert.equal(html.includes("$1,296"), false);
 });
 
-test("homepage distinguishes Live Now capabilities from Phase 2 rollout", () => {
+test("homepage distinguishes Live Now capabilities from coming soon items", () => {
   assert.match(html, /<h3>Live Now<\/h3>/);
-  assert.match(html, /<h3>Rolling Out in Phase 2<\/h3>/);
+  assert.match(html, /<h3>Coming soon<\/h3>/);
   assert.match(html, /These items are not live today/);
   assert.match(html, /Automated Playwright customer journey testing/);
   assert.match(html, /Read-only Client Health Dashboard/);
   assert.match(html, /class="tag live">Live Now/);
-  assert.match(html, /class="tag soon">Phase 2/);
+  assert.match(html, /class="tag soon">Coming soon/);
   assert.match(html, /Independent Sydney backups are excluded/);
+  assert.equal(/Phase [123]/.test(html), false);
+  assert.equal(html.includes("Rolling Out"), false);
+});
+
+test("homepage links Client Portal, status and the live health check scanner", () => {
+  assert.match(html, /href="\/portal\/">Client Portal/);
+  assert.match(html, /href="\/status\/">Status/);
+  assert.match(html, /href="\/health-check\/">Get Your Free Website Health Check/);
+  assert.match(html, /href="\/health-check\/">Health check/);
+  assert.equal(html.includes('href="#health-check"'), false);
+  assert.equal(html.includes('href="/#health-check"'), false);
 });
 
 test("homepage keeps the support form, chat widget and contact anchor", () => {
@@ -78,4 +89,15 @@ test("privacy and admin routes remain present", () => {
   assert.equal(fs.existsSync(path.join(root, "privacy/index.html")), true);
   assert.equal(fs.existsSync(path.join(root, "admin/index.html")), true);
   assert.equal(fs.existsSync(path.join(root, "faq/index.html")), true);
+  assert.equal(fs.existsSync(path.join(root, "status/index.html")), true);
+});
+
+test("public pages keep Client Portal links and no Phase badges", () => {
+  ["index.html", "faq/index.html", "privacy/index.html", "health-check/index.html", "status/index.html"].forEach((file) => {
+    const page = fs.readFileSync(path.join(root, file), "utf8");
+    assert.match(page, /href="\/portal\/"/);
+    assert.equal(/Phase [123]/.test(page), false, file);
+    assert.equal(/[—–]/.test(page), false, file);
+    assert.equal(page.includes("Optimal DX"), false, file);
+  });
 });

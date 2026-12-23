@@ -147,7 +147,7 @@ $("chat-send-form").addEventListener("submit",function(e){e.preventDefault();sho
  }).catch(function(){showErr(ERR.server);}).then(function(){b.disabled=false;});});
 })();
 
-// ---- Free website health check request (lead form; automated scanner is Phase 2) ----
+// ---- Free website health check request (lead form; live scanner is at /health-check/) ----
 (function(){
 var form=document.getElementById("hform");
 if(!form)return;
