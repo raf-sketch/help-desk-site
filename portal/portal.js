@@ -194,6 +194,12 @@
     restoreBadge.id = "restore-drill";
     restoreBadge.setAttribute("role", "status");
     backup.appendChild(restoreBadge);
+    if (restoreView.pitrActive === true && restoreView.pitrLabel) {
+      var pitrBadge = el("p", restoreView.pitrLabel, "badge restore-badge restore-pitr");
+      pitrBadge.id = "restore-pitr";
+      pitrBadge.setAttribute("role", "status");
+      backup.appendChild(pitrBadge);
+    }
 
     var security = $("security");
     portal.clearNode(security);
@@ -589,7 +595,7 @@
     var res;
     try {
       res = await sb.from("backup_restore_drills")
-        .select("id,service_id,status,checksum_matched,drilled_at,created_at")
+        .select("id,service_id,status,checksum_matched,drilled_at,created_at,verification_mode,isolated_db_restored,pitr_verified,pitr_earliest_recoverable_at")
         .eq("service_id", serviceId)
         .order("drilled_at", { ascending: false })
         .limit(20);

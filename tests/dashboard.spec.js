@@ -4056,17 +4056,59 @@ async function openSiteBackups(page, over) {
 async function expectRestoreDrillQuery(page) {
   const calls = await page.evaluate(() => (window.__hdMock.calls || []).filter((call) => call.table === "backup_restore_drills"));
   expect(calls.length).toBeGreaterThan(0);
-  expect(calls[0].select).toBe("id,service_id,status,checksum_matched,drilled_at,created_at");
+  expect(calls[0].select).toBe("id,service_id,status,checksum_matched,drilled_at,created_at,verification_mode,isolated_db_restored,pitr_verified,pitr_earliest_recoverable_at");
   expect(calls[0].order).toEqual({ key: "drilled_at", asc: false });
 }
 
-test("admin backups drawer shows a SHA-256 verified restore badge", async ({ page }) => {
-  await openSiteBackups(page, { backupRestoreDrills: [restoreDrill()] });
+test("admin backups drawer shows a SHA-256 integrity badge without claiming a full restore", async ({ page }) => {
+  await openSiteBackups(page, { backupRestoreDrills: [restoreDrill({ verification_mode: "s3_sha256" })] });
   await expect(page.locator("#dpanel-backups")).toContainText("Last backup");
-  await expect(page.locator("#restore-drill")).toHaveText(/Last Verified Restore: .+ \(SHA-256 verified\)/);
-  await expect(page.locator("#restore-drill-pill")).toHaveText("Restore verified");
+  await expect(page.locator("#restore-drill")).toHaveText(/Backup Integrity Verified \(SHA-256\): .+/);
+  await expect(page.locator("#restore-drill-pill")).toHaveText("Integrity verified");
   await expect(page.locator("#svcgroups")).not.toContainText("Last Verified Restore");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("Isolated DB");
+  await expect(page.locator("#restore-pitr")).toHaveCount(0);
   await expectRestoreDrillQuery(page);
+});
+
+test("admin backups drawer shows an isolated DB restore badge when that drill passed", async ({ page }) => {
+  await openSiteBackups(page, {
+    backupRestoreDrills: [restoreDrill({
+      verification_mode: "isolated_db_restore",
+      isolated_db_restored: true
+    })]
+  });
+  await expect(page.locator("#restore-drill")).toHaveText(/Last Verified Restore \(Isolated DB\): .+/);
+  await expect(page.locator("#restore-drill-pill")).toHaveText("Restore verified");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("Backup Integrity Verified");
+  await expectRestoreDrillQuery(page);
+});
+
+test("admin backups drawer shows PITR Active only when PITR is verified with a recoverable time", async ({ page }) => {
+  await openSiteBackups(page, {
+    backupRestoreDrills: [restoreDrill({
+      verification_mode: "isolated_db_restore",
+      isolated_db_restored: true,
+      pitr_verified: true,
+      pitr_earliest_recoverable_at: "2026-12-21T04:00:00.000Z"
+    })]
+  });
+  await expect(page.locator("#restore-drill")).toHaveText(/Last Verified Restore \(Isolated DB\): .+/);
+  await expect(page.locator("#restore-pitr")).toHaveText(/PITR Active: earliest recoverable .+/);
+  await expect(page.locator("#restore-pitr-pill")).toHaveText("PITR Active");
+  await expectRestoreDrillQuery(page);
+
+  await page.goto("about:blank");
+  await openSiteBackups(page, {
+    backupRestoreDrills: [restoreDrill({
+      verification_mode: "s3_sha256",
+      pitr_verified: true
+    })]
+  });
+  await expect(page.locator("#restore-drill")).toHaveText(/Backup Integrity Verified \(SHA-256\): .+/);
+  await expect(page.locator("#restore-pitr")).toHaveCount(0);
+  await expect(page.locator("#restore-pitr-pill")).toHaveCount(0);
+  await expect(page.locator("#dpanel-backups")).not.toContainText("PITR Active");
 });
 
 test("admin backups drawer shows a failed restore drill without a verified badge", async ({ page }) => {
@@ -4074,7 +4116,8 @@ test("admin backups drawer shows a failed restore drill without a verified badge
   await expect(page.locator("#restore-drill")).toHaveText(/Last Restore Drill: Failed \(.+\)/);
   await expect(page.locator("#restore-drill-pill")).toHaveText("Restore failed");
   await expect(page.locator("#dpanel-backups")).not.toContainText("Last Verified Restore");
-  await expect(page.locator("#dpanel-backups")).not.toContainText("SHA-256 verified");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("Backup Integrity Verified");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("PITR Active");
 });
 
 test("admin backups drawer stays unverified for skipped drills, empty tables, and a missing table", async ({ page }) => {
@@ -4082,6 +4125,7 @@ test("admin backups drawer stays unverified for skipped drills, empty tables, an
   await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
   await expect(page.locator("#restore-drill-pill")).toHaveText("Restore unverified");
   await expect(page.locator("#dpanel-backups")).not.toContainText("Last Verified Restore");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("PITR Active");
 
   await page.goto("about:blank");
   await openSiteBackups(page, { backupRestoreDrills: [] });
@@ -4090,7 +4134,8 @@ test("admin backups drawer stays unverified for skipped drills, empty tables, an
   await page.goto("about:blank");
   await openSiteBackups(page, { backupRestoreDrillsMissing: true });
   await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
-  await expect(page.locator("#dpanel-backups")).not.toContainText("SHA-256 verified");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("Backup Integrity Verified");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("PITR Active");
 });
 
 test("admin does not treat a passed drill with checksum_matched false as verified", async ({ page }) => {
@@ -4098,14 +4143,22 @@ test("admin does not treat a passed drill with checksum_matched false as verifie
   await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
   await expect(page.locator("#restore-drill-pill")).toHaveText("Restore unverified");
   await expect(page.locator("#dpanel-backups")).not.toContainText("Last Verified Restore");
-  await expect(page.locator("#dpanel-backups")).not.toContainText("SHA-256 verified");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("Backup Integrity Verified");
 });
 
 test("admin restore badge fits a 390px drawer without overflow", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openSiteBackups(page, { backupRestoreDrills: [restoreDrill()] });
+  await openSiteBackups(page, {
+    backupRestoreDrills: [restoreDrill({
+      verification_mode: "isolated_db_restore",
+      isolated_db_restored: true,
+      pitr_verified: true,
+      pitr_earliest_recoverable_at: "2026-12-21T04:00:00.000Z"
+    })]
+  });
   await expect(page.locator("#restore-drill")).toBeVisible();
-  await expect(page.locator("#restore-drill")).toContainText("SHA-256 verified");
+  await expect(page.locator("#restore-drill")).toContainText("Isolated DB");
+  await expect(page.locator("#restore-pitr")).toContainText("PITR Active");
   await expectNoOverflow(page);
 });
 
