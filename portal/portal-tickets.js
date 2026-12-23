@@ -178,7 +178,7 @@
     form.append("subject", subject);
     form.append("body", body);
     var files = $("portal-nt-files") && $("portal-nt-files").files ? $("portal-nt-files").files : [];
-    for (var i = 0; i < files.length; i++) form.append("files", files[i]);
+    for (var i = 0; i < files.length; i++) form.append("attachments", files[i]);
     setMsg("portal-new-ticket-msg", "Submitting...");
     var res;
     try {

@@ -80,15 +80,29 @@
     client_managed: "Client-managed",
     paused: "Paused"
   };
-  var SUBSCRIPTION_TIERS = ["essential", "business", "pro", "enterprise", "internal", "standard"];
+  var SUBSCRIPTION_TIERS = ["essential", "business", "growth", "enterprise", "pro", "internal", "standard"];
   var SUBSCRIPTION_TIER_LABELS = {
     essential: "Essential",
     business: "Business",
-    pro: "Pro",
+    growth: "Growth",
     enterprise: "Enterprise",
+    pro: "Pro",
     internal: "Internal",
     standard: "Standard"
   };
+  var SERVICE_EDITOR_TIERS = ["essential", "business", "growth", "enterprise"];
+  var UPTIME_INTERVALS = [60, 300];
+  var JOURNEY_TEMPLATES = [
+    "tpl01_contact_form",
+    "tpl02_auth_login",
+    "tpl03_booking_flow",
+    "tpl04_checkout_connectivity",
+    "tpl05_api_webhook_health",
+    "tpl06_dom_console_smoke"
+  ];
+  var JOURNEY_KEY = /^[a-z0-9][a-z0-9-]{1,60}$/;
+  var CLIENT_STATUSES = ["invited", "active", "suspended"];
+  var ALERT_STATUSES = ["queued", "sending", "sent", "failed", "skipped", "dismissed"];
   var BACKUP_OVERDUE_MS = 26 * HOUR;
   var CADENCE_LABELS = {
     weekly: "Weekly",
@@ -485,11 +499,52 @@
     if (slugRaw == null) slugRaw = src.sentry_project_slug;
     var slug = String(slugRaw == null ? "" : slugRaw).trim().toLowerCase();
     var previous = String(src.previousSentrySlug == null ? "" : src.previousSentrySlug).trim();
+    var liveUrl = optionalHttps(src.liveUrl == null ? src.live_url : src.liveUrl, "Live URL");
+    var stagingUrl = optionalHttps(src.stagingUrl == null ? src.staging_url : src.stagingUrl, "Staging URL");
+    var repoUrl = optionalHttps(src.repoUrl == null ? src.repo_url : src.repoUrl, "Repository URL");
+    var dnsHost = String(src.dnsHost == null ? (src.dns_host == null ? "" : src.dns_host) : src.dnsHost).trim();
+    var supabaseRef = String(src.supabaseProjectRef == null ? (src.supabase_project_ref == null ? "" : src.supabase_project_ref) : src.supabaseProjectRef).trim();
+    var notes = String(src.notes == null ? "" : src.notes).trim();
+    var tier = String(src.subscriptionTier == null ? (src.subscription_tier == null ? "" : src.subscription_tier) : src.subscriptionTier).trim().toLowerCase();
+    var intervalRaw = src.uptimeIntervalSeconds == null ? src.uptime_interval_seconds : src.uptimeIntervalSeconds;
+    var intervalParsed = parseOptionalInt(intervalRaw);
+    var interval = intervalParsed.value;
+    var degradedParsed = parseOptionalInt(src.degradedMsThreshold == null ? src.degraded_ms_threshold : src.degradedMsThreshold);
+    var downParsed = parseOptionalInt(src.downMsThreshold == null ? src.down_ms_threshold : src.downMsThreshold);
+    var degraded = degradedParsed.value;
+    var down = downParsed.value;
+    var active = src.active;
+    if (active == null) active = src.activeFlag;
     if (!SERVICE_CODE.test(code)) errors.push("Service code must be 2 to 40 letters, numbers or underscores.");
     if (!name || name.length > 200) errors.push("Name must be between 1 and 200 characters.");
     if (SERVICE_TYPES.indexOf(serviceType) < 0) errors.push("Choose a service type.");
     if (HANDOFF_BOTS.indexOf(ownerBot) < 0) errors.push("Choose an owner bot.");
     if (slug && !SENTRY_SLUG.test(slug)) errors.push("Sentry project slug must be lowercase letters, numbers and hyphens.");
+    if (!liveUrl.ok) errors.push(liveUrl.error);
+    if (!stagingUrl.ok) errors.push(stagingUrl.error);
+    if (!repoUrl.ok) errors.push(repoUrl.error);
+    if (dnsHost.length > 200) errors.push("DNS host must be 200 characters or fewer.");
+    if (supabaseRef.length > 80) errors.push("Supabase project ref must be 80 characters or fewer.");
+    if (notes.length > 8000) errors.push("Notes must be 8000 characters or fewer.");
+    if (tier && SERVICE_EDITOR_TIERS.indexOf(tier) < 0 && tier !== "standard" && tier !== "internal" && tier !== "pro") {
+      errors.push("Choose a subscription tier.");
+    }
+    if (intervalRaw != null && String(intervalRaw).trim() !== "") {
+      if (!intervalParsed.ok || UPTIME_INTERVALS.indexOf(interval) < 0) errors.push("Uptime interval must be 60 or 300 seconds.");
+    } else {
+      interval = null;
+    }
+    if ((src.degradedMsThreshold != null && String(src.degradedMsThreshold).trim() !== "") || (src.degraded_ms_threshold != null && String(src.degraded_ms_threshold).trim() !== "")) {
+      if (!degradedParsed.ok || degraded < 100 || degraded > 60000) errors.push("Degraded threshold must be between 100 and 60000 ms.");
+    } else {
+      degraded = null;
+    }
+    if ((src.downMsThreshold != null && String(src.downMsThreshold).trim() !== "") || (src.down_ms_threshold != null && String(src.down_ms_threshold).trim() !== "")) {
+      if (!downParsed.ok || down < 500 || down > 120000) errors.push("Down threshold must be between 500 and 120000 ms.");
+    } else {
+      down = null;
+    }
+    if (degraded != null && down != null && down <= degraded) errors.push("Down threshold must be greater than the degraded threshold.");
     return {
       ok: errors.length === 0,
       errors: errors,
@@ -501,8 +556,30 @@
       monitoringPaused: src.monitoringPaused === true || src.monitoring_paused === true,
       sentryProjectSlug: slug || null,
       clearSentryProjectSlug: !slug && previous !== "",
-      active: src.active == null ? true : src.active === true
+      active: src.active == null ? true : src.active === true,
+      liveUrl: liveUrl.value,
+      stagingUrl: stagingUrl.value,
+      repoUrl: repoUrl.value,
+      dnsHost: dnsHost,
+      supabaseProjectRef: supabaseRef,
+      notes: notes,
+      subscriptionTier: tier || null,
+      uptimeIntervalSeconds: interval,
+      isHealthcare: src.isHealthcare === true || src.is_healthcare === true,
+      attachmentsEnabled: src.attachmentsEnabled == null && src.attachments_enabled == null ? true : (src.attachmentsEnabled === true || src.attachments_enabled === true),
+      degradedMsThreshold: degraded,
+      downMsThreshold: down
     };
+  }
+
+  function optionalEditorUrl(value, label) {
+    return optionalHttps(value, label);
+  }
+
+  function parseOptionalInt(value) {
+    if (value == null || String(value).trim() === "") return { ok: true, value: null };
+    if (!/^\d+$/.test(String(value).trim())) return { ok: false, value: null };
+    return { ok: true, value: Number(String(value).trim()) };
   }
 
   function upsertServiceArgs(item) {
@@ -520,6 +597,18 @@
     if (src.serviceType) args.p_service_type = src.serviceType;
     if (src.ownerBot) args.p_owner_bot = src.ownerBot;
     if (src.active != null) args.p_active = src.active === true;
+    if (src.liveUrl !== undefined) args.p_live_url = src.liveUrl;
+    if (src.stagingUrl !== undefined) args.p_staging_url = src.stagingUrl;
+    if (src.repoUrl !== undefined) args.p_repo_url = src.repoUrl;
+    if (src.dnsHost !== undefined) args.p_dns_host = src.dnsHost;
+    if (src.supabaseProjectRef !== undefined) args.p_supabase_project_ref = src.supabaseProjectRef;
+    if (src.notes !== undefined) args.p_notes = src.notes;
+    if (src.subscriptionTier) args.p_subscription_tier = src.subscriptionTier;
+    if (src.uptimeIntervalSeconds != null) args.p_uptime_interval_seconds = src.uptimeIntervalSeconds;
+    if (src.isHealthcare != null) args.p_is_healthcare = src.isHealthcare === true;
+    if (src.attachmentsEnabled != null) args.p_attachments_enabled = src.attachmentsEnabled === true;
+    if (src.degradedMsThreshold != null) args.p_degraded_ms_threshold = src.degradedMsThreshold;
+    if (src.downMsThreshold != null) args.p_down_ms_threshold = src.downMsThreshold;
     return args;
   }
 
@@ -1588,9 +1677,9 @@
     return { personId: value, unassigned: false };
   }
 
-  var OWNER_TABS = ["mission", "jobs", "tickets", "work", "services", "reports", "checks", "sites_tenants", "projects", "releases", "chats", "approvals", "with_bot", "workload", "staff"];
-  var STAFF_TABS = ["jobs", "tickets", "work", "services", "reports", "checks", "sites_tenants", "projects", "releases", "chats"];
-  var OWNER_ONLY_TABS = ["mission", "workload", "approvals", "with_bot", "staff"];
+  var OWNER_TABS = ["mission", "jobs", "tickets", "work", "services", "reports", "checks", "sites_tenants", "alerts", "clients", "projects", "releases", "chats", "approvals", "with_bot", "workload", "staff"];
+  var STAFF_TABS = ["jobs", "tickets", "work", "services", "reports", "checks", "sites_tenants", "alerts", "projects", "releases", "chats"];
+  var OWNER_ONLY_TABS = ["mission", "clients", "workload", "approvals", "with_bot", "staff"];
   var MY_JOBS_OWNER_SUB = "Work assigned to one person. Owners can still see every service, ticket and project.";
   var MY_JOBS_SCOPED_SUB = "Tickets, work items and projects assigned to you. Related services and releases appear with those jobs.";
 
@@ -1603,11 +1692,15 @@
   }
 
   function allowedDashboardTabs(role) {
-    return (isOwnerRole(role) ? OWNER_TABS : STAFF_TABS).slice();
+    if (isOwnerRole(role)) return OWNER_TABS.slice();
+    if (role === "agent") return STAFF_TABS.slice();
+    return STAFF_TABS.filter(function (tab) { return tab !== "alerts"; });
   }
 
   function hiddenDashboardTabs(role) {
-    return isOwnerRole(role) ? [] : OWNER_ONLY_TABS.slice();
+    if (isOwnerRole(role)) return [];
+    if (role === "agent") return OWNER_ONLY_TABS.slice();
+    return OWNER_ONLY_TABS.concat(["alerts"]);
   }
 
   function tabAllowed(role, tab) {
@@ -1728,8 +1821,17 @@
     var tier = subscriptionTier(value);
     if (!tier) return "b-unknown";
     if (tier === "enterprise" || tier === "internal") return "b-owner";
-    if (tier === "pro" || tier === "business") return "b-new";
+    if (tier === "pro" || tier === "business" || tier === "growth") return "b-new";
     return "b-closed";
+  }
+
+  function filterTierMatch(rowTier, wanted) {
+    var have = String(rowTier == null ? "" : rowTier).trim().toLowerCase();
+    var need = String(wanted == null ? "" : wanted).trim().toLowerCase();
+    if (!need) return true;
+    if (have === need) return true;
+    if (need === "standard" && (!have || have === "standard")) return true;
+    return subscriptionTier(have) === need;
   }
 
   function formatMsThreshold(value) {
@@ -2267,7 +2369,7 @@
     var healthcare = o.healthcare;
     return filterServices(rows, o).filter(function (row) {
       if (status && siteFlowStatus(row) !== status) return false;
-      if (tier && subscriptionTier(row.subscription_tier) !== tier) return false;
+      if (tier && !filterTierMatch(row.subscription_tier, tier)) return false;
       if (provider && siteProvider(row) !== provider) return false;
       if (healthcare === true && row.is_healthcare !== true) return false;
       if (healthcare === false && row.is_healthcare === true) return false;
@@ -2488,23 +2590,48 @@
     var errors = [];
     if (!email || email.length > 254 || email.indexOf("@") < 1 || email.indexOf(" ") >= 0) errors.push("Enter a valid client email.");
     if (name.length > 120) errors.push("Display name must be 120 characters or fewer.");
-    if (!src.serviceId) errors.push("Choose a service.");
+    var serviceIds = Array.isArray(src.serviceIds) ? src.serviceIds.filter(Boolean) : [];
+    if (src.serviceId) serviceIds = [src.serviceId].concat(serviceIds.filter(function (id) { return id !== src.serviceId; }));
+    if (!serviceIds.length) errors.push("Choose a service.");
     return {
       ok: errors.length === 0,
       errors: errors,
       email: email,
       displayName: name || null,
-      serviceId: src.serviceId || null
+      serviceId: serviceIds[0] || null,
+      serviceIds: serviceIds
     };
   }
 
   function staffInviteClientArgs(item) {
     var src = item || {};
+    var ids = Array.isArray(src.serviceIds) && src.serviceIds.length ? src.serviceIds : (src.serviceId ? [src.serviceId] : []);
     return {
       p_email: src.email,
       p_display_name: src.displayName || null,
-      p_service_ids: src.serviceId ? [src.serviceId] : []
+      p_service_ids: ids
     };
+  }
+
+  function staffInviteClientBody(item) {
+    var src = item || {};
+    if (src.resendOnly === true) {
+      return { email: src.email, resend_only: true };
+    }
+    return {
+      email: src.email,
+      display_name: src.displayName || null,
+      service_ids: Array.isArray(src.serviceIds) ? src.serviceIds : (src.serviceId ? [src.serviceId] : [])
+    };
+  }
+
+  function inviteEmailResultMessage(payload) {
+    var src = payload && typeof payload === "object" ? payload : {};
+    if (src.email_sent === false) {
+      return src.warning || src.message || "The invite was saved, but the email was not sent.";
+    }
+    if (src.email_sent === true) return "Invite email sent.";
+    return "Portal invite saved.";
   }
 
   function staffSetClientAccessArgs(clientUserId, serviceId, revoke) {
@@ -2521,10 +2648,150 @@
 
   function staffUpsertJourneyArgs(journey, enabled) {
     var src = journey || {};
-    return {
+    var args = {
       p_id: src.id || null,
-      p_enabled: enabled === true
+      p_enabled: enabled == null ? (src.enabled == null ? null : src.enabled === true) : enabled === true
     };
+    if (src.serviceId || src.service_id) args.p_service_id = src.serviceId || src.service_id;
+    if (src.journeyKey || src.journey_key) args.p_journey_key = src.journeyKey || src.journey_key;
+    if (src.name) args.p_name = src.name;
+    if (src.template) args.p_template = src.template;
+    if (src.targetUrl || src.target_url) args.p_target_url = src.targetUrl || src.target_url;
+    if (src.intervalMinutes != null || src.interval_minutes != null) {
+      args.p_interval_minutes = Number(src.intervalMinutes == null ? src.interval_minutes : src.intervalMinutes);
+    }
+    if (src.isCritical != null || src.is_critical != null) args.p_is_critical = (src.isCritical == null ? src.is_critical : src.isCritical) === true;
+    return args;
+  }
+
+  function validateJourneyEditor(input) {
+    var src = input || {};
+    var errors = [];
+    var name = String(src.name == null ? "" : src.name).trim();
+    var key = String(src.journeyKey == null ? (src.journey_key == null ? "" : src.journey_key) : src.journeyKey).trim().toLowerCase();
+    var template = String(src.template == null ? "" : src.template).trim();
+    var url = optionalHttps(src.targetUrl == null ? src.target_url : src.targetUrl, "Target URL");
+    var intervalParsed = parseOptionalInt(src.intervalMinutes == null ? src.interval_minutes : src.intervalMinutes);
+    var interval = intervalParsed.value;
+    if (!name || name.length > 120) errors.push("Journey name must be between 1 and 120 characters.");
+    if (!JOURNEY_KEY.test(key)) errors.push("Journey key must be lowercase letters, numbers or hyphens.");
+    if (JOURNEY_TEMPLATES.indexOf(template) < 0) errors.push("Choose a journey template.");
+    if (!url.ok || !url.value) errors.push(url.error || "Target URL must start with https://.");
+    if (src.intervalMinutes != null && String(src.intervalMinutes).trim() !== "") {
+      if (!intervalParsed.ok || interval < 15 || interval > 1440) errors.push("Interval must be between 15 and 1440 minutes.");
+    } else {
+      interval = 360;
+    }
+    return {
+      ok: errors.length === 0,
+      errors: errors,
+      id: src.id || null,
+      serviceId: src.serviceId || src.service_id || null,
+      journeyKey: key || null,
+      name: name || null,
+      template: template || null,
+      targetUrl: url.value,
+      intervalMinutes: interval,
+      enabled: src.enabled === true,
+      isCritical: src.isCritical !== false && src.is_critical !== false
+    };
+  }
+
+  function staffDeleteJourneyArgs(journeyId) {
+    return { p_journey_id: journeyId || null };
+  }
+
+  function staffListJourneyRunsArgs(journeyId, limit) {
+    var n = parseInt(limit, 10);
+    if (!isFinite(n) || n < 1) n = 20;
+    if (n > 100) n = 100;
+    return { p_journey_id: journeyId || null, p_limit: n };
+  }
+
+  function staffJourneyEvidenceUrl(base) {
+    return String(base || "").replace(/\/+$/, "") + "/functions/v1/staff-journey-evidence-url";
+  }
+
+  function staffRunJourneyNowUrl(base) {
+    return String(base || "").replace(/\/+$/, "") + "/functions/v1/staff-run-journey-now";
+  }
+
+  function staffInviteClientUrl(base) {
+    return String(base || "").replace(/\/+$/, "") + "/functions/v1/staff-invite-client-user";
+  }
+
+  function journeyRunStatusLabel(status) {
+    var key = String(status || "").trim().toLowerCase();
+    if (key === "queued" || key === "triggered") return key;
+    return key || "unknown";
+  }
+
+  function staffListAlertsArgs(status, unacknowledgedOnly, limit) {
+    var n = parseInt(limit, 10);
+    if (!isFinite(n) || n < 1) n = 50;
+    if (n > 200) n = 200;
+    return {
+      p_status: status || null,
+      p_unacknowledged_only: unacknowledgedOnly === true,
+      p_limit: n
+    };
+  }
+
+  function staffAcknowledgeAlertArgs(alertId) {
+    return { p_alert_id: alertId || null };
+  }
+
+  function staffBulkAcknowledgeAlertsArgs(alertIds, dismiss) {
+    return {
+      p_alert_ids: Array.isArray(alertIds) ? alertIds.filter(Boolean) : [],
+      p_dismiss: dismiss === true
+    };
+  }
+
+  function staffSetClientStatusArgs(clientUserId, status) {
+    return {
+      p_client_user_id: clientUserId || null,
+      p_status: status || null
+    };
+  }
+
+  function unacknowledgedAlertCount(rows) {
+    return (rows || []).filter(function (row) {
+      return row && !row.acknowledged_at && row.dismissed !== true;
+    }).length;
+  }
+
+  function assignedClientServices(client) {
+    var src = client || {};
+    if (Array.isArray(src.services)) {
+      return src.services.map(function (item) {
+        if (!item) return null;
+        if (typeof item === "string") return { service_id: item, code: "", name: item };
+        return {
+          service_id: item.service_id || item.id || "",
+          code: item.code || "",
+          name: item.name || ""
+        };
+      }).filter(function (item) { return item && item.service_id; });
+    }
+    return [];
+  }
+
+  function assignedServiceLabels(client, access, services) {
+    var assigned = assignedClientServices(client);
+    if (assigned.length) {
+      return assigned.map(function (item) {
+        return item.name || item.code || item.service_id;
+      }).filter(Boolean);
+    }
+    var ids = (access || []).filter(function (row) {
+      return row && row.client_user_id === client.id && !row.revoked_at;
+    }).map(function (row) { return row.service_id; });
+    if (Array.isArray(client.service_ids)) ids = client.service_ids;
+    return ids.map(function (id) {
+      var match = (services || []).filter(function (svc) { return svc.id === id; })[0];
+      return match ? (match.name || match.code || id) : id;
+    });
   }
 
   function pauseMonitoringConfirm(name) {
@@ -2776,9 +3043,29 @@
     journeysForService: journeysForService,
     validateClientInvite: validateClientInvite,
     staffInviteClientArgs: staffInviteClientArgs,
+    staffInviteClientBody: staffInviteClientBody,
+    inviteEmailResultMessage: inviteEmailResultMessage,
     staffSetClientAccessArgs: staffSetClientAccessArgs,
+    staffSetClientStatusArgs: staffSetClientStatusArgs,
     staffListJourneysArgs: staffListJourneysArgs,
     staffUpsertJourneyArgs: staffUpsertJourneyArgs,
+    validateJourneyEditor: validateJourneyEditor,
+    staffDeleteJourneyArgs: staffDeleteJourneyArgs,
+    staffListJourneyRunsArgs: staffListJourneyRunsArgs,
+    staffJourneyEvidenceUrl: staffJourneyEvidenceUrl,
+    staffRunJourneyNowUrl: staffRunJourneyNowUrl,
+    staffInviteClientUrl: staffInviteClientUrl,
+    journeyRunStatusLabel: journeyRunStatusLabel,
+    staffListAlertsArgs: staffListAlertsArgs,
+    staffAcknowledgeAlertArgs: staffAcknowledgeAlertArgs,
+    staffBulkAcknowledgeAlertsArgs: staffBulkAcknowledgeAlertsArgs,
+    unacknowledgedAlertCount: unacknowledgedAlertCount,
+    assignedClientServices: assignedClientServices,
+    assignedServiceLabels: assignedServiceLabels,
+    SERVICE_EDITOR_TIERS: SERVICE_EDITOR_TIERS,
+    JOURNEY_TEMPLATES: JOURNEY_TEMPLATES,
+    CLIENT_STATUSES: CLIENT_STATUSES,
+    ALERT_STATUSES: ALERT_STATUSES,
     pauseMonitoringConfirm: pauseMonitoringConfirm,
     resumeMonitoringConfirm: resumeMonitoringConfirm,
     rpcMissing: rpcMissing,

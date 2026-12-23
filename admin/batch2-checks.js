@@ -25,6 +25,11 @@
     return !!(b && b.canWrite && b.canWrite());
   }
 
+  function isOwner() {
+    var b = bridge();
+    return !!(b && b.isOwner && b.isOwner());
+  }
+
   function setMsg(id, text) {
     var node = $(id);
     if (node) node.textContent = text || "";
@@ -291,7 +296,7 @@
       var card = el("article", null, "batch2-card");
       card.appendChild(el("b", row.name || row.slug));
       card.appendChild(el("p", (row.slug || "") + " · " + (row.status || "active"), "note"));
-      if (canWrite()) {
+      if (isOwner()) {
         var edit = el("button", "Edit tenant", "btn sec");
         edit.type = "button";
         edit.addEventListener("click", function () { fillTenantForm(row); });
@@ -308,7 +313,7 @@
       card.appendChild(el("p", "Aliases: " + (row.aliases.length ? row.aliases.join(", ") : "none"), "note"));
       card.appendChild(el("p", "Notify: " + (row.notifyEmails.length ? row.notifyEmails.join(", ") : "none"), "note"));
       card.appendChild(el("p", (row.isHealthcare ? "Healthcare" : "Standard") + " · attachments " + (row.attachmentsEnabled ? "on" : "off") + " · " + (row.matchable ? "matchable" : "not matchable"), "note"));
-      if (canWrite()) {
+      if (isOwner()) {
         var edit = el("button", "Edit site", "btn sec");
         edit.type = "button";
         edit.addEventListener("click", function () { fillSiteForm(row); });
@@ -359,7 +364,7 @@
 
   async function saveTenant() {
     var b = bridge();
-    if (!b || !canWrite()) return;
+    if (!b || !isOwner()) return;
     var check = h.upsertTenantArgs({
       id: editingTenant && editingTenant.id,
       name: $("st-tenant-name") && $("st-tenant-name").value,
@@ -377,7 +382,7 @@
 
   async function saveSite() {
     var b = bridge();
-    if (!b || !canWrite()) return;
+    if (!b || !isOwner()) return;
     var check = h.upsertSiteArgs({
       id: editingSite && editingSite.id,
       tenantId: $("st-site-tenant") && $("st-site-tenant").value,

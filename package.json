@@ -2,7 +2,7 @@
   "name": "help-desk-site",
   "private": true,
   "scripts": {
-    "test": "node --test tests/dashboard-helpers.test.js tests/frame-guard.test.js tests/mission-graph.test.js tests/admin-assets.test.js tests/public-csp.test.js tests/public-marketing.test.js tests/sentry-reporter.test.js tests/ticket-attachments.test.js tests/healthcare-privacy.test.js tests/portal-helpers.test.js tests/portal-assets.test.js tests/health-check.test.js tests/billing-entitlements.test.js tests/batch2-helpers.test.js",
+    "test": "node --test tests/dashboard-helpers.test.js tests/frame-guard.test.js tests/mission-graph.test.js tests/admin-assets.test.js tests/public-csp.test.js tests/public-marketing.test.js tests/sentry-reporter.test.js tests/ticket-attachments.test.js tests/healthcare-privacy.test.js tests/portal-helpers.test.js tests/portal-assets.test.js tests/health-check.test.js tests/billing-entitlements.test.js tests/status.test.js tests/batch2-helpers.test.js",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

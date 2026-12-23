@@ -10,7 +10,7 @@
   var POLL_MS = 20000;
   var QUEUE_LIMIT = 40;
   var FILTERS = ["all", "bots", "services", "active24h", "alerts"];
-  var VIEWS = ["mission", "jobs", "tickets", "work", "services", "projects", "releases", "staff", "chats", "approvals", "with_bot", "workload"];
+  var VIEWS = ["mission", "jobs", "tickets", "work", "services", "alerts", "clients", "projects", "releases", "staff", "chats", "approvals", "with_bot", "workload"];
   var STATUSES = ["open", "accepted", "done", "blocked", "waiting-raf", "healthy", "degraded", "down", "alert", "paused"];
   var ALERT_STATUSES = ["down", "degraded", "alert", "blocked"];
   var STATUS_LABELS = {

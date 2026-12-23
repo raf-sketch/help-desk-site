@@ -258,11 +258,22 @@ test("on-demand checks, result tabs and sites tenants management work", async ({
   await expect(page.locator("#st-site-msg")).toHaveText("Site saved.");
 });
 
+test("agents see Sites and Tenants as read only", async ({ page }) => {
+  await openAdmin(page, { email: "agent@example.com", userId: "auth-agent" });
+  await showNav(page, "Sites & Tenants");
+  await expect(page.locator("#st-list")).toContainText("Aliquot");
+  await expect(page.getByRole("button", { name: "Edit site" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save site" })).toHaveCount(0);
+  await expect(page.locator("#st-tenant-save")).toBeHidden();
+});
+
 test("admin ticketing upgrades cover new ticket, internal notes, priority, SLA, merge and attachments", async ({ page }) => {
   await openAdmin(page);
   await showNav(page, /^Tickets/);
   await page.getByRole("button", { name: "New Ticket" }).click();
   await expect(page.locator("#new-ticket")).toBeVisible();
+  await expect(page.locator("#nt-assign")).toContainText("owner@example.com");
+  await expect(page.locator("#nt-assign")).toContainText("agent@example.com");
   await page.locator("#nt-site").selectOption(SITE);
   await page.locator("#nt-email").fill("walkin@example.com");
   await page.locator("#nt-subject").fill("Walk-in printer issue");
@@ -328,6 +339,9 @@ test("client portal lists tickets, opens a thread, replies and submits a new tic
       expect(request.method()).toBe("POST");
       expect(request.headers()["authorization"] || request.headers()["Authorization"]).toMatch(/^Bearer /);
       expect(request.headers()["apikey"]).toBeTruthy();
+      const post = request.postData() || "";
+      expect(post).toContain('name="attachments"');
+      expect(post).not.toContain('name="files"');
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, ticket_id: "ct-2" }) });
     }
     if (url.includes("supabase.co")) return route.abort();
@@ -353,6 +367,11 @@ test("client portal lists tickets, opens a thread, replies and submits a new tic
   await page.getByRole("button", { name: "New Ticket" }).click();
   await page.locator("#portal-nt-subject").fill("Need a new user");
   await page.locator("#portal-nt-body").fill("Please add Sam to the portal.");
+  await page.locator("#portal-nt-files").setInputFiles({
+    name: "note.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-test")
+  });
   await page.getByRole("button", { name: "Submit ticket" }).click();
   await expect(page.locator("#portal-ticket-msg")).toHaveText("");
 });
@@ -394,6 +413,7 @@ test("health check lead capture emails the PDF or shows an honest fallback", asy
   await page.route(SB + "/functions/v1/health-check-lead", async (route) => {
     const body = route.request().postDataJSON() || {};
     expect(body.email).toBe("lead@example.com");
+    expect(body.turnstile_token).toBe("test-token");
     expect(route.request().headers()["apikey"]).toBeTruthy();
     await route.fulfill({
       status: 200,
@@ -405,6 +425,8 @@ test("health check lead capture emails the PDF or shows an honest fallback", asy
   await page.locator("#hc-url").fill("https://healthy.example/");
   await page.getByRole("button", { name: "Check website" }).click();
   await expect(page.locator("#hc-lead")).toBeVisible();
+  await expect(page.locator("#ts-health-check-lead")).toHaveCount(1);
+  await expect(page.locator("#hc-lead-form [name='cf-turnstile-response']")).toHaveCount(1);
   await page.locator("#hc-lead-email").fill("lead@example.com");
   await page.locator("#hc-lead-name").fill("Lead Example");
   await page.getByRole("button", { name: "Email me this PDF report" }).click();

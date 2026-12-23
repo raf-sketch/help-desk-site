@@ -253,6 +253,8 @@ test("labels strip markup and redact email, phone and secrets", () => {
 
 test("deep links, motion preference and live service patches", () => {
   assert.equal(mg.viewFromSearch("?tab=services"), "services");
+  assert.equal(mg.viewFromSearch("?tab=alerts"), "alerts");
+  assert.equal(mg.viewFromSearch("?tab=clients"), "clients");
   assert.equal(mg.viewFromSearch("?ticket=t1&tab=work"), "work");
   assert.equal(mg.viewFromSearch("?tab=mission"), "mission");
   assert.equal(mg.viewFromSearch("?tab=../admin"), "");

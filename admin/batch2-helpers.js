@@ -392,15 +392,20 @@
     var src = asObject(input);
     var name = asString(src.name);
     var slug = asString(src.slug).toLowerCase();
+    var status = asString(src.status) || "active";
     if (!name) return { ok: false, error: "Enter a tenant name." };
-    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(slug)) return { ok: false, error: "Use a lowercase slug with letters, numbers and hyphens." };
+    if (name.length > 120) return { ok: false, error: "Tenant name must be 120 characters or fewer." };
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length < 2 || slug.length > 61) {
+      return { ok: false, error: "Use a lowercase slug with letters, numbers and single hyphens." };
+    }
+    if (status !== "active" && status !== "suspended") return { ok: false, error: "Choose active or suspended." };
     return {
       ok: true,
       args: {
         p_id: src.id || null,
         p_name: name,
         p_slug: slug,
-        p_status: asString(src.status) || "active"
+        p_status: status
       }
     };
   }
@@ -410,8 +415,9 @@
     var code = asString(src.code).toUpperCase();
     var name = asString(src.name);
     if (!src.tenantId && !src.tenant_id) return { ok: false, error: "Choose a tenant." };
-    if (!code) return { ok: false, error: "Enter a site code." };
+    if (!/^[A-Z0-9_]{2,40}$/.test(code)) return { ok: false, error: "Use a site code with 2 to 40 letters, numbers or underscores." };
     if (!name) return { ok: false, error: "Enter a site name." };
+    if (name.length > 120) return { ok: false, error: "Site name must be 120 characters or fewer." };
     return {
       ok: true,
       args: {
@@ -502,7 +508,7 @@
   }
 
   function mergeConfirmText(sourceNumber, targetNumber) {
-    return "Merge " + (sourceNumber || "this ticket") + " into " + (targetNumber || "the target ticket") + "? Messages move to the target ticket. This cannot be undone from this screen.";
+    return "Merge " + (sourceNumber || "this ticket") + " into " + (targetNumber || "the target ticket") + "? This records an audit note linking the tickets. This cannot be undone from this screen.";
   }
 
   function mergeArgs(sourceId, targetId, reason) {

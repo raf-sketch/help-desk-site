@@ -6,7 +6,10 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   var API_URL = "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/health-check-lead";
   var SB_KEY = "sb_publishable_fql1Vg_wAQEVObE493RkEg_ItB3ToVi";
+  var TURNSTILE_SITEKEY = "0x4AAAAAAFZpcIJ9aiQbkdvD";
+  var TURNSTILE_SLOT = "ts-health-check-lead";
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  var widgetId;
 
   function asString(value) {
     return value == null ? "" : String(value).trim();
@@ -30,19 +33,36 @@
       return {
         ok: true,
         emailed: false,
-        message: asString(src.message) || "We saved your request in Arke Help. Email delivery is not configured yet, so the PDF was not sent."
+        message: asString(src.message) || "We saved your request in Arke Help. Email delivery is not configured yet, so the health-check summary was not sent."
       };
     }
     if (src.ok === false) {
       return { ok: false, message: asString(src.message || src.error) || "Could not send the report just now." };
     }
-    return { ok: true, emailed: true, message: asString(src.message) || "We emailed the PDF report and logged your request with Arke Help." };
+    return { ok: true, emailed: true, message: asString(src.message) || "We emailed a health-check summary and logged your request with Arke Help." };
   }
 
   function readTurnstileToken(form) {
     if (!form) return "";
     var input = form.querySelector('[name="cf-turnstile-response"]');
     return input && input.value ? String(input.value) : "";
+  }
+
+  function turnstileConfigured() {
+    return typeof window !== "undefined" && window.turnstile && typeof window.turnstile.render === "function";
+  }
+
+  function renderTurnstile(doc) {
+    var slot = doc.getElementById(TURNSTILE_SLOT);
+    if (!slot) return true;
+    if (widgetId !== undefined) return true;
+    if (!turnstileConfigured()) return false;
+    widgetId = window.turnstile.render(slot, { sitekey: TURNSTILE_SITEKEY });
+    return true;
+  }
+
+  function initTurnstile(doc) {
+    if (!renderTurnstile(doc)) setTimeout(function () { initTurnstile(doc); }, 50);
   }
 
   function bindCard(doc, getContext) {
@@ -61,7 +81,11 @@
         return;
       }
       var ctx = typeof getContext === "function" ? getContext() || {} : {};
-      var token = readTurnstileToken(doc.getElementById("hc-form")) || readTurnstileToken(form);
+      var token = readTurnstileToken(form);
+      if (doc.getElementById(TURNSTILE_SLOT) && turnstileConfigured() && !token) {
+        if (status) status.textContent = "Please complete the verification check before sending.";
+        return;
+      }
       if (status) status.textContent = "Sending...";
       var body = {
         email: check.email,
@@ -81,6 +105,9 @@
       }).then(function (result) {
         var view = leadStatus(result.payload, result.status);
         if (status) status.textContent = view.message;
+        if (typeof window !== "undefined" && window.turnstile && typeof window.turnstile.reset === "function" && widgetId !== undefined) {
+          window.turnstile.reset(widgetId);
+        }
       }).catch(function () {
         if (status) status.textContent = "Could not send the report just now. Your scan is still on this page.";
       });
@@ -90,13 +117,17 @@
   function showCard(doc, visible) {
     var card = doc.getElementById("hc-lead");
     if (card) card.hidden = !visible;
+    if (visible) initTurnstile(doc);
   }
 
   return {
     API_URL: API_URL,
+    TURNSTILE_SITEKEY: TURNSTILE_SITEKEY,
+    TURNSTILE_SLOT: TURNSTILE_SLOT,
     validateLead: validateLead,
     leadStatus: leadStatus,
     bindCard: bindCard,
-    showCard: showCard
+    showCard: showCard,
+    readTurnstileToken: readTurnstileToken
   };
 });

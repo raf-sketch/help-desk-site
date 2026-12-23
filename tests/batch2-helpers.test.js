@@ -56,7 +56,14 @@ test("sites, tickets, SLA and merge helpers validate staff input", () => {
   });
   assert.equal(view.sites[0].matchable, true);
   assert.equal(h.upsertTenantArgs({ name: "Aliquot", slug: "aliquot" }).ok, true);
+  assert.equal(h.upsertTenantArgs({ name: "Aliquot", slug: "ali--quot" }).ok, false);
+  assert.equal(h.upsertTenantArgs({ name: "Aliquot", slug: "aliquot-" }).ok, false);
+  assert.equal(h.upsertTenantArgs({ name: "Aliquot", slug: "aliquot", status: "paused" }).ok, false);
+  assert.equal(h.upsertTenantArgs({ name: "Aliquot", slug: "aliquot", status: "suspended" }).ok, true);
   assert.equal(h.upsertSiteArgs({ tenantId: "ten-1", code: "aliquot", name: "Aliquot", aliases: "a.example", notifyEmails: "ops@example.com", matchable: true }).args.p_code, "ALIQUOT");
+  assert.equal(h.upsertSiteArgs({ tenantId: "ten-1", code: "A", name: "Aliquot" }).ok, false);
+  assert.match(h.mergeConfirmText("HD-1", "HD-2"), /audit note/);
+  assert.equal(h.mergeConfirmText("HD-1", "HD-2").includes("Messages move"), false);
   const ticket = h.createTicketArgs({ siteId: "site-1", subject: "Phone call", body: "Walk-in asked about login.", requesterEmail: "pat@example.com", type: "login", priority: "high" });
   assert.equal(ticket.ok, true);
   assert.equal(ticket.args.p_priority, "high");
@@ -73,7 +80,10 @@ test("health check lead helpers validate email and keep an honest unsent status"
   assert.equal(lead.validateLead({ email: "Pat@Example.com", name: "Pat" }).email, "pat@example.com");
   assert.equal(lead.leadStatus({ email_sent: false }, 200).emailed, false);
   assert.match(lead.leadStatus({ email_sent: false }, 200).message, /not configured|saved/i);
+  assert.match(lead.leadStatus({ ok: true }, 200).message, /health-check summary/);
+  assert.equal(lead.leadStatus({ ok: true }, 200).message.includes("PDF"), false);
   assert.equal(lead.API_URL, "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/health-check-lead");
+  assert.equal(lead.TURNSTILE_SLOT, "ts-health-check-lead");
 });
 
 test("batch 2 sources avoid unsafe HTML sinks, inline handlers and dash characters", () => {
@@ -98,5 +108,15 @@ test("batch 2 sources avoid unsafe HTML sinks, inline handlers and dash characte
   assert.match(read("admin/index.html"), /Monthly Reports/);
   assert.match(read("portal/index.html"), /portal-tickets\.js/);
   assert.match(read("health-check/index.html"), /Email me this PDF report/);
+  assert.match(read("health-check/index.html"), /id="ts-health-check-lead"/);
+  assert.match(read("portal/index.html"), /maxlength="200"/);
+  assert.match(read("portal/index.html"), /maxlength="4000"/);
+  assert.match(read("admin/index.html"), /id="st-tenant-name" maxlength="120"/);
+  assert.match(read("admin/index.html"), /id="st-site-name" maxlength="120"/);
+  assert.match(read("admin/index.html"), /id="st-tenant-status"><option value="active">Active<\/option><option value="suspended">Suspended<\/option>/);
+  assert.equal(/id="st-tenant-status"[\s\S]*value="paused"/.test(read("admin/index.html")), false);
+  assert.match(read("portal/portal-tickets.js"), /form\.append\("attachments"/);
+  assert.equal(read("portal/portal-tickets.js").includes('form.append("files"'), false);
+  assert.equal(read("admin/batch2-ticketing.js").includes('row.role !== "owner"'), false);
   assert.equal(read("health-check/index.html").includes("/#contact"), true);
 });

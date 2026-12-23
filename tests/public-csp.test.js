@@ -100,8 +100,17 @@ test("/ and /faq/ allow same-origin Sentry scripts and the Sentry ingest origin"
 
   const faq = directiveMap(cspContent(readPage("faq/index.html")));
   assert.equal((faq.get("script-src") || []).includes("'self'"), true);
-  assert.equal((faq.get("script-src") || []).includes("'sha256-ccTAcP8ZV6gjkjDlVOt/c3ruEsmrGQqNBKAhkhvbVeg='"), true);
+  assert.equal((faq.get("script-src") || []).some((token) => token.startsWith("'sha256-")), false);
   assert.deepEqual(faq.get("connect-src"), ["'self'", "https://*.ingest.us.sentry.io"]);
+  assert.equal(/<script(?![^>]*\bsrc\s*=)/i.test(readPage("faq/index.html")), false);
+});
+
+test("/status/ uses script-src self, no inline scripts, and the public status origin", () => {
+  const html = readPage("status/index.html");
+  const dirs = directiveMap(cspContent(html));
+  assert.deepEqual(dirs.get("script-src"), ["'self'"]);
+  assert.equal(inlineScripts(html).length, 0);
+  assert.equal((dirs.get("connect-src") || []).includes("https://otzizwvltiiaaimjnwzd.supabase.co"), true);
 });
 
 test("/faq/ and /privacy/ omit Turnstile and Supabase origins", () => {

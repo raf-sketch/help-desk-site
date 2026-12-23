@@ -525,7 +525,7 @@ td .pill { margin: .1rem 0; }
 .tilebadges, #svceditbadges { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-top: .45rem; }
 .tileacts { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
 .tileacts .btn { width: auto; }
-#svcedit { z-index: 110; }
+#svcedit, #journeyedit, #shotview { z-index: 120; }
 .metrics { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem .75rem; margin: .6rem 0 0; }
 .metrics dt { color: var(--mute); font-size: .75rem; }
 .metrics dd { margin: 0; font-size: .82rem; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
@@ -1146,6 +1146,10 @@ td .pill { margin: .1rem 0; }
   background: #fff;
 }
 #sitefilters .q { flex: 1 1 180px; }
+#shotimage { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
+.journey-runs { margin: .55rem 0 0; display: grid; gap: .35rem; }
+.journey-run { border-top: 1px solid var(--line); padding-top: .4rem; }
+.alert-row-actions, .client-row-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
 @media (max-width: 640px) {
   .attention-list { grid-template-columns: 1fr; }
   .site-drawer { width: 100%; }

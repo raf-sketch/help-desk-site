@@ -66,7 +66,7 @@
     blank.value = "";
     sel.appendChild(blank);
     ((b && b.staff && b.staff()) || []).forEach(function (row) {
-      if (row.role !== "owner" && row.role !== "agent") return;
+      if (!row || !row.id) return;
       var opt = el("option", row.email || "Staff");
       opt.value = row.id;
       sel.appendChild(opt);
