@@ -943,6 +943,7 @@ function serviceTile(row){
  card.appendChild(top);
  card.appendChild(el("span", hd.healthScoreBadgeText(score)+" · "+score.bandLabel, "scorebadge band-"+score.band));
  card.appendChild(el("span", hd.maintenancePackageLabel(row.maintenance_package), "badge "+hd.maintenancePackageClass(row.maintenance_package)));
+ card.appendChild(el("span", hd.uptimeCadenceLabel(row), "badge "+hd.uptimeCadenceClass(row)));
  paintAccountBadges(card, row);
  card.appendChild(el("div", "Owner bot: "+(row.owner_bot||"-"), "note"));
  var dl=document.createElement("dl"); dl.className="metrics";
@@ -1145,6 +1146,7 @@ function paintDrawerHealth(row){
  if(!box||!row)return;
  box.textContent="";
  box.appendChild(el("h3", "Uptime and latency"));
+ box.appendChild(el("span", hd.uptimeCadenceLabel(row), "badge "+hd.uptimeCadenceClass(row)));
  dl=document.createElement("dl"); dl.className="kv-mini";
  latest=hd.latestHealthCheck(serviceHealthRows);
  addMini(dl, "Health", hd.statusLabel(row.health_status||"unknown"));

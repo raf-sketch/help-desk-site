@@ -241,6 +241,10 @@ main { padding: 1rem 0 2.5rem; }
 .st-degraded, .st-untested { background: var(--warn-bg); color: var(--warn); }
 .st-failing { background: var(--bad-bg); color: var(--bad); }
 .st-not_included { background: #F3F4F6; color: #374151; }
+.uptime-cadence-wrap { margin: .35rem 0 0; }
+.badge.cadence-enterprise { background: #EEEBFF; color: #312E81; }
+.badge.cadence-standard { background: #F3F4F6; color: #374151; }
+.metric .badge { margin-top: .45rem; }
 .bars { display: flex; align-items: flex-end; gap: 3px; min-height: 88px; }
 .bar {
   flex: 1 1 0;

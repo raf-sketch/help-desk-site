@@ -1364,3 +1364,31 @@ test("sites and flows status, provider, filters, score and attention queue", () 
   assert.deepEqual(hd.resumeMonitoringPlan(packagePaused), { monitoringPaused: false, restorePackage: "full_monitoring" });
   assert.deepEqual(hd.resumeMonitoringPlan(monitorPaused), { monitoringPaused: false, restorePackage: null });
 });
+
+test("uptime cadence badges and check schedule follow 60s enterprise or 300s default", () => {
+  assert.equal(hd.uptimeIntervalSeconds({ uptime_interval_seconds: 60 }), 60);
+  assert.equal(hd.uptimeIntervalSeconds({ uptime_interval_seconds: "60" }), 60);
+  assert.equal(hd.uptimeIntervalSeconds({ uptime_interval_seconds: 300 }), 300);
+  assert.equal(hd.uptimeIntervalSeconds({}), 300);
+  assert.equal(hd.uptimeIntervalSeconds({ uptime_interval_seconds: null }), 300);
+  assert.equal(hd.uptimeCadenceLabel({ uptime_interval_seconds: 60 }), "1-min Enterprise");
+  assert.equal(hd.uptimeCadenceLabel({ uptime_interval_seconds: 300 }), "5-min");
+  assert.equal(hd.uptimeCadenceLabel({}), "5-min");
+  assert.equal(hd.uptimeCadenceLabel({ uptime_interval_seconds: null }), "5-min");
+  assert.equal(hd.uptimeCadenceClass({ uptime_interval_seconds: 60 }), "b-owner");
+  assert.equal(hd.uptimeCadenceClass({}), "b-closed");
+  assert.equal(hd.uptimeCheckSchedule({ uptime_interval_seconds: 60 }), "Every 1 min");
+  assert.equal(hd.uptimeCheckSchedule({ uptime_interval_seconds: 300 }), "Every 5 min");
+  assert.equal(hd.uptimeCheckSchedule({}), "Every 5 min");
+  const enterprise = hd.buildServiceChecks({
+    live_url: "https://arkehelp.com",
+    uptime_interval_seconds: 60,
+    active: true
+  }, [], [], Date.parse("2026-12-22T02:00:00.000Z"));
+  assert.equal(enterprise[0].schedule, "Every 1 min");
+  const missing = hd.buildServiceChecks({
+    live_url: "https://arkehelp.com",
+    active: true
+  }, [], [], Date.parse("2026-12-22T02:00:00.000Z"));
+  assert.equal(missing[0].schedule, "Every 5 min");
+});

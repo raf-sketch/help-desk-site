@@ -4035,3 +4035,61 @@ test.describe("sites and flows at 390px and 1440px", () => {
     await expectNoOverflow(page);
   });
 });
+
+function cadenceServices() {
+  return sitesFlowsServices().map((row) => {
+    if (row.id === "svc-help") {
+      return Object.assign({}, row, { subscription_tier: "enterprise", uptime_interval_seconds: 60 });
+    }
+    if (row.id === "svc-aliquot") {
+      return Object.assign({}, row, { uptime_interval_seconds: 300 });
+    }
+    if (row.id === "svc-peptide") {
+      return Object.assign({}, row, { uptime_interval_seconds: null });
+    }
+    return Object.assign({}, row);
+  });
+}
+
+test("sites directory and live health drawer show 1-min, 5-min and missing cadence fallbacks", async ({ page }) => {
+  await openDashboard(page, { services: cadenceServices() }, "/admin/?tab=services", true, { home: true });
+  await expect(serviceCard(page, "Arke Online Support").getByText("1-min Enterprise", { exact: true })).toBeVisible();
+  await expect(serviceCard(page, "Aliquot").getByText("5-min", { exact: true })).toBeVisible();
+  await expect(serviceCard(page, "Peptide Doctor").getByText("5-min", { exact: true })).toBeVisible();
+  await expect(page.locator("#fsvcstatus")).toBeVisible();
+  await expect(page.locator("#attention-queue")).toBeVisible();
+
+  await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+  await expect(page.locator("#dpanel-health")).toBeVisible();
+  await expect(page.locator("#dpanel-health").getByText("1-min Enterprise", { exact: true })).toBeVisible();
+  await expect(page.locator("#svcchecks tr").filter({ hasText: "Uptime check" })).toContainText("Every 1 min");
+  await page.locator("#svcback").click();
+
+  await page.getByRole("button", { name: "Aliquot", exact: true }).click();
+  await expect(page.locator("#dpanel-health").getByText("5-min", { exact: true })).toBeVisible();
+  await expect(page.locator("#svcchecks tr").filter({ hasText: "Uptime check" })).toContainText("Every 5 min");
+  await page.locator("#svcback").click();
+
+  await page.getByRole("button", { name: "Peptide Doctor", exact: true }).click();
+  await expect(page.locator("#dpanel-health").getByText("5-min", { exact: true })).toBeVisible();
+  await expect(page.locator("#dpanel-health")).not.toContainText("1-min Enterprise");
+});
+
+test("sites directory falls back to 5-min when uptime_interval_seconds is absent", async ({ page }) => {
+  await openDashboard(page, { services: sitesFlowsServices() }, "/admin/?tab=services", true, { home: true });
+  await expect(serviceCard(page, "Arke Online Support").getByText("5-min", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+  await expect(page.locator("#dpanel-health").getByText("5-min", { exact: true })).toBeVisible();
+});
+
+test.describe("uptime cadence at 390px", () => {
+  test("enterprise cadence badges fit a phone on the sites list and live health drawer", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDashboard(page, { services: cadenceServices() }, "/admin/?tab=services", true, { home: true });
+    await expect(serviceCard(page, "Arke Online Support").getByText("1-min Enterprise", { exact: true })).toBeVisible();
+    await expectNoOverflow(page);
+    await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+    await expect(page.locator("#dpanel-health").getByText("1-min Enterprise", { exact: true })).toBeVisible();
+    await expectNoOverflow(page);
+  });
+});
