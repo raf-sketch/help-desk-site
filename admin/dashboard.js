@@ -9,6 +9,7 @@ var missionModel=null,missionBrain=null,missionFilter="all",missionPoll=null,mis
 var missionView="brain",wallFilter="all",wallQuery="";
 var serviceRows=[],allServices=[],currentService=null,serviceTab="tickets",editingService=null,serviceEditorPreviousSlug="",svcFocus=null,workItems=[],editingWork=null,draftChecklist=[],releaseRows=[],editingRelease=null,releaseChecks=[],maintRows=[],editingMaint=null,maintChecks=[];
 var serviceHealthRows=[],serviceCheckTemplates=[],siteJourneys=[],siteJourneyState="idle",sitePortalState="idle",sitePortalClients=[],siteDrawerTab="health",siteFlowBusy=false;
+var alertRows=[],alertState="idle",clientDirectory=[],clientDirectoryState="idle",editingJourney=null,journeyRuns={},journeyFocus=null;
 var siteRestoreView=hd.restoreDrillView([], {unavailable:true});
 var ticketOffset=0,ticketTotal=0,workOffset=0,workTotal=0,projectRows=[],editingProject=null,pendingProject=null,failedLoads={};
 function when(v){return hd.formatBrisbane(v)}
@@ -68,7 +69,7 @@ async function boot(){
  if(!canWrite()){
   $("draftbox").classList.add("hide");$("statusbox").classList.add("hide");$("assignbox").classList.add("hide");$("hform").classList.add("hide");
   document.querySelectorAll("[data-write]").forEach(function(node){node.classList.add("hide")});
-  ["svcpause","svcslug","svccode","svcname","svctype","svcbot","svcsave","svcnew","svceditopen","svcmaintpkg","svcmaintnotes","svcmaintsave"].forEach(function(id){
+  ["svcpause","svcslug","svccode","svcname","svctype","svcbot","svcsave","svcnew","svceditopen","svcmaintpkg","svcmaintnotes","svcmaintsave","svclive","svcstaging","svcrepo","svcdns","svcsupabase","svctier","svcinterval","svcdegraded","svcdown","svcnotes","svcactive","svchealthcare","svcattach"].forEach(function(id){
    var node=$(id); if(node)node.disabled=true;
   });
   if($("svcmaintread"))$("svcmaintread").classList.remove("hide");
@@ -86,7 +87,7 @@ function markNav(v){
  $("side").classList.remove("open");$("menu").setAttribute("aria-expanded","false");
 }
 function reveal(id){
- ["v-mission","v-services","v-tickets","v-queues","v-work","v-releases","v-workload","v-staff","v-projects","v-jobs"].forEach(function(sec){
+ ["v-mission","v-services","v-alerts","v-clients","v-tickets","v-queues","v-work","v-releases","v-workload","v-staff","v-projects","v-jobs"].forEach(function(sec){
   $(sec).classList.toggle("hide",sec!==id);
  });
  if(id!=="v-services")closeSiteDrawer(true);
@@ -99,6 +100,9 @@ function applyRoleChrome(){
    return;
   }
   btn.classList.toggle("hide", !owner);
+ });
+ document.querySelectorAll('nav button[data-view="alerts"]').forEach(function(btn){
+  btn.classList.toggle("hide", !(me && (me.role==="owner" || me.role==="agent")));
  });
  document.querySelectorAll("[data-owner]").forEach(function(node){node.classList.toggle("hide", !owner)});
  if($("jobssub"))$("jobssub").textContent=hd.myJobsSubtitle(me.role);
@@ -118,6 +122,8 @@ function setView(v){
  if(missionBrain)missionBrain.setRunning(v==="mission"&&missionView==="brain"&&missionMotionWanted);
  if(v==="mission"){reveal("v-mission");if(isOwner())loadMission();return}
  if(v==="services"){closeSiteDrawer(true);reveal("v-services");loadServiceView();return}
+ if(v==="alerts"){reveal("v-alerts");loadAlerts();return}
+ if(v==="clients"){reveal("v-clients");loadClientDirectory();return}
  if(v==="projects"){reveal("v-projects");loadProjects();return}
  if(v==="work"){reveal("v-work");loadWorkItems();loadProjects();return}
  if(v==="releases"){reveal("v-releases");loadReleases();loadMaintenance();return}
@@ -423,12 +429,16 @@ async function openTicket(t){
 }
 $("dclose").addEventListener("click",closeDetail);
 $("scrim").addEventListener("click",function(){
+ if($("shotview")&&!$("shotview").classList.contains("off")){closeShotView();return}
+ if($("journeyedit")&&!$("journeyedit").classList.contains("off")){closeJourneyEditor();return}
  if($("svcedit")&&!$("svcedit").classList.contains("off")){closeServiceEditor();return}
  if(siteDrawerOpen()){closeSiteDrawer(); paintServices(); return}
  closeDetail();
 });
 document.addEventListener("keydown",function(e){
  if(e.key!=="Escape")return;
+ if($("shotview")&&!$("shotview").classList.contains("off")){closeShotView();return}
+ if($("journeyedit")&&!$("journeyedit").classList.contains("off")){closeJourneyEditor();return}
  if($("svcedit")&&!$("svcedit").classList.contains("off")){closeServiceEditor();return}
  if(siteDrawerOpen()){closeSiteDrawer(); paintServices(); return}
  if(current)closeDetail();
@@ -1236,10 +1246,16 @@ function paintDrawerBackups(row){
  box.appendChild(dl);
 }
 function paintDrawerFlows(row){
- var box=$("dpanel-flows"), list, rows;
+ var box=$("dpanel-flows"), list, rows, createBtn;
  if(!box||!row)return;
  box.textContent="";
  box.appendChild(el("h3", "Customer journeys"));
+ if(canCatalog()){
+  createBtn=el("button", "Create journey", "btn");
+  createBtn.type="button";
+  createBtn.addEventListener("click", function(){openJourneyEditor(null, row)});
+  box.appendChild(createBtn);
+ }
  if(siteJourneyState==="missing"){
   box.appendChild(el("p", "Customer journeys are not available on this backend yet.", "note"));
  }else if(siteJourneyState==="error"){
@@ -1250,15 +1266,38 @@ function paintDrawerFlows(row){
   list=el("div", null, "journey-list");
   rows.forEach(function(journey){
    var card=el("article", null, "journey-card");
-   var toggle;
+   var toggle, editBtn, deleteBtn, runBtn, hist, runs;
    card.appendChild(el("b", journey.name||journey.journey_key||"Journey"));
    card.appendChild(el("div", "Last status: "+(journey.last_status||"untested"), "note"));
    card.appendChild(el("div", journey.enabled===false?"Disabled":"Enabled", "note"));
+   if(journey.target_url)card.appendChild(el("div", journey.target_url, "note"));
    if(canCatalog()&&journey.id){
     toggle=el("button", journey.enabled===false?"Enable journey":"Pause journey", "btn sec");
     toggle.type="button";
     toggle.addEventListener("click", function(){toggleJourney(journey)});
     card.appendChild(toggle);
+    editBtn=el("button", "Edit journey", "btn sec");
+    editBtn.type="button";
+    editBtn.addEventListener("click", function(){openJourneyEditor(journey, row)});
+    card.appendChild(editBtn);
+    deleteBtn=el("button", "Delete journey", "btn danger");
+    deleteBtn.type="button";
+    deleteBtn.addEventListener("click", function(){deleteJourney(journey, row)});
+    card.appendChild(deleteBtn);
+   }
+   if(journey.id){
+    runBtn=el("button", "Run now", "btn sec");
+    runBtn.type="button";
+    runBtn.addEventListener("click", function(){runJourneyNow(journey)});
+    card.appendChild(runBtn);
+    hist=el("button", "Show run history", "btn sec");
+    hist.type="button";
+    hist.addEventListener("click", function(){loadJourneyRuns(journey, card)});
+    card.appendChild(hist);
+    runs=el("div", null, "journey-runs");
+    runs.id="journey-runs-"+journey.id;
+    card.appendChild(runs);
+    if(journeyRuns[journey.id])paintJourneyRuns(runs, journeyRuns[journey.id], journey);
    }
    list.appendChild(card);
   });
@@ -1548,13 +1587,13 @@ async function invitePortalClient(row){
  if(!confirm("Invite "+check.email+" to the client portal for "+(row.name||row.code)+"?"))return;
  siteFlowBusy=true;
  setFlowMessage("Sending portal invite...");
- r=await sb.rpc("staff_invite_client_user", hd.staffInviteClientArgs(check));
+ r=await postStaffFunction(hd.staffInviteClientUrl(SB_URL), hd.staffInviteClientBody(check));
  siteFlowBusy=false;
  if(r.error){
-  setFlowMessage(hd.rpcMissing(r.error)?"Client portal access RPCs are not available on this backend yet.":(hd.rpcErrorMessage(r.error)||"Could not invite that client."));
+  setFlowMessage(r.missing?"Client portal invite email is not available on this backend yet.":(r.error||"Could not invite that client."));
   return;
  }
- setFlowMessage("Portal invite saved.");
+ setFlowMessage(hd.inviteEmailResultMessage(r.data));
  loadDrawerPortal(row);
 }
 async function revokePortalAccess(client, row){
@@ -1727,6 +1766,19 @@ function openServiceEditor(row){
  ensureSelectValue("svcbot", row?(row.owner_bot||""):"");
  $("svcpause").checked=!!(row&&row.monitoring_paused===true);
  $("svcslug").value=row&&row.sentry_project_slug!=null?String(row.sentry_project_slug):"";
+ if($("svclive"))$("svclive").value=row&&row.live_url?String(row.live_url):"";
+ if($("svcstaging"))$("svcstaging").value=row&&row.staging_url?String(row.staging_url):"";
+ if($("svcrepo"))$("svcrepo").value=row&&row.repo_url?String(row.repo_url):"";
+ if($("svcdns"))$("svcdns").value=row&&row.dns_host?String(row.dns_host):"";
+ if($("svcsupabase"))$("svcsupabase").value=row&&row.supabase_project_ref?String(row.supabase_project_ref):"";
+ if($("svcnotes"))$("svcnotes").value=row&&row.notes!=null?String(row.notes):"";
+ ensureSelectValue("svctier", row?(row.subscription_tier||""):"");
+ if($("svcinterval"))$("svcinterval").value=String(row&&Number(row.uptime_interval_seconds)===60?60:300);
+ if($("svcdegraded"))$("svcdegraded").value=row&&row.degraded_ms_threshold!=null?String(row.degraded_ms_threshold):"";
+ if($("svcdown"))$("svcdown").value=row&&row.down_ms_threshold!=null?String(row.down_ms_threshold):"";
+ if($("svcactive"))$("svcactive").checked=!row||row.active!==false;
+ if($("svchealthcare"))$("svchealthcare").checked=!!(row&&row.is_healthcare===true);
+ if($("svcattach"))$("svcattach").checked=!row||row.attachments_enabled!==false;
  clearServiceFormError();
  $("svcformmsg").textContent="";
  svcFocus=document.activeElement;
@@ -1748,7 +1800,19 @@ async function saveService(){
   monitoringPaused:$("svcpause").checked,
   sentryProjectSlug:$("svcslug").value,
   previousSentrySlug:serviceEditorPreviousSlug,
-  active:editing?editing.active!==false:true
+  active:$("svcactive")?$("svcactive").checked:true,
+  liveUrl:$("svclive")?$("svclive").value:"",
+  stagingUrl:$("svcstaging")?$("svcstaging").value:"",
+  repoUrl:$("svcrepo")?$("svcrepo").value:"",
+  dnsHost:$("svcdns")?$("svcdns").value:"",
+  supabaseProjectRef:$("svcsupabase")?$("svcsupabase").value:"",
+  notes:$("svcnotes")?$("svcnotes").value:"",
+  subscriptionTier:$("svctier")?$("svctier").value:"",
+  uptimeIntervalSeconds:$("svcinterval")?$("svcinterval").value:"",
+  isHealthcare:$("svchealthcare")&&$("svchealthcare").checked,
+  attachmentsEnabled:!$("svcattach")||$("svcattach").checked,
+  degradedMsThreshold:$("svcdegraded")?$("svcdegraded").value:"",
+  downMsThreshold:$("svcdown")?$("svcdown").value:""
  });
  if(!check.ok){showServiceFormError(check.errors[0]); $("svcformmsg").textContent=""; return}
  clearServiceFormError();
@@ -1766,6 +1830,19 @@ async function saveService(){
   editing.name=check.name;
   editing.service_type=check.serviceType;
   editing.owner_bot=check.ownerBot;
+  editing.live_url=check.liveUrl;
+  editing.staging_url=check.stagingUrl;
+  editing.repo_url=check.repoUrl;
+  editing.dns_host=check.dnsHost;
+  editing.supabase_project_ref=check.supabaseProjectRef;
+  editing.notes=check.notes;
+  editing.subscription_tier=check.subscriptionTier;
+  editing.uptime_interval_seconds=check.uptimeIntervalSeconds;
+  editing.is_healthcare=check.isHealthcare;
+  editing.attachments_enabled=check.attachmentsEnabled;
+  editing.degraded_ms_threshold=check.degradedMsThreshold;
+  editing.down_ms_threshold=check.downMsThreshold;
+  editing.active=check.active;
   if(currentService&&currentService.id===editing.id)paintService(currentService);
  }
  $("svcformmsg").textContent=creating?"Service created.":"Service saved.";
@@ -3188,7 +3265,7 @@ function bindPhase1(){
  $("svceditopen").addEventListener("click", function(){if(currentService)openServiceEditor(currentService)});
  $("svcsave").addEventListener("click", saveService);
  $("svceditclose").addEventListener("click", closeServiceEditor);
- ["svcpause","svcslug","svccode","svcname","svctype","svcbot"].forEach(function(id){
+ ["svcpause","svcslug","svccode","svcname","svctype","svcbot","svclive","svcstaging","svcrepo","svcdns","svcsupabase","svctier","svcinterval","svcdegraded","svcdown","svcnotes","svcactive","svchealthcare","svcattach"].forEach(function(id){
   var node=$(id); if(!node)return;
   node.addEventListener("input", function(){clearServiceFormError(); $("svcformmsg").textContent=""});
   node.addEventListener("change", function(){clearServiceFormError(); $("svcformmsg").textContent=""});
@@ -3278,7 +3355,386 @@ function bindPhase1(){
  });
  resetWorkForm(); resetReleaseForm(); resetMaintenanceForm(); resetProjectForm();
 }
+async function staffAuthHeaders(){
+ var sess=await sb.auth.getSession();
+ var token=sess&&sess.data&&sess.data.session&&sess.data.session.access_token;
+ if(!token)return null;
+ return { Authorization:"Bearer "+token, apikey:SB_KEY, "Content-Type":"application/json" };
+}
+async function postStaffFunction(url, body){
+ var headers, res, json;
+ headers=await staffAuthHeaders();
+ if(!headers)return { error:"Sign in again to continue.", missing:false, data:null };
+ try{
+  res=await fetch(url, { method:"POST", headers:headers, body:JSON.stringify(body||{}) });
+ }catch(e){
+  return { error:"Could not reach that staff endpoint.", missing:false, data:null };
+ }
+ json=await res.json().catch(function(){return {};});
+ if(res.status===404)return { error:"not found", missing:true, data:null, status:404 };
+ if(res.status<200||res.status>=300)return { error:(json&& (json.error||json.message))||"Request failed.", missing:false, data:json, status:res.status };
+ return { error:null, missing:false, data:json, status:res.status };
+}
+function closeJourneyEditor(){
+ if(!$("journeyedit"))return;
+ $("journeyedit").classList.add("off");
+ if((!$("detail")||$("detail").classList.contains("off"))&&(!($("svcedit")&&!$("svcedit").classList.contains("off")))&&!siteDrawerOpen()&&(!($("shotview")&&!$("shotview").classList.contains("off"))))$("scrim").classList.add("hide");
+ if(journeyFocus&&typeof journeyFocus.focus==="function")journeyFocus.focus();
+ journeyFocus=null;
+ editingJourney=null;
+}
+function openJourneyEditor(journey, row){
+ if(!canCatalog()||!row)return;
+ editingJourney=journey||{ service_id: row.id };
+ $("journeyedittitle").textContent=journey?"Edit journey":"Create journey";
+ $("journeyname").value=journey?(journey.name||""):"";
+ $("journeykey").value=journey?(journey.journey_key||""):"";
+ $("journeytemplate").value=journey&&journey.template?journey.template:"tpl01_contact_form";
+ $("journeytarget").value=journey?(journey.target_url||row.live_url||""):(row.live_url||"");
+ $("journeyinterval").value=journey&&journey.interval_minutes!=null?String(journey.interval_minutes):"360";
+ $("journeyenabled").checked=!!(journey&&journey.enabled===true);
+ $("journeyformerr").textContent="";
+ $("journeyformerr").classList.add("hide");
+ $("journeyformmsg").textContent="";
+ journeyFocus=document.activeElement;
+ $("journeyedit").classList.remove("off");
+ $("scrim").classList.remove("hide");
+ $("journeyedit").focus();
+}
+async function saveJourney(){
+ var check, r, row;
+ if(!canCatalog()||!currentService)return;
+ check=hd.validateJourneyEditor({
+  id:editingJourney&&editingJourney.id,
+  serviceId:currentService.id,
+  name:$("journeyname").value,
+  journeyKey:$("journeykey").value,
+  template:$("journeytemplate").value,
+  targetUrl:$("journeytarget").value,
+  intervalMinutes:$("journeyinterval").value,
+  enabled:$("journeyenabled").checked
+ });
+ if(!check.ok){$("journeyformerr").textContent=check.errors[0]; $("journeyformerr").classList.remove("hide"); return}
+ $("journeyformerr").classList.add("hide");
+ $("journeysave").disabled=true;
+ r=await sb.rpc("staff_upsert_customer_journey", hd.staffUpsertJourneyArgs(check));
+ $("journeysave").disabled=false;
+ if(r.error){
+  $("journeyformerr").textContent=hd.rpcMissing(r.error)?"Journey controls are not available on this backend yet.":(hd.rpcErrorMessage(r.error)||"Could not save the journey.");
+  $("journeyformerr").classList.remove("hide");
+  return;
+ }
+ $("journeyformmsg").textContent=check.id?"Journey saved.":"Journey created.";
+ row=currentService;
+ closeJourneyEditor();
+ if(row)await loadDrawerJourneys(row);
+}
+async function deleteJourney(journey, row){
+ var r;
+ if(!journey||!journey.id||!canCatalog())return;
+ if(!confirm("Delete journey "+(journey.name||journey.journey_key||"this journey")+"? This cannot be undone."))return;
+ r=await sb.rpc("staff_delete_customer_journey", hd.staffDeleteJourneyArgs(journey.id));
+ if(r.error){
+  setFlowMessage(hd.rpcMissing(r.error)?"Journey delete is not available on this backend yet.":(hd.rpcErrorMessage(r.error)||"Could not delete the journey."));
+  return;
+ }
+ setFlowMessage("Journey deleted.");
+ if(row)await loadDrawerJourneys(row);
+}
+async function runJourneyNow(journey){
+ var r, status;
+ if(!journey||!journey.id)return;
+ setFlowMessage("Requesting a journey run...");
+ r=await postStaffFunction(hd.staffRunJourneyNowUrl(SB_URL), { journey_id: journey.id });
+ if(r.error){
+  setFlowMessage(r.missing?"Run now is not available on this backend yet.":(r.error||"Could not start the journey."));
+  return;
+ }
+ status=hd.journeyRunStatusLabel(r.data&& (r.data.mode||r.data.status||r.data.state));
+ if(status!=="queued"&&status!=="triggered"){
+  setFlowMessage("Journey run returned status: "+(status||"unknown")+".");
+  return;
+ }
+ setFlowMessage("Journey run "+status+".");
+}
+function paintJourneyRuns(box, rows, journey){
+ if(!box)return;
+ box.textContent="";
+ if(!rows||!rows.length){box.appendChild(el("p","No journey runs recorded yet.","note")); return;}
+ rows.forEach(function(run){
+  var line=el("div", null, "journey-run");
+  var shot;
+  line.appendChild(el("div", (run.status||"unknown")+" · "+(run.duration_ms!=null?String(run.duration_ms)+" ms":"duration unknown"), "note"));
+  if(run.failed_step)line.appendChild(el("div", "Failed step: "+run.failed_step, "note"));
+  line.appendChild(el("div", hd.formatBrisbane(run.finished_at||run.started_at), "note"));
+  if(run.screenshot_path){
+   shot=el("button", "View screenshot", "btn sec");
+   shot.type="button";
+   shot.addEventListener("click", function(){openJourneyScreenshot(run, journey)});
+   line.appendChild(shot);
+  }
+  box.appendChild(line);
+ });
+}
+async function loadJourneyRuns(journey, card){
+ var r, box;
+ if(!journey||!journey.id)return;
+ r=await sb.rpc("staff_list_journey_runs", hd.staffListJourneyRunsArgs(journey.id, 20));
+ box=$("journey-runs-"+journey.id)|| (card&&card.querySelector(".journey-runs"));
+ if(r.error){
+  if(box){box.textContent=""; box.appendChild(el("p", hd.rpcMissing(r.error)?"Journey run history is not available on this backend yet.":"Could not load journey runs.", "note"));}
+  return;
+ }
+ journeyRuns[journey.id]=r.data||[];
+ paintJourneyRuns(box, journeyRuns[journey.id], journey);
+}
+function closeShotView(){
+ if(!$("shotview"))return;
+ $("shotview").classList.add("off");
+ if($("shotimage")){$("shotimage").hidden=true; $("shotimage").removeAttribute("src");}
+ if((!$("detail")||$("detail").classList.contains("off"))&&(!($("svcedit")&&!$("svcedit").classList.contains("off")))&&(!($("journeyedit")&&!$("journeyedit").classList.contains("off")))&&!siteDrawerOpen())$("scrim").classList.add("hide");
+}
+async function openJourneyScreenshot(run, journey){
+ var r, url;
+ if(!run||!run.id)return;
+ r=await postStaffFunction(hd.staffJourneyEvidenceUrl(SB_URL), { run_id: run.id });
+ url=r.data&&hd.staffSignedDownloadUrl(SB_URL, r.data.url);
+ if(r.error||!url){
+  setFlowMessage(r.missing?"Journey screenshots are not available on this backend yet.":"Could not open that screenshot.");
+  return;
+ }
+ $("shotimage").src=url;
+ $("shotimage").hidden=false;
+ $("shotimage").alt="Journey screenshot for "+((journey&&journey.name)||"journey");
+ $("shotview").classList.remove("off");
+ $("scrim").classList.remove("hide");
+ $("shotview").focus();
+}
+function selectedAlertIds(){
+ var ids=[];
+ document.querySelectorAll("#alertrows input[type=checkbox]:checked").forEach(function(node){
+  if(node.value)ids.push(node.value);
+ });
+ return ids;
+}
+function paintAlerts(){
+ var body=$("alertrows"), empty=$("alertempty"), count=$("n-alerts");
+ if(!body)return;
+ body.textContent="";
+ if(count)count.textContent=String(hd.unacknowledgedAlertCount(alertRows));
+ if(alertState==="missing"){
+  if($("alertmsg"))$("alertmsg").textContent="Alert listing is not available on this backend yet.";
+  if(empty)empty.classList.add("hide");
+  return;
+ }
+ if(alertState==="error"){
+  if($("alertmsg"))$("alertmsg").textContent="Could not load alerts.";
+  return;
+ }
+ (alertRows||[]).forEach(function(row){
+  var tr=document.createElement("tr");
+  var check=document.createElement("input");
+  var ack;
+  check.type="checkbox";
+  check.value=row.id||"";
+  check.setAttribute("aria-label", "Select alert "+(row.kind||row.id||""));
+  tr.appendChild(el("td")).appendChild(check);
+  tr.appendChild(el("td", row.kind||"-"));
+  tr.appendChild(el("td", row.status||"-"));
+  tr.appendChild(el("td", hd.formatBrisbane(row.created_at)));
+  tr.appendChild(el("td", row.acknowledged_at?hd.formatBrisbane(row.acknowledged_at):"Unacknowledged"));
+  ack=el("button", "Acknowledge", "btn sec");
+  ack.type="button";
+  ack.disabled=!!row.acknowledged_at;
+  ack.addEventListener("click", function(){acknowledgeAlert(row)});
+  tr.appendChild(el("td")).appendChild(ack);
+  body.appendChild(tr);
+ });
+ if(empty)empty.classList.toggle("hide", (alertRows||[]).length>0);
+}
+async function loadAlerts(){
+ var r;
+ if(!me||!(me.role==="owner"||me.role==="agent"))return;
+ r=await sb.rpc("staff_list_alerts", hd.staffListAlertsArgs($("falertstatus")&&$("falertstatus").value, $("falertunack")&&$("falertunack").checked, 100));
+ if(r.error){
+  alertRows=[];
+  alertState=hd.rpcMissing(r.error)?"missing":"error";
+  paintAlerts();
+  return;
+ }
+ alertState="ready";
+ alertRows=r.data||[];
+ if($("alertmsg"))$("alertmsg").textContent="";
+ paintAlerts();
+}
+async function acknowledgeAlert(row){
+ var r;
+ if(!row||!row.id)return;
+ r=await sb.rpc("staff_acknowledge_alert", hd.staffAcknowledgeAlertArgs(row.id));
+ if(r.error){$("alertmsg").textContent=hd.rpcErrorMessage(r.error)||"Could not acknowledge that alert."; return;}
+ row.acknowledged_at=row.acknowledged_at||new Date().toISOString();
+ $("alertmsg").textContent="Alert acknowledged.";
+ paintAlerts();
+}
+async function bulkAlertAction(dismiss){
+ var ids=selectedAlertIds(), r;
+ if(!ids.length){$("alertmsg").textContent="Select at least one alert."; return;}
+ r=await sb.rpc("staff_bulk_acknowledge_alerts", hd.staffBulkAcknowledgeAlertsArgs(ids, dismiss===true));
+ if(r.error){$("alertmsg").textContent=hd.rpcMissing(r.error)?"Bulk alert actions are not available on this backend yet.":(hd.rpcErrorMessage(r.error)||"Could not update those alerts."); return;}
+ alertRows=(alertRows||[]).map(function(row){
+  if(ids.indexOf(row.id)<0)return row;
+  return Object.assign({}, row, { acknowledged_at: row.acknowledged_at||new Date().toISOString(), dismissed: dismiss===true });
+ });
+ if(dismiss===true)alertRows=alertRows.filter(function(row){return ids.indexOf(row.id)<0;});
+ $("alertmsg").textContent=dismiss===true?"Selected alerts dismissed.":"Selected alerts acknowledged.";
+ paintAlerts();
+}
+function fillClientInviteServices(){
+ var sel=$("clientinviteservice");
+ if(!sel)return;
+ sel.textContent="";
+ var blank=el("option","Choose a service"); blank.value=""; sel.appendChild(blank);
+ (allServices||serviceRows||[]).forEach(function(row){
+  var o=el("option", row.name||row.code||"Service");
+  o.value=row.id;
+  sel.appendChild(o);
+ });
+}
+function paintClientDirectory(){
+ var body=$("clientrows"), empty=$("clientempty");
+ if(!body)return;
+ body.textContent="";
+ if(clientDirectoryState==="missing"){
+  if($("clientdirmsg"))$("clientdirmsg").textContent="Client directory listing is not available on this backend yet.";
+  if(empty)empty.classList.add("hide");
+  return;
+ }
+ if(clientDirectoryState==="error"){
+  if($("clientdirmsg"))$("clientdirmsg").textContent="Could not load the client directory.";
+  return;
+ }
+ (clientDirectory||[]).forEach(function(client){
+  var tr=document.createElement("tr");
+  var actions=el("div", null, "client-row-actions");
+  var resend, suspend, reactivate, revoke, accessBtn;
+  var labels=hd.assignedServiceLabels(client, client.access||[], allServices||serviceRows);
+  var assigned=hd.assignedClientServices(client);
+  tr.appendChild(el("td", client.email||"-"));
+  tr.appendChild(el("td", client.display_name||"-"));
+  tr.appendChild(el("td", client.status||"-"));
+  tr.appendChild(el("td", labels.length?labels.join(", "):"-"));
+  tr.appendChild(el("td", hd.formatBrisbane(client.invited_at)));
+  tr.appendChild(el("td", hd.formatBrisbane(client.activated_at)));
+  tr.appendChild(el("td", hd.formatBrisbane(client.last_seen_at)));
+  if(canCatalog()&&client.id){
+   resend=el("button", "Resend invite", "btn sec");
+   resend.type="button";
+   resend.addEventListener("click", function(){resendClientInvite(client)});
+   actions.appendChild(resend);
+   if(client.status==="suspended"){
+    reactivate=el("button", "Reactivate", "btn sec");
+    reactivate.type="button";
+    reactivate.addEventListener("click", function(){setClientStatus(client, "active")});
+    actions.appendChild(reactivate);
+   }else{
+    suspend=el("button", "Suspend", "btn sec");
+    suspend.type="button";
+    suspend.addEventListener("click", function(){setClientStatus(client, "suspended")});
+    actions.appendChild(suspend);
+    revoke=el("button", "Revoke", "btn danger");
+    revoke.type="button";
+    revoke.addEventListener("click", function(){setClientStatus(client, "suspended")});
+    actions.appendChild(revoke);
+   }
+   assigned.forEach(function(item){
+    var serviceId=item&&item.service_id;
+    if(!serviceId)return;
+    accessBtn=el("button", "Toggle access", "btn sec");
+    accessBtn.type="button";
+    accessBtn.addEventListener("click", function(){toggleClientAccess(client, serviceId)});
+    actions.appendChild(accessBtn);
+   });
+  }
+  tr.appendChild(el("td")).appendChild(actions);
+  body.appendChild(tr);
+ });
+ if(empty)empty.classList.toggle("hide", (clientDirectory||[]).length>0);
+}
+async function loadClientDirectory(){
+ var r;
+ if(!canCatalog())return;
+ if(!(allServices||[]).length)await loadServiceChoices();
+ fillClientInviteServices();
+ r=await sb.rpc("staff_list_client_users", {});
+ if(r.error){
+  clientDirectory=[];
+  clientDirectoryState=hd.rpcMissing(r.error)?"missing":"error";
+  paintClientDirectory();
+  return;
+ }
+ clientDirectoryState="ready";
+ clientDirectory=r.data||[];
+ paintClientDirectory();
+}
+async function inviteDirectoryClient(){
+ var check, r, serviceId;
+ if(!canCatalog())return;
+ serviceId=$("clientinviteservice")&&$("clientinviteservice").value;
+ check=hd.validateClientInvite({
+  email:$("clientinviteemail")&&$("clientinviteemail").value,
+  displayName:$("clientinvitename")&&$("clientinvitename").value,
+  serviceId:serviceId
+ });
+ if(!check.ok){$("clientinvitemsg").textContent=check.errors[0]; return;}
+ r=await postStaffFunction(hd.staffInviteClientUrl(SB_URL), hd.staffInviteClientBody(check));
+ if(r.error){
+  $("clientinvitemsg").textContent=r.missing?"Client invite email is not available on this backend yet.":(r.error||"Could not invite that client.");
+  return;
+ }
+ $("clientinvitemsg").textContent=hd.inviteEmailResultMessage(r.data);
+ loadClientDirectory();
+}
+async function resendClientInvite(client){
+ var r;
+ if(!client||!client.email||!canCatalog())return;
+ r=await postStaffFunction(hd.staffInviteClientUrl(SB_URL), hd.staffInviteClientBody({ email: client.email, resendOnly: true }));
+ if(r.error){
+  $("clientdirmsg").textContent=r.missing?"Client invite email is not available on this backend yet.":(r.error||"Could not resend that invite.");
+  return;
+ }
+ $("clientdirmsg").textContent=hd.inviteEmailResultMessage(r.data);
+}
+async function setClientStatus(client, status){
+ var r;
+ if(!client||!client.id||!canCatalog())return;
+ if(!confirm((status==="suspended"?"Suspend":"Reactivate")+" portal access for "+(client.email||"this client")+"?"))return;
+ r=await sb.rpc("staff_set_client_status", hd.staffSetClientStatusArgs(client.id, status));
+ if(r.error){$("clientdirmsg").textContent=hd.rpcErrorMessage(r.error)||"Could not update that client."; return;}
+ $("clientdirmsg").textContent="Client status updated.";
+ loadClientDirectory();
+}
+async function toggleClientAccess(client, serviceId){
+ var r, revoked;
+ if(!client||!client.id||!serviceId||!canCatalog())return;
+ revoked=hd.assignedClientServices(client).some(function(item){return item&&item.service_id===serviceId;});
+ r=await sb.rpc("staff_set_client_access", hd.staffSetClientAccessArgs(client.id, serviceId, revoked));
+ if(r.error){$("clientdirmsg").textContent=hd.rpcErrorMessage(r.error)||"Could not update service access."; return;}
+ $("clientdirmsg").textContent=revoked?"Service access revoked.":"Service access restored.";
+ loadClientDirectory();
+}
+function bindBatch1(){
+ if($("journeysave"))$("journeysave").addEventListener("click", saveJourney);
+ if($("journeyeditclose"))$("journeyeditclose").addEventListener("click", closeJourneyEditor);
+ if($("shotclose"))$("shotclose").addEventListener("click", closeShotView);
+ if($("alertreload"))$("alertreload").addEventListener("click", loadAlerts);
+ if($("falertstatus"))$("falertstatus").addEventListener("change", loadAlerts);
+ if($("falertunack"))$("falertunack").addEventListener("change", loadAlerts);
+ if($("alertbulkack"))$("alertbulkack").addEventListener("click", function(){bulkAlertAction(false)});
+ if($("alertbulkdismiss"))$("alertbulkdismiss").addEventListener("click", function(){bulkAlertAction(true)});
+ if($("clientinvitebtn"))$("clientinvitebtn").addEventListener("click", inviteDirectoryClient);
+}
 bindPhase1();
+bindBatch1();
 bindMission();
 sb.auth.onAuthStateChange(function(ev){if(ev==="SIGNED_OUT"&&me){me=null}});
 boot().catch(function(){show("login")});

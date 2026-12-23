@@ -823,6 +823,18 @@
       if (args.p_monitoring_paused != null) target.monitoring_paused = args.p_monitoring_paused === true;
       if (args.p_clear_sentry_project_slug === true) target.sentry_project_slug = null;
       else if (slug) target.sentry_project_slug = slug;
+      if (args.p_live_url !== undefined) target.live_url = args.p_live_url;
+      if (args.p_staging_url !== undefined) target.staging_url = args.p_staging_url;
+      if (args.p_repo_url !== undefined) target.repo_url = args.p_repo_url;
+      if (args.p_dns_host !== undefined) target.dns_host = args.p_dns_host;
+      if (args.p_supabase_project_ref !== undefined) target.supabase_project_ref = args.p_supabase_project_ref;
+      if (args.p_notes !== undefined) target.notes = args.p_notes;
+      if (args.p_subscription_tier) target.subscription_tier = args.p_subscription_tier;
+      if (args.p_uptime_interval_seconds != null) target.uptime_interval_seconds = args.p_uptime_interval_seconds;
+      if (args.p_is_healthcare != null) target.is_healthcare = args.p_is_healthcare === true;
+      if (args.p_attachments_enabled != null) target.attachments_enabled = args.p_attachments_enabled === true;
+      if (args.p_degraded_ms_threshold != null) target.degraded_ms_threshold = args.p_degraded_ms_threshold;
+      if (args.p_down_ms_threshold != null) target.down_ms_threshold = args.p_down_ms_threshold;
       return result(target.id);
     }
     if (name === "staff_get_mission_control") {
@@ -873,9 +885,90 @@
     if (name === "staff_upsert_customer_journey") {
       if (!isOwner(m)) return forbidden();
       if (!m.journeysReady) return result(null, { message: "Could not find the function public.staff_upsert_customer_journey", code: "PGRST202" });
-      var journey = (m.journeys || []).filter(function (row) { return row.id === args.p_id; })[0];
-      if (journey && args.p_enabled != null) journey.enabled = args.p_enabled === true;
-      return result({ id: args.p_id, enabled: args.p_enabled === true });
+      m.journeys = m.journeys || [];
+      var journey = args.p_id ? (m.journeys || []).filter(function (row) { return row.id === args.p_id; })[0] : null;
+      if (!journey) {
+        journey = {
+          id: "j-new-" + String(m.journeys.length + 1),
+          service_id: args.p_service_id,
+          journey_key: args.p_journey_key,
+          name: args.p_name,
+          template: args.p_template,
+          target_url: args.p_target_url,
+          interval_minutes: args.p_interval_minutes || 360,
+          enabled: args.p_enabled === true,
+          last_status: null
+        };
+        m.journeys.push(journey);
+      } else {
+        if (args.p_enabled != null) journey.enabled = args.p_enabled === true;
+        if (args.p_name) journey.name = args.p_name;
+        if (args.p_journey_key) journey.journey_key = args.p_journey_key;
+        if (args.p_template) journey.template = args.p_template;
+        if (args.p_target_url) journey.target_url = args.p_target_url;
+        if (args.p_interval_minutes != null) journey.interval_minutes = args.p_interval_minutes;
+      }
+      return result({ id: journey.id, enabled: journey.enabled === true });
+    }
+    if (name === "staff_delete_customer_journey") {
+      if (!isOwner(m)) return forbidden();
+      if (!m.journeysReady) return result(null, { message: "Could not find the function public.staff_delete_customer_journey", code: "PGRST202" });
+      m.journeys = (m.journeys || []).filter(function (row) { return row.id !== args.p_journey_id; });
+      return result({ id: args.p_journey_id, deleted: true });
+    }
+    if (name === "staff_list_journey_runs") {
+      if (!m.journeysReady) return result(null, { message: "Could not find the function public.staff_list_journey_runs", code: "PGRST202" });
+      var runs = (m.journeyRuns || []).filter(function (row) { return row.journey_id === args.p_journey_id; });
+      var runLimit = Math.min(100, Math.max(1, parseInt(args.p_limit, 10) || 20));
+      return result(runs.slice(0, runLimit));
+    }
+    if (name === "staff_list_alerts") {
+      if (!m.alertsReady) return result(null, { message: "Could not find the function public.staff_list_alerts", code: "PGRST202" });
+      var alerts = (m.alerts || []).slice();
+      if (args.p_status) alerts = alerts.filter(function (row) { return row.status === args.p_status; });
+      if (args.p_unacknowledged_only) alerts = alerts.filter(function (row) { return !row.acknowledged_at; });
+      var alertLimit = Math.min(200, Math.max(1, parseInt(args.p_limit, 10) || 50));
+      return result(alerts.slice(0, alertLimit));
+    }
+    if (name === "staff_acknowledge_alert") {
+      if (currentRole(m) !== "owner" && currentRole(m) !== "agent") return forbidden();
+      var alertRow = (m.alerts || []).filter(function (row) { return row.id === args.p_alert_id; })[0];
+      if (alertRow) alertRow.acknowledged_at = alertRow.acknowledged_at || "2026-12-23T08:00:00.000Z";
+      return result({ id: args.p_alert_id, acknowledged: true });
+    }
+    if (name === "staff_bulk_acknowledge_alerts") {
+      if (currentRole(m) !== "owner" && currentRole(m) !== "agent") return forbidden();
+      (m.alerts || []).forEach(function (row) {
+        if ((args.p_alert_ids || []).indexOf(row.id) >= 0) {
+          row.acknowledged_at = row.acknowledged_at || "2026-12-23T08:00:00.000Z";
+          if (args.p_dismiss === true) row.dismissed = true;
+        }
+      });
+      if (args.p_dismiss === true) m.alerts = (m.alerts || []).filter(function (row) { return row.dismissed !== true; });
+      return result({ updated: (args.p_alert_ids || []).length, dismissed: args.p_dismiss === true });
+    }
+    if (name === "staff_list_client_users") {
+      if (!isOwner(m)) return forbidden();
+      if (!m.portalReady) return result(null, { message: "Could not find the function public.staff_list_client_users", code: "PGRST202" });
+      return result((m.clientUsers || []).map(function (client) {
+        var access = (m.clientAccess || []).filter(function (row) { return row.client_user_id === client.id && !row.revoked_at; });
+        var services = Array.isArray(client.services) ? client.services : access.map(function (row) {
+          var svc = (m.services || []).filter(function (item) { return item.id === row.service_id; })[0] || {};
+          return { service_id: row.service_id, code: svc.code || "", name: svc.name || "" };
+        });
+        return Object.assign({}, client, { services: services });
+      }));
+    }
+    if (name === "staff_set_client_status") {
+      if (!isOwner(m)) return forbidden();
+      if (!m.portalReady) return result(null, { message: "Could not find the function public.staff_set_client_status", code: "PGRST202" });
+      if (["invited", "active", "suspended"].indexOf(args.p_status) < 0) {
+        return result(null, { message: "invalid_status", code: "22023" });
+      }
+      (m.clientUsers || []).forEach(function (row) {
+        if (row.id === args.p_client_user_id) row.status = args.p_status;
+      });
+      return result({ id: args.p_client_user_id, status: args.p_status });
     }
     if (name === "staff_invite_client_user") {
       if (!isOwner(m)) return forbidden();

@@ -43,7 +43,7 @@ async function assertNoHorizontalOverflow(page) {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
-test("homepage shows v3 pricing, bundles and Live Now versus Phase 2 labels", async ({ page }) => {
+test("homepage shows v3 pricing, bundles and Live Now versus coming soon labels", async ({ page }) => {
   await openHome(page);
   await expect(page.getByText("From $79 per month (AUD ex. GST).")).toBeVisible();
   await expect(page.locator("#plan-essential")).toContainText("$79");
@@ -70,8 +70,12 @@ test("homepage shows v3 pricing, bundles and Live Now versus Phase 2 labels", as
   await expect(page.locator("#terms")).toContainText("Growth allows 1-month rollover, with your total balance capped at 90 minutes");
   await expect(page.locator("#terms")).toContainText("Enterprise allows 1-month rollover capped at 2x the monthly allowance (6 hours)");
   await expect(page.getByRole("heading", { name: "Live Now", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Rolling Out in Phase 2", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Coming soon", exact: true })).toBeVisible();
   await expect(page.locator("#why")).toContainText("These items are not live today");
+  await expect(page.locator("body")).not.toContainText("Phase 1");
+  await expect(page.locator("body")).not.toContainText("Phase 2");
+  await expect(page.locator("body")).not.toContainText("Phase 3");
+  await expect(page.getByRole("link", { name: "Client Portal" }).first()).toHaveAttribute("href", "/portal/");
   await expect(page.locator("#plan-essential")).toContainText("Independent Sydney backups are excluded");
   await expect(page.getByRole("heading", { name: "Contact us", exact: true })).toBeVisible();
   await expect(page.locator("#cform")).toBeVisible();
@@ -85,7 +89,8 @@ test("homepage keyboard skip link and primary CTAs reach pricing and health chec
   await page.getByRole("link", { name: "View Plans & Pricing" }).click();
   await expect(page.locator("#pricing")).toBeInViewport();
   await page.getByRole("link", { name: "Get Your Free Website Health Check" }).click();
-  await expect(page.locator("#health-check")).toBeInViewport();
+  await expect(page).toHaveURL(/\/health-check\/?$/);
+  await expect(page.getByRole("heading", { name: "Check your website health in 15 seconds", exact: true })).toBeVisible();
 });
 
 test("homepage stays usable at 390px mobile", async ({ page }) => {
