@@ -151,6 +151,78 @@ test("overview metrics accept the backend SQL keys p95_latency_ms and open_incid
   assert.equal(fallback.openIncidents, 0);
 });
 
+test("restore drill badge is verified only for a passed SHA-256 match", () => {
+  const passed = portal.restoreDrillView([{
+    id: "drill-pass",
+    status: "passed",
+    checksum_matched: true,
+    completed_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(passed.verified, true);
+  assert.equal(passed.kind, "verified");
+  assert.equal(passed.tone, "ok");
+  assert.equal(passed.label, "Last Verified Restore: " + portal.formatBrisbane("2026-12-22T00:10:00.000Z") + " (SHA-256 verified)");
+  assert.match(passed.label, /SHA-256 verified/);
+});
+
+test("restore drill badge reports a failed latest drill without a green verified state", () => {
+  const failed = portal.restoreDrillView([{
+    id: "drill-fail",
+    status: "failed",
+    checksum_matched: false,
+    completed_at: "2026-12-21T04:00:00.000Z"
+  }]);
+  assert.equal(failed.verified, false);
+  assert.equal(failed.kind, "failed");
+  assert.equal(failed.tone, "bad");
+  assert.equal(failed.label, "Last Restore Drill: Failed (" + portal.formatBrisbane("2026-12-21T04:00:00.000Z") + ")");
+  assert.equal(failed.label.includes("Last Verified Restore"), false);
+});
+
+test("restore drill badge stays unverified for skipped, pending, empty, and unavailable rows", () => {
+  const skipped = portal.restoreDrillView([{ id: "drill-skip", status: "skipped_unconfigured", checksum_matched: false }]);
+  const pending = portal.restoreDrillView([{ id: "drill-pending", status: "pending", checksum_matched: true }]);
+  const empty = portal.restoreDrillView([]);
+  const missing = portal.restoreDrillView(null, { unavailable: true });
+  [skipped, pending, empty, missing].forEach((view) => {
+    assert.equal(view.verified, false);
+    assert.equal(view.kind, "unverified");
+    assert.equal(view.tone, "neutral");
+    assert.equal(view.label, "Restore Drill: Not yet verified");
+    assert.equal(view.label.includes("Last Verified Restore"), false);
+  });
+});
+
+test("a passed restore drill without a SHA-256 match is not shown as verified", () => {
+  const view = portal.restoreDrillView([{
+    id: "drill-mismatch",
+    status: "passed",
+    checksum_matched: false,
+    completed_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(view.verified, false);
+  assert.equal(view.kind, "unverified");
+  assert.equal(view.label, "Restore Drill: Not yet verified");
+  assert.equal(view.label.includes("SHA-256 verified"), false);
+  const stringTrue = portal.restoreDrillView([{
+    id: "drill-string",
+    status: "passed",
+    checksum_matched: "true",
+    completed_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(stringTrue.verified, false);
+  assert.equal(stringTrue.label, "Restore Drill: Not yet verified");
+});
+
+test("restore drill view uses the latest row rather than an older verified drill", () => {
+  const view = portal.restoreDrillView([
+    { id: "old", status: "passed", checksum_matched: true, completed_at: "2026-12-20T00:00:00.000Z" },
+    { id: "new", status: "failed", checksum_matched: false, completed_at: "2026-12-22T00:00:00.000Z" }
+  ]);
+  assert.equal(view.kind, "failed");
+  assert.equal(view.verified, false);
+});
+
 test("list helpers keep only the fixed client columns", () => {
   const services = portal.serviceList([{ service_id: "svc-hlc", code: "HLC", name: "Health Lead Connect", score: 91, score_band: "healthy", notes: "secret" }]);
   assert.equal(services[0].name, "Health Lead Connect");

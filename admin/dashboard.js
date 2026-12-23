@@ -9,6 +9,7 @@ var missionModel=null,missionBrain=null,missionFilter="all",missionPoll=null,mis
 var missionView="brain",wallFilter="all",wallQuery="";
 var serviceRows=[],allServices=[],currentService=null,serviceTab="tickets",editingService=null,serviceEditorPreviousSlug="",svcFocus=null,workItems=[],editingWork=null,draftChecklist=[],releaseRows=[],editingRelease=null,releaseChecks=[],maintRows=[],editingMaint=null,maintChecks=[];
 var serviceHealthRows=[],serviceCheckTemplates=[],siteJourneys=[],siteJourneyState="idle",sitePortalState="idle",sitePortalClients=[],siteDrawerTab="health",siteFlowBusy=false;
+var siteRestoreView=hd.restoreDrillView([], {unavailable:true});
 var ticketOffset=0,ticketTotal=0,workOffset=0,workTotal=0,projectRows=[],editingProject=null,pendingProject=null,failedLoads={};
 function when(v){return hd.formatBrisbane(v)}
 function show(id){["loading","login","denied","app"].forEach(function(x){$(x).classList.toggle("hide",x!==id)})}
@@ -994,9 +995,30 @@ function setSiteDrawerTab(tab){
   if(btn)btn.setAttribute("aria-selected", key===name?"true":"false");
  });
 }
+async function loadDrawerRestore(row){
+ var res;
+ if(!row)return;
+ siteRestoreView=hd.restoreDrillView([], {unavailable:true});
+ paintDrawerBackups(row);
+ paintRestoreDrillBadge(row);
+ try{
+  res=await sb.from("backup_restore_drills").select("id,service_id,status,checksum_matched,completed_at,started_at,created_at").eq("service_id", row.id).order("created_at", {ascending:false}).limit(20);
+ }catch(e){
+  res={data:null, error:{message:"backup_restore_drills unavailable"}};
+ }
+ if(currentService!==row)return;
+ if(!res||res.error){
+  siteRestoreView=hd.restoreDrillView([], {unavailable:true});
+ }else{
+  siteRestoreView=hd.restoreDrillView(res.data||[], {unavailable:false});
+ }
+ paintDrawerBackups(row);
+ paintRestoreDrillBadge(row);
+}
 async function openService(row){
  currentService=row; serviceTab="tickets"; view="service";
  serviceHealthRows=[]; serviceCheckTemplates=[];
+ siteRestoreView=hd.restoreDrillView([], {unavailable:true});
  siteDrawerTab="health";
  markNav("services");
  reveal("v-services");
@@ -1014,6 +1036,7 @@ async function openService(row){
  loadServiceCheckTemplates(row);
  loadDrawerJourneys(row);
  loadDrawerPortal(row);
+ loadDrawerRestore(row);
  if(currentService!==row)return;
  loadServicePanels();
  loadServiceBilling(row);
@@ -1161,8 +1184,21 @@ function paintDrawerHealth(row){
  addMini(dl, "Provider", hd.siteProviderLabel(hd.siteProvider(row)));
  box.appendChild(dl);
 }
+function restoreBadgeClass(view){
+ return "badge restore-badge "+hd.restoreDrillBadgeClass(view);
+}
+function paintRestoreDrillBadge(row){
+ var badges=$("svcbadges"), pill;
+ if(!badges||!row)return;
+ pill=$("restore-drill-pill");
+ if(pill&&pill.parentNode)pill.parentNode.removeChild(pill);
+ badges.appendChild(document.createTextNode(" "));
+ pill=el("span", siteRestoreView.pill, restoreBadgeClass(siteRestoreView));
+ pill.id="restore-drill-pill";
+ badges.appendChild(pill);
+}
 function paintDrawerBackups(row){
- var box=$("dpanel-backups"), dl;
+ var box=$("dpanel-backups"), dl, badge;
  if(!box||!row)return;
  box.textContent="";
  box.appendChild(el("h3", "Backups"));
@@ -1172,6 +1208,10 @@ function paintDrawerBackups(row){
  addMini(dl, "Plan tier", hd.subscriptionTierLabel(row.subscription_tier)||"-");
  addMini(dl, "Healthcare", row.is_healthcare===true?"Yes":"No");
  box.appendChild(dl);
+ badge=el("p", siteRestoreView.label, restoreBadgeClass(siteRestoreView));
+ badge.id="restore-drill";
+ badge.setAttribute("role", "status");
+ box.appendChild(badge);
  box.appendChild(el("h3", "Security"));
  dl=document.createElement("dl"); dl.className="kv-mini";
  addMini(dl, "Sentry", hd.sentryPillText(row)||"Not linked");
@@ -1287,6 +1327,7 @@ function paintService(row){
  paintServiceBilling(row, null, false);
  paintExpiry(badges, "SSL", row.ssl_expires_at);
  paintExpiry(badges, "Domain", row.domain_expires_at);
+ paintRestoreDrillBadge(row);
  paintScoreHero(row);
  paintFlowControls(row);
  paintDrawerPanels(row);
@@ -1332,6 +1373,7 @@ async function refreshSiteDrawer(row){
  await loadHealthHistory(row);
  await loadDrawerJourneys(row);
  await loadDrawerPortal(row);
+ await loadDrawerRestore(row);
  siteFlowBusy=false;
  if(currentService===row){
   paintService(row);

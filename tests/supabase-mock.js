@@ -31,6 +31,13 @@
         rows = rows.filter(function (row) { return ticketVisible(m, row.ticket_id); });
       }
     }
+    else if (state.table === "backup_restore_drills") {
+      m.calls = m.calls || [];
+      m.calls.push({ table: state.table, op: state.op, filters: state.filters.slice(), order: state.order, limit: state.limit });
+      if (m.backupRestoreDrillsMissing) return result(null, { message: "Could not find the table public.backup_restore_drills", code: "42P01" });
+      if (m.failBackupRestoreDrills) return result(null, { message: "backup_restore_drills unavailable", code: "57014" });
+      rows = (m.backupRestoreDrills || []).slice();
+    }
     if (state.op !== "select") {
       m.calls = m.calls || [];
       m.calls.push({ table: state.table, op: state.op, payload: state.payload, filters: state.filters });

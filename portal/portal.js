@@ -14,6 +14,7 @@
   var services = [];
   var currentId = "";
   var shotUrl = "";
+  var restoreView = portal.restoreDrillView([], { unavailable: true });
 
   function el(tag, text, cls) {
     var node = document.createElement(tag);
@@ -148,6 +149,7 @@
     setText("uptime-banner", metrics.uptime === "-" ? "30-day uptime unavailable" : ("30-day uptime " + metrics.uptime));
 
     var backup = $("backup");
+    var restoreBadge;
     portal.clearNode(backup);
     if (!metrics.backup.included) {
       backup.appendChild(el("p", "Off-site backups are not included for this service."));
@@ -156,6 +158,10 @@
       backup.appendChild(el("p", "Storage region: " + metrics.backup.region));
       backup.appendChild(el("p", "Successful backups in 30 days: " + metrics.backup.success30d + " of " + metrics.backup.runs30d));
     }
+    restoreBadge = el("p", restoreView.label, "badge restore-badge restore-" + restoreView.tone);
+    restoreBadge.id = "restore-drill";
+    restoreBadge.setAttribute("role", "status");
+    backup.appendChild(restoreBadge);
 
     var security = $("security");
     portal.clearNode(security);
@@ -428,8 +434,24 @@
     else setText("caps-note", "");
   }
 
+  async function loadRestoreDrills(serviceId) {
+    var res;
+    try {
+      res = await sb.from("backup_restore_drills")
+        .select("id,service_id,status,checksum_matched,completed_at,started_at,created_at")
+        .eq("service_id", serviceId)
+        .order("created_at", { ascending: false })
+        .limit(20);
+    } catch (e) {
+      return { rows: [], unavailable: true };
+    }
+    if (!res || res.error) return { rows: [], unavailable: true };
+    return { rows: portal.asRows(res.data), unavailable: false };
+  }
+
   async function openService(serviceId) {
     currentId = serviceId || "";
+    restoreView = portal.restoreDrillView([], { unavailable: true });
     paintPortfolio();
     showError("apperr", "");
     $("detail").classList.add("hide");
@@ -448,6 +470,10 @@
     var data = overview.data || {};
     $("detail").classList.remove("hide");
     paintOverview(data);
+    var drills = await loadRestoreDrills(currentId);
+    if (currentId !== serviceId) return;
+    restoreView = portal.restoreDrillView(drills.rows, { unavailable: drills.unavailable });
+    paintMetrics(data);
     await loadBilling(currentId, data);
     var incidents = await sb.rpc("client_list_incidents", { p_service_id: currentId, p_limit: 20 });
     paintIncidents(incidents.error ? [] : portal.incidentList(incidents.data));

@@ -319,3 +319,61 @@ test("portal layout fits a 390px viewport without horizontal overflow", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoOverflow(page);
 });
+
+function restoreDrill(over) {
+  return Object.assign({
+    id: "drill-1",
+    service_id: HLC,
+    status: "passed",
+    checksum_matched: true,
+    completed_at: "2026-12-22T00:10:00.000Z",
+    started_at: "2026-12-22T00:00:00.000Z",
+    created_at: "2026-12-22T00:00:00.000Z"
+  }, over || {});
+}
+
+test("portal backups card shows a SHA-256 verified restore badge", async ({ page }) => {
+  await openPortal(page, { backupRestoreDrills: [restoreDrill()] });
+  await expect(page.locator("#backup")).toContainText("Last successful off-site backup:");
+  await expect(page.locator("#restore-drill")).toHaveText(/Last Verified Restore: .+ \(SHA-256 verified\)/);
+  await expect(page.locator("#restore-drill")).toHaveClass(/restore-ok/);
+});
+
+test("portal backups card shows a failed restore drill without a verified badge", async ({ page }) => {
+  await openPortal(page, { backupRestoreDrills: [restoreDrill({ status: "failed", checksum_matched: false })] });
+  await expect(page.locator("#restore-drill")).toHaveText(/Last Restore Drill: Failed \(.+\)/);
+  await expect(page.locator("#restore-drill")).toHaveClass(/restore-bad/);
+  await expect(page.locator("#backup")).not.toContainText("Last Verified Restore");
+  await expect(page.locator("#backup")).not.toContainText("SHA-256 verified");
+});
+
+test("portal backups card stays unverified for skipped drills, empty tables, and a missing table", async ({ page }) => {
+  await openPortal(page, { backupRestoreDrills: [restoreDrill({ status: "skipped_unconfigured", checksum_matched: false })] });
+  await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
+  await expect(page.locator("#restore-drill")).toHaveClass(/restore-neutral/);
+  await expect(page.locator("#backup")).not.toContainText("Last Verified Restore");
+
+  await page.goto("about:blank");
+  await openPortal(page, { backupRestoreDrills: [] });
+  await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
+
+  await page.goto("about:blank");
+  await openPortal(page, { backupRestoreDrillsMissing: true });
+  await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
+  await expect(page.locator("#backup")).not.toContainText("SHA-256 verified");
+});
+
+test("portal does not treat a passed drill with checksum_matched false as verified", async ({ page }) => {
+  await openPortal(page, { backupRestoreDrills: [restoreDrill({ status: "passed", checksum_matched: false })] });
+  await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
+  await expect(page.locator("#backup")).not.toContainText("Last Verified Restore");
+  await expect(page.locator("#backup")).not.toContainText("SHA-256 verified");
+});
+
+test("portal restore badge wraps cleanly at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPortal(page, { backupRestoreDrills: [restoreDrill()] });
+  await expect(page.locator("#restore-drill")).toBeVisible();
+  await expect(page.locator("#restore-drill")).toContainText("SHA-256 verified");
+  await expectNoOverflow(page);
+});
