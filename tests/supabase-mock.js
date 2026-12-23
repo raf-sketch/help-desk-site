@@ -1017,7 +1017,7 @@
       if (!m.portalSession || m.portalSession.client !== true) return result(null, { message: "forbidden", code: "42501" });
       return result(m.clientServices || []);
     }
-    if (name === "client_service_overview" || name === "client_list_incidents" || name === "client_list_journeys" || name === "client_uptime_series" || name === "client_list_monthly_reports") {
+    if (name === "client_service_overview" || name === "client_list_incidents" || name === "client_list_journeys" || name === "client_uptime_series" || name === "client_list_monthly_reports" || name === "client_list_tickets") {
       if (!m.portalSession || m.portalSession.client !== true) return result(null, { message: "forbidden", code: "42501" });
       var allowed = (m.clientServices || []).some(function (row) { return row.service_id === args.p_service_id; });
       if (!allowed) return result(null, { message: "not_found", code: "P0002" });
@@ -1029,7 +1029,170 @@
       if (name === "client_list_incidents") return result(((m.clientIncidents || {})[args.p_service_id] || []).slice(0, Math.min(100, args.p_limit || 20)));
       if (name === "client_list_journeys") return result((m.clientJourneys || {})[args.p_service_id] || []);
       if (name === "client_uptime_series") return result((m.clientUptime || {})[args.p_service_id] || []);
+      if (name === "client_list_tickets") return result(((m.clientTickets || {})[args.p_service_id] || []).slice(0, Math.min(100, args.p_limit || 50)));
       return result((m.clientReports || {})[args.p_service_id] || []);
+    }
+    if (name === "client_ticket_detail") {
+      if (!m.portalSession || m.portalSession.client !== true) return result(null, { message: "forbidden", code: "42501" });
+      var detail = (m.clientTicketDetails || {})[args.p_ticket_id];
+      if (!detail) return result(null, { message: "not_found", code: "P0002" });
+      return result(detail);
+    }
+    if (name === "client_reply_ticket") {
+      if (!m.portalSession || m.portalSession.client !== true) return result(null, { message: "forbidden", code: "42501" });
+      var thread = (m.clientTicketDetails || {})[args.p_ticket_id];
+      if (!thread) return result(null, { message: "not_found", code: "P0002" });
+      thread.messages = thread.messages || [];
+      thread.messages.push({
+        id: "msg-client-" + String(thread.messages.length + 1),
+        body: args.p_body,
+        direction: "inbound",
+        author_name: "Pilot Client",
+        created_at: "2026-12-23T04:00:00.000Z"
+      });
+      return result({ ok: true });
+    }
+    if (name === "staff_list_monthly_reports") {
+      var reports = (m.monthlyReports || []).slice();
+      if (args.p_service_id) reports = reports.filter(function (row) { return row.service_id === args.p_service_id; });
+      return result(reports.slice(0, args.p_limit || 50));
+    }
+    if (name === "staff_update_monthly_report_notes") {
+      if (currentRole(m) === "viewer") return forbidden();
+      (m.monthlyReports || []).forEach(function (row) {
+        if (row.id === args.p_report_id) row.staff_summary_notes = args.p_notes;
+      });
+      return result({ ok: true });
+    }
+    if (name === "staff_release_monthly_report") {
+      if (!isOwner(m)) return forbidden();
+      (m.monthlyReports || []).forEach(function (row) {
+        if (row.id === args.p_report_id) row.client_visible = args.p_visible === true;
+      });
+      return result({ id: args.p_report_id, client_visible: args.p_visible === true });
+    }
+    if (name === "staff_list_domain_checks") {
+      var checks = (m.domainChecks || []).slice();
+      if (args.p_service_id) checks = checks.filter(function (row) { return row.service_id === args.p_service_id; });
+      return result(checks.slice(0, args.p_limit || 50));
+    }
+    if (name === "staff_list_broken_link_runs") {
+      var links = (m.brokenLinkRuns || []).slice();
+      if (args.p_service_id) links = links.filter(function (row) { return row.service_id === args.p_service_id; });
+      return result(links.slice(0, args.p_limit || 20));
+    }
+    if (name === "staff_list_performance_runs") {
+      var perf = (m.performanceRuns || []).slice();
+      if (args.p_service_id) perf = perf.filter(function (row) { return row.service_id === args.p_service_id; });
+      return result(perf.slice(0, args.p_limit || 20));
+    }
+    if (name === "staff_list_sites_and_tenants") {
+      return result(m.sitesAndTenants || { tenants: m.tenants || [], sites: m.siteRows || [] });
+    }
+    if (name === "staff_upsert_tenant") {
+      if (currentRole(m) === "viewer") return forbidden();
+      m.sitesAndTenants = m.sitesAndTenants || { tenants: [], sites: [] };
+      m.sitesAndTenants.tenants = m.sitesAndTenants.tenants || [];
+      var tenantId = args.p_id || ("tenant-" + String(m.sitesAndTenants.tenants.length + 1));
+      var foundTenant = false;
+      m.sitesAndTenants.tenants.forEach(function (row) {
+        if (row.id === tenantId) {
+          row.name = args.p_name;
+          row.slug = args.p_slug;
+          row.status = args.p_status;
+          foundTenant = true;
+        }
+      });
+      if (!foundTenant) m.sitesAndTenants.tenants.push({ id: tenantId, name: args.p_name, slug: args.p_slug, status: args.p_status });
+      return result({ id: tenantId });
+    }
+    if (name === "staff_upsert_site") {
+      if (currentRole(m) === "viewer") return forbidden();
+      m.sitesAndTenants = m.sitesAndTenants || { tenants: [], sites: [] };
+      m.sitesAndTenants.sites = m.sitesAndTenants.sites || [];
+      var siteId = args.p_id || ("site-" + String(m.sitesAndTenants.sites.length + 1));
+      var foundSite = false;
+      m.sitesAndTenants.sites.forEach(function (row) {
+        if (row.id === siteId) {
+          row.tenant_id = args.p_tenant_id;
+          row.code = args.p_code;
+          row.name = args.p_name;
+          row.owner_bot = args.p_owner_bot;
+          row.aliases = args.p_aliases;
+          row.notify_emails = args.p_notify_emails;
+          row.is_healthcare = args.p_is_healthcare;
+          row.attachments_enabled = args.p_attachments_enabled;
+          row.matchable = args.p_matchable;
+          foundSite = true;
+        }
+      });
+      if (!foundSite) {
+        m.sitesAndTenants.sites.push({
+          id: siteId,
+          tenant_id: args.p_tenant_id,
+          code: args.p_code,
+          name: args.p_name,
+          owner_bot: args.p_owner_bot,
+          aliases: args.p_aliases,
+          notify_emails: args.p_notify_emails,
+          is_healthcare: args.p_is_healthcare,
+          attachments_enabled: args.p_attachments_enabled,
+          matchable: args.p_matchable
+        });
+      }
+      return result({ id: siteId });
+    }
+    if (name === "staff_create_ticket") {
+      if (currentRole(m) === "viewer") return forbidden();
+      m.tickets = m.tickets || [];
+      var createdTicket = {
+        id: "t-new-" + String(m.tickets.length + 1),
+        number: "HD-NEW-001",
+        site_id: args.p_site_id,
+        site_name: "Aliquot",
+        site_tag: "ALIQUOT",
+        type: args.p_type,
+        status: "new",
+        subject: args.p_subject,
+        body: args.p_body,
+        requester_name: args.p_requester_name,
+        requester_email: args.p_requester_email,
+        priority: args.p_priority,
+        assigned_to: args.p_assigned_to,
+        created_at: "2026-12-23T04:10:00.000Z",
+        updated_at: "2026-12-23T04:10:00.000Z",
+        health_flag: false,
+        redaction_flags: []
+      };
+      m.tickets.unshift(createdTicket);
+      return result(createdTicket);
+    }
+    if (name === "staff_list_internal_notes") {
+      return result(((m.internalNotes || {})[args.p_ticket_id] || []).slice());
+    }
+    if (name === "staff_add_internal_note") {
+      if (currentRole(m) === "viewer") return forbidden();
+      m.internalNotes = m.internalNotes || {};
+      m.internalNotes[args.p_ticket_id] = m.internalNotes[args.p_ticket_id] || [];
+      m.internalNotes[args.p_ticket_id].push({
+        id: "note-" + String(m.internalNotes[args.p_ticket_id].length + 1),
+        body: args.p_body,
+        author_email: m.email,
+        created_at: "2026-12-23T04:12:00.000Z"
+      });
+      return result({ ok: true });
+    }
+    if (name === "staff_set_ticket_priority") {
+      if (currentRole(m) === "viewer") return forbidden();
+      (m.tickets || []).forEach(function (row) {
+        if (row.id === args.p_ticket_id) row.priority = args.p_priority;
+      });
+      return result({ ok: true, priority: args.p_priority });
+    }
+    if (name === "staff_merge_tickets") {
+      if (currentRole(m) === "viewer") return forbidden();
+      m.tickets = (m.tickets || []).filter(function (row) { return row.id !== args.p_source_ticket_id; });
+      return result({ ok: true, target_ticket_id: args.p_target_ticket_id });
     }
     return result(null, { message: "unknown rpc" });
   }

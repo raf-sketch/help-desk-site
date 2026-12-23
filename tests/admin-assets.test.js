@@ -26,10 +26,14 @@ test("admin scripts and stylesheets use content-hash cache busting and matching 
     ["assets/vendor/supabase-js-2.120.1.min.js", "/assets/vendor/supabase-js-2.120.1.min.js"],
     ["admin/frame-guard.js", "frame-guard.js"],
     ["admin/dashboard-helpers.js", "dashboard-helpers.js"],
+    ["admin/batch2-helpers.js", "batch2-helpers.js"],
     ["admin/mission-graph.js", "mission-graph.js"],
     ["admin/mission-canvas.js", "mission-canvas.js"],
     ["admin/mission-wallboard.js", "mission-wallboard.js"],
     ["admin/mission-flow.js", "mission-flow.js"],
+    ["admin/batch2-reports.js", "batch2-reports.js"],
+    ["admin/batch2-checks.js", "batch2-checks.js"],
+    ["admin/batch2-ticketing.js", "batch2-ticketing.js"],
     ["admin/dashboard.js", "dashboard.js"],
     ["assets/billing-entitlements.js", "/assets/billing-entitlements.js"],
     ["assets/sentry-config.js", "/assets/sentry-config.js"],
@@ -62,6 +66,7 @@ test("portal scripts and stylesheets use content-hash cache busting and a strict
   [
     ["portal/portal.css", "portal.css"],
     ["portal/portal-helpers.js", "portal-helpers.js"],
+    ["portal/portal-tickets.js", "portal-tickets.js"],
     ["portal/portal.js", "portal.js"],
     ["assets/vendor/supabase-js-2.120.1.min.js", "/assets/vendor/supabase-js-2.120.1.min.js"],
     ["assets/billing-entitlements.js", "/assets/billing-entitlements.js"]

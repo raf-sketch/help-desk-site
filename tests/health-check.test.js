@@ -272,6 +272,7 @@ test("health check page uses strict CSP, Turnstile origins, no inline scripts, H
   assert.match(homeJs, /0x4AAAAAAFZpcIJ9aiQbkdvD/);
   assert.match(html, new RegExp("health-check\\.css\\?v=" + hash10("health-check/health-check.css")));
   assert.match(html, new RegExp("health-check-pdf\\.js\\?v=" + hash10("health-check/health-check-pdf.js")));
+  assert.match(html, new RegExp("health-check-lead\\.js\\?v=" + hash10("health-check/health-check-lead.js")));
   assert.match(html, new RegExp("health-check\\.js\\?v=" + hash10("health-check/health-check.js")));
   assert.match(html, new RegExp("/assets/arke\\.css\\?v=" + hash10("assets/arke.css")));
   assert.match(html, /id="hc-booking"/);
@@ -280,7 +281,7 @@ test("health check page uses strict CSP, Turnstile origins, no inline scripts, H
 });
 
 test("health check sources avoid unsafe HTML sinks and keep the consultation intake path", () => {
-  const files = ["health-check/index.html", "health-check/health-check.js", "health-check/health-check-pdf.js", "health-check/health-check.css"];
+  const files = ["health-check/index.html", "health-check/health-check.js", "health-check/health-check-pdf.js", "health-check/health-check-lead.js", "health-check/health-check.css"];
   files.forEach((rel) => {
     const text = read(rel);
     assert.equal(/\binnerHTML\b|\bouterHTML\b|insertAdjacentHTML|document\.write|\beval\(|javascript:/i.test(text), false, rel);
@@ -301,6 +302,7 @@ test("health check sources avoid unsafe HTML sinks and keep the consultation int
   assert.equal(/cdn\.|calendly|cal\.com|unpkg|jsdelivr/i.test(js + pdfJs), false);
   assert.equal(/[—–]/.test(js), false);
   assert.equal(/[—–]/.test(pdfJs), false);
+  assert.equal(/[—–]/.test(read("health-check/health-check-lead.js")), false);
   assert.equal(/[—–]/.test(read("health-check/index.html")), false);
   assert.equal(hc.CONSULT_HREF, "/#contact");
   assert.equal(hc.API_URL, "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/public-website-health-check");
@@ -359,6 +361,7 @@ test("package scripts keep portal tests and include the health check files", () 
   assert.match(pkg.scripts.test, /tests\/portal-helpers\.test\.js/);
   assert.match(pkg.scripts.test, /tests\/portal-assets\.test\.js/);
   assert.match(pkg.scripts.test, /tests\/health-check\.test\.js/);
+  assert.match(pkg.scripts.test, /tests\/batch2-helpers\.test\.js/);
   const config = read("playwright.config.js");
   assert.match(config, /portal\.spec\.js/);
   assert.match(config, /health-check\.spec\.js/);

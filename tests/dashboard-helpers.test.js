@@ -972,9 +972,9 @@ test("default tab, allowed tabs and fallbacks follow the staff role", () => {
   assert.equal(hd.defaultDashboardTab("owner"), "mission");
   assert.equal(hd.defaultDashboardTab("agent"), "jobs");
   assert.equal(hd.defaultDashboardTab("viewer"), "jobs");
-  assert.deepEqual(hd.allowedDashboardTabs("owner"), ["mission", "jobs", "tickets", "work", "services", "alerts", "clients", "projects", "releases", "chats", "approvals", "with_bot", "workload", "staff"]);
-  assert.deepEqual(hd.allowedDashboardTabs("agent"), ["jobs", "tickets", "work", "services", "alerts", "projects", "releases", "chats"]);
-  assert.deepEqual(hd.allowedDashboardTabs("viewer"), ["jobs", "tickets", "work", "services", "projects", "releases", "chats"]);
+  assert.deepEqual(hd.allowedDashboardTabs("owner"), ["mission", "jobs", "tickets", "work", "services", "reports", "checks", "sites_tenants", "alerts", "clients", "projects", "releases", "chats", "approvals", "with_bot", "workload", "staff"]);
+  assert.deepEqual(hd.allowedDashboardTabs("agent"), ["jobs", "tickets", "work", "services", "reports", "checks", "sites_tenants", "alerts", "projects", "releases", "chats"]);
+  assert.deepEqual(hd.allowedDashboardTabs("viewer"), ["jobs", "tickets", "work", "services", "reports", "checks", "sites_tenants", "projects", "releases", "chats"]);
   assert.deepEqual(hd.hiddenDashboardTabs("owner"), []);
   assert.deepEqual(hd.hiddenDashboardTabs("agent"), ["mission", "clients", "workload", "approvals", "with_bot", "staff"]);
   assert.deepEqual(hd.hiddenDashboardTabs("viewer"), ["mission", "clients", "workload", "approvals", "with_bot", "staff", "alerts"]);

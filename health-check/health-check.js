@@ -442,6 +442,7 @@
       setHidden(booking, true);
       if (bookingContextNode) bookingContextNode.textContent = "";
       if (bookingLink) bookingLink.setAttribute("href", CONSULT_HREF);
+      if (typeof window !== "undefined" && window.ArkeHealthCheckLead) window.ArkeHealthCheckLead.showCard(doc, false);
     }
 
     function showBooking(view) {
@@ -475,6 +476,11 @@
     }
 
     initTurnstile();
+    if (typeof window !== "undefined" && window.ArkeHealthCheckLead) {
+      window.ArkeHealthCheckLead.bindCard(doc, function () {
+        return lastView ? { url: lastView.url, score: lastView.overall && lastView.overall.score } : {};
+      });
+    }
 
     function showFieldError(message) {
       fieldError.textContent = message || "";
@@ -566,6 +572,7 @@
 
       results.hidden = false;
       showBooking(view);
+      if (typeof window !== "undefined" && window.ArkeHealthCheckLead) window.ArkeHealthCheckLead.showCard(doc, true);
       if (live) live.textContent = view.overall.summary;
       title.focus();
     }
