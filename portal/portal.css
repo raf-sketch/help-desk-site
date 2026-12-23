@@ -241,6 +241,17 @@ main { padding: 1rem 0 2.5rem; }
 .st-degraded, .st-untested { background: var(--warn-bg); color: var(--warn); }
 .st-failing { background: var(--bad-bg); color: var(--bad); }
 .st-not_included { background: #F3F4F6; color: #374151; }
+.restore-badge {
+  display: inline-flex;
+  max-width: 100%;
+  margin: .55rem 0 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.restore-ok { background: var(--ok-bg); color: var(--ok); }
+.restore-bad { background: var(--bad-bg); color: var(--bad); }
+.restore-neutral { background: #F3F4F6; color: #374151; }
 .uptime-cadence-wrap { margin: .35rem 0 0; }
 .badge.cadence-enterprise { background: #EEEBFF; color: #312E81; }
 .badge.cadence-standard { background: #F3F4F6; color: #374151; }

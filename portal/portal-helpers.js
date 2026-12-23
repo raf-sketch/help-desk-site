@@ -482,6 +482,68 @@
     };
   }
 
+  function restoreDrillAt(row) {
+    var src = asObject(row);
+    return src.drilled_at || src.created_at || null;
+  }
+
+  function restoreDrillTime(row) {
+    var at = restoreDrillAt(row);
+    var ms = at ? new Date(at).getTime() : NaN;
+    return isNaN(ms) ? -Infinity : ms;
+  }
+
+  function latestRestoreDrill(rows) {
+    var best = null;
+    var bestAt = -Infinity;
+    asRows(rows).forEach(function (row) {
+      var at;
+      if (!row || typeof row !== "object") return;
+      at = restoreDrillTime(row);
+      if (!best || at > bestAt || (at === bestAt && String(row.id || "") > String(best.id || ""))) {
+        best = row;
+        bestAt = at;
+      }
+    });
+    return best;
+  }
+
+  function restoreDrillView(rows, options) {
+    var opts = asObject(options);
+    var latest = opts.unavailable === true ? null : latestRestoreDrill(rows);
+    var status = latest ? String(latest.status || "").trim().toLowerCase() : "";
+    var checksumOk = !!(latest && latest.checksum_matched === true);
+    var at = latest ? restoreDrillAt(latest) : null;
+    var dateLabel = at ? formatBrisbane(at) : "";
+    var view = {
+      kind: "unverified",
+      tone: "neutral",
+      verified: false,
+      label: "Restore Drill: Not yet verified",
+      pill: "Restore unverified",
+      at: at,
+      status: status,
+      checksumMatched: checksumOk
+    };
+    if (opts.unavailable === true || !latest) return view;
+    if (status === "passed" && checksumOk) {
+      view.kind = "verified";
+      view.tone = "ok";
+      view.verified = true;
+      view.label = "Last Verified Restore: " + (dateLabel || "-") + " (SHA-256 verified)";
+      view.pill = "Restore verified";
+      return view;
+    }
+    if (status === "failed") {
+      view.kind = "failed";
+      view.tone = "bad";
+      view.label = "Last Restore Drill: Failed (" + (dateLabel || "-") + ")";
+      view.pill = "Restore failed";
+      return view;
+    }
+    return view;
+  }
+
   var UPTIME_INTERVAL_DEFAULT = 300;
   var UPTIME_INTERVAL_ENTERPRISE = 60;
 
@@ -576,6 +638,9 @@
     uptimeSeries: uptimeSeries,
     securityRows: securityRows,
     backupView: backupView,
+    restoreDrillAt: restoreDrillAt,
+    latestRestoreDrill: latestRestoreDrill,
+    restoreDrillView: restoreDrillView,
     overviewMetrics: overviewMetrics,
     uptimeIntervalSeconds: uptimeIntervalSeconds,
     uptimeCadence: uptimeCadence,

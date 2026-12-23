@@ -4036,6 +4036,79 @@ test.describe("sites and flows at 390px and 1440px", () => {
   });
 });
 
+function restoreDrill(over) {
+  return Object.assign({
+    id: "drill-1",
+    service_id: "svc-help",
+    status: "passed",
+    checksum_matched: true,
+    drilled_at: "2026-12-22T00:10:00.000Z",
+    created_at: "2026-12-22T00:00:00.000Z"
+  }, over || {});
+}
+
+async function openSiteBackups(page, over) {
+  await openDashboard(page, Object.assign({ services: sitesFlowsServices() }, over || {}), "/admin/?tab=services", true, { home: true });
+  await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
+  await page.locator("#dtab-backups").click();
+}
+
+async function expectRestoreDrillQuery(page) {
+  const calls = await page.evaluate(() => (window.__hdMock.calls || []).filter((call) => call.table === "backup_restore_drills"));
+  expect(calls.length).toBeGreaterThan(0);
+  expect(calls[0].select).toBe("id,service_id,status,checksum_matched,drilled_at,created_at");
+  expect(calls[0].order).toEqual({ key: "drilled_at", asc: false });
+}
+
+test("admin backups drawer shows a SHA-256 verified restore badge", async ({ page }) => {
+  await openSiteBackups(page, { backupRestoreDrills: [restoreDrill()] });
+  await expect(page.locator("#dpanel-backups")).toContainText("Last backup");
+  await expect(page.locator("#restore-drill")).toHaveText(/Last Verified Restore: .+ \(SHA-256 verified\)/);
+  await expect(page.locator("#restore-drill-pill")).toHaveText("Restore verified");
+  await expect(page.locator("#svcgroups")).not.toContainText("Last Verified Restore");
+  await expectRestoreDrillQuery(page);
+});
+
+test("admin backups drawer shows a failed restore drill without a verified badge", async ({ page }) => {
+  await openSiteBackups(page, { backupRestoreDrills: [restoreDrill({ status: "failed", checksum_matched: false })] });
+  await expect(page.locator("#restore-drill")).toHaveText(/Last Restore Drill: Failed \(.+\)/);
+  await expect(page.locator("#restore-drill-pill")).toHaveText("Restore failed");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("Last Verified Restore");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("SHA-256 verified");
+});
+
+test("admin backups drawer stays unverified for skipped drills, empty tables, and a missing table", async ({ page }) => {
+  await openSiteBackups(page, { backupRestoreDrills: [restoreDrill({ status: "skipped_unconfigured", checksum_matched: false })] });
+  await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
+  await expect(page.locator("#restore-drill-pill")).toHaveText("Restore unverified");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("Last Verified Restore");
+
+  await page.goto("about:blank");
+  await openSiteBackups(page, { backupRestoreDrills: [] });
+  await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
+
+  await page.goto("about:blank");
+  await openSiteBackups(page, { backupRestoreDrillsMissing: true });
+  await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("SHA-256 verified");
+});
+
+test("admin does not treat a passed drill with checksum_matched false as verified", async ({ page }) => {
+  await openSiteBackups(page, { backupRestoreDrills: [restoreDrill({ status: "passed", checksum_matched: false })] });
+  await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
+  await expect(page.locator("#restore-drill-pill")).toHaveText("Restore unverified");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("Last Verified Restore");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("SHA-256 verified");
+});
+
+test("admin restore badge fits a 390px drawer without overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSiteBackups(page, { backupRestoreDrills: [restoreDrill()] });
+  await expect(page.locator("#restore-drill")).toBeVisible();
+  await expect(page.locator("#restore-drill")).toContainText("SHA-256 verified");
+  await expectNoOverflow(page);
+});
+
 function cadenceServices() {
   return sitesFlowsServices().map((row) => {
     if (row.id === "svc-help") {

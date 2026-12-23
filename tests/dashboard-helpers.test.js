@@ -1365,6 +1365,81 @@ test("sites and flows status, provider, filters, score and attention queue", () 
   assert.deepEqual(hd.resumeMonitoringPlan(monitorPaused), { monitoringPaused: false, restorePackage: null });
 });
 
+test("restore drill badge is verified only for a passed SHA-256 match", () => {
+  const passed = hd.restoreDrillView([{
+    id: "drill-pass",
+    status: "passed",
+    checksum_matched: true,
+    drilled_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(passed.verified, true);
+  assert.equal(passed.kind, "verified");
+  assert.equal(passed.tone, "ok");
+  assert.equal(passed.label, "Last Verified Restore: " + hd.formatBrisbane("2026-12-22T00:10:00.000Z") + " (SHA-256 verified)");
+  assert.equal(passed.pill, "Restore verified");
+  assert.equal(hd.restoreDrillBadgeClass(passed), "b-verified");
+  assert.equal(hd.restoreDrillAt({ drilled_at: "2026-12-22T00:10:00.000Z", created_at: "2026-12-21T00:00:00.000Z" }), "2026-12-22T00:10:00.000Z");
+  assert.equal(hd.restoreDrillAt({ created_at: "2026-12-21T00:00:00.000Z" }), "2026-12-21T00:00:00.000Z");
+});
+
+test("restore drill badge reports a failed latest drill without a green verified state", () => {
+  const failed = hd.restoreDrillView([{
+    id: "drill-fail",
+    status: "failed",
+    checksum_matched: false,
+    drilled_at: "2026-12-21T04:00:00.000Z"
+  }]);
+  assert.equal(failed.verified, false);
+  assert.equal(failed.kind, "failed");
+  assert.equal(failed.label, "Last Restore Drill: Failed (" + hd.formatBrisbane("2026-12-21T04:00:00.000Z") + ")");
+  assert.equal(failed.pill, "Restore failed");
+  assert.equal(hd.restoreDrillBadgeClass(failed), "b-failed");
+  assert.equal(failed.label.includes("Last Verified Restore"), false);
+});
+
+test("restore drill badge stays unverified for skipped, pending, empty, and unavailable rows", () => {
+  const skipped = hd.restoreDrillView([{ id: "drill-skip", status: "skipped_unconfigured", checksum_matched: false }]);
+  const pending = hd.restoreDrillView([{ id: "drill-pending", status: "pending", checksum_matched: true }]);
+  const empty = hd.restoreDrillView([]);
+  const missing = hd.restoreDrillView(null, { unavailable: true });
+  [skipped, pending, empty, missing].forEach((view) => {
+    assert.equal(view.verified, false);
+    assert.equal(view.kind, "unverified");
+    assert.equal(view.label, "Restore Drill: Not yet verified");
+    assert.equal(view.pill, "Restore unverified");
+    assert.equal(hd.restoreDrillBadgeClass(view), "b-unknown");
+  });
+});
+
+test("a passed restore drill without a SHA-256 match is not shown as verified", () => {
+  const view = hd.restoreDrillView([{
+    id: "drill-mismatch",
+    status: "passed",
+    checksum_matched: false,
+    drilled_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(view.verified, false);
+  assert.equal(view.kind, "unverified");
+  assert.equal(view.label, "Restore Drill: Not yet verified");
+  assert.equal(view.label.includes("SHA-256 verified"), false);
+  const stringTrue = hd.restoreDrillView([{
+    id: "drill-string",
+    status: "passed",
+    checksum_matched: "true",
+    drilled_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(stringTrue.verified, false);
+});
+
+test("restore drill view uses the latest row rather than an older verified drill", () => {
+  const view = hd.restoreDrillView([
+    { id: "old", status: "passed", checksum_matched: true, drilled_at: "2026-12-20T00:00:00.000Z" },
+    { id: "new", status: "failed", checksum_matched: false, drilled_at: "2026-12-22T00:00:00.000Z" }
+  ]);
+  assert.equal(view.kind, "failed");
+  assert.equal(view.verified, false);
+});
+
 test("uptime cadence badges and check schedule follow 60s enterprise or 300s default", () => {
   assert.equal(hd.uptimeIntervalSeconds({ uptime_interval_seconds: 60 }), 60);
   assert.equal(hd.uptimeIntervalSeconds({ uptime_interval_seconds: "60" }), 60);

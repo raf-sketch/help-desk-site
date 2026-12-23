@@ -31,6 +31,13 @@
         rows = rows.filter(function (row) { return ticketVisible(m, row.ticket_id); });
       }
     }
+    else if (state.table === "backup_restore_drills") {
+      m.calls = m.calls || [];
+      m.calls.push({ table: state.table, op: state.op, select: state.select, filters: state.filters.slice(), order: state.order, limit: state.limit });
+      if (m.backupRestoreDrillsMissing) return result(null, { message: "Could not find the table public.backup_restore_drills", code: "42P01" });
+      if (m.failBackupRestoreDrills) return result(null, { message: "backup_restore_drills unavailable", code: "57014" });
+      rows = (m.backupRestoreDrills || []).slice();
+    }
     if (state.op !== "select") {
       m.calls = m.calls || [];
       m.calls.push({ table: state.table, op: state.op, payload: state.payload, filters: state.filters });
@@ -56,9 +63,9 @@
   }
 
   function builder(table) {
-    var state = { table: table, filters: [], op: "select", order: null, limit: null, single: false, payload: null };
+    var state = { table: table, filters: [], op: "select", select: null, order: null, limit: null, single: false, payload: null };
     var api = {
-      select: function () { state.op = "select"; return api; },
+      select: function (cols) { state.op = "select"; state.select = cols == null ? "*" : cols; return api; },
       insert: function (row) { state.op = "insert"; state.payload = row; return api; },
       update: function (row) { state.op = "update"; state.payload = row; return api; },
       delete: function () { state.op = "delete"; return api; },
