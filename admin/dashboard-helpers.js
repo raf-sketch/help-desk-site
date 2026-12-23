@@ -2,7 +2,8 @@
    Names match the 1217-hd-1 shared contract (17 Dec 2026),
    the 1218-hd-1 Phase 1 contract, the 1218-hd-3 Phase 2 contract,
    the Phase 5 monitoring and assignment-alert contract,
-   and the 1223-hd-1 maintenance package contract. */
+   the 1223-hd-1 maintenance package contract,
+   and the 1223-hd-30 enterprise uptime cadence contract. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -1780,6 +1781,32 @@
     return String(days) + " days remaining";
   }
 
+  var UPTIME_INTERVAL_DEFAULT = 300;
+  var UPTIME_INTERVAL_ENTERPRISE = 60;
+
+  function uptimeIntervalSeconds(row) {
+    var src = row && typeof row === "object" && !Array.isArray(row) ? row : {};
+    var raw = src.uptime_interval_seconds;
+    var n;
+    if (raw == null || raw === "") return UPTIME_INTERVAL_DEFAULT;
+    n = Number(raw);
+    if (!isFinite(n)) return UPTIME_INTERVAL_DEFAULT;
+    if (n === UPTIME_INTERVAL_ENTERPRISE) return UPTIME_INTERVAL_ENTERPRISE;
+    return UPTIME_INTERVAL_DEFAULT;
+  }
+
+  function uptimeCadenceLabel(row) {
+    return uptimeIntervalSeconds(row) === UPTIME_INTERVAL_ENTERPRISE ? "1-min Enterprise" : "5-min";
+  }
+
+  function uptimeCadenceClass(row) {
+    return uptimeIntervalSeconds(row) === UPTIME_INTERVAL_ENTERPRISE ? "b-owner" : "b-closed";
+  }
+
+  function uptimeCheckSchedule(row) {
+    return uptimeIntervalSeconds(row) === UPTIME_INTERVAL_ENTERPRISE ? "Every 1 min" : "Every 5 min";
+  }
+
   function uptimeStatusNote(service, latest) {
     var status = statusLabel((latest && latest.health_status) || (service && service.health_status) || "unknown");
     var http = null;
@@ -1868,7 +1895,7 @@
     checks.push(serviceCheckRow(
       "uptime",
       "Uptime check",
-      "Every 5 min",
+      uptimeCheckSchedule(src),
       uptimeState,
       lastRun,
       uptimeStatusNote(src, latest),
@@ -2656,6 +2683,10 @@
     staffUpsertJourneyArgs: staffUpsertJourneyArgs,
     pauseMonitoringConfirm: pauseMonitoringConfirm,
     resumeMonitoringConfirm: resumeMonitoringConfirm,
-    rpcMissing: rpcMissing
+    rpcMissing: rpcMissing,
+    uptimeIntervalSeconds: uptimeIntervalSeconds,
+    uptimeCadenceLabel: uptimeCadenceLabel,
+    uptimeCadenceClass: uptimeCadenceClass,
+    uptimeCheckSchedule: uptimeCheckSchedule
   };
 });

@@ -151,6 +151,26 @@ test("overview metrics accept the backend SQL keys p95_latency_ms and open_incid
   assert.equal(fallback.openIncidents, 0);
 });
 
+test("uptime cadence reads 60s enterprise checks and defaults missing values to 300s", () => {
+  assert.equal(portal.uptimeIntervalSeconds({ uptime_interval_seconds: 60 }), 60);
+  assert.equal(portal.uptimeIntervalSeconds({ uptime_interval_seconds: "60" }), 60);
+  assert.equal(portal.uptimeIntervalSeconds({ uptime_interval_seconds: 300 }), 300);
+  assert.equal(portal.uptimeIntervalSeconds({}), 300);
+  assert.equal(portal.uptimeIntervalSeconds({ uptime_interval_seconds: null }), 300);
+  assert.equal(portal.uptimeIntervalSeconds({ uptime_interval_seconds: "" }), 300);
+  assert.equal(portal.uptimeCadence({ uptime_interval_seconds: 60 }).label, "1-min Enterprise checks");
+  assert.equal(portal.uptimeCadence({ uptime_interval_seconds: 300 }).label, "5-min checks");
+  assert.equal(portal.uptimeCadence({}).label, "5-min checks");
+  assert.equal(portal.uptimeCadence({ uptime_interval_seconds: null }).label, "5-min checks");
+  assert.equal(portal.overviewMetrics({ uptime_interval_seconds: 60 }).uptimeCadenceLabel, "1-min Enterprise checks");
+  assert.equal(portal.overviewMetrics({ uptime_interval_seconds: 300 }).uptimeCadenceLabel, "5-min checks");
+  assert.equal(portal.overviewMetrics({}).uptimeCadenceLabel, "5-min checks");
+  const listed = portal.serviceList([{ service_id: "svc-ent", name: "Enterprise Site", uptime_interval_seconds: 60 }]);
+  assert.equal(listed[0].uptimeIntervalSeconds, 60);
+  const fallback = portal.serviceList([{ service_id: "svc-std", name: "Standard Site" }]);
+  assert.equal(fallback[0].uptimeIntervalSeconds, 300);
+});
+
 test("list helpers keep only the fixed client columns", () => {
   const services = portal.serviceList([{ service_id: "svc-hlc", code: "HLC", name: "Health Lead Connect", score: 91, score_band: "healthy", notes: "secret" }]);
   assert.equal(services[0].name, "Health Lead Connect");

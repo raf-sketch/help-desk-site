@@ -395,7 +395,8 @@
         score: clampScore(src.score),
         scoreBand: src.score_band || (src.score == null ? "" : scoreBand(src.score)),
         scoreState: src.score_state || "",
-        paused: isPaused(src)
+        paused: isPaused(src),
+        uptimeIntervalSeconds: uptimeIntervalSeconds(src)
       };
     }).filter(function (row) { return !!row.serviceId; });
   }
@@ -481,8 +482,34 @@
     };
   }
 
+  var UPTIME_INTERVAL_DEFAULT = 300;
+  var UPTIME_INTERVAL_ENTERPRISE = 60;
+
+  function uptimeIntervalSeconds(row) {
+    var src = asObject(row);
+    var raw = src.uptime_interval_seconds;
+    var n;
+    if (raw == null || raw === "") return UPTIME_INTERVAL_DEFAULT;
+    n = Number(raw);
+    if (!isFinite(n)) return UPTIME_INTERVAL_DEFAULT;
+    if (n === UPTIME_INTERVAL_ENTERPRISE) return UPTIME_INTERVAL_ENTERPRISE;
+    return UPTIME_INTERVAL_DEFAULT;
+  }
+
+  function uptimeCadence(row) {
+    var seconds = uptimeIntervalSeconds(row);
+    var enterprise = seconds === UPTIME_INTERVAL_ENTERPRISE;
+    return {
+      seconds: seconds,
+      enterprise: enterprise,
+      label: enterprise ? "1-min Enterprise checks" : "5-min checks",
+      className: enterprise ? "cadence-enterprise" : "cadence-standard"
+    };
+  }
+
   function overviewMetrics(overview) {
     var src = asObject(overview);
+    var cadence = uptimeCadence(src);
     return {
       uptime: formatPercent(src.uptime_30d != null ? src.uptime_30d : src.uptime_pct),
       p95: formatMs(src.p95_latency_ms != null ? src.p95_latency_ms : (src.p95_ms != null ? src.p95_ms : src.latency_p95_ms)),
@@ -491,7 +518,10 @@
       openIncidents: asCount(src.open_incidents != null ? src.open_incidents : src.open_incident_count),
       backup: backupView(src.backup || src.backups),
       security: securityRows(src.security || src.security_headers),
-      status: statusPill(src)
+      status: statusPill(src),
+      uptimeIntervalSeconds: cadence.seconds,
+      uptimeCadenceLabel: cadence.label,
+      uptimeCadenceClass: cadence.className
     };
   }
 
@@ -547,6 +577,8 @@
     securityRows: securityRows,
     backupView: backupView,
     overviewMetrics: overviewMetrics,
+    uptimeIntervalSeconds: uptimeIntervalSeconds,
+    uptimeCadence: uptimeCadence,
     asRows: asRows,
     clearNode: clearNode
   };

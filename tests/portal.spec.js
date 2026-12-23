@@ -319,3 +319,43 @@ test("portal layout fits a 390px viewport without horizontal overflow", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoOverflow(page);
 });
+
+async function expectPortalCadence(page, label) {
+  await expect(page.locator("#app")).toBeVisible();
+  await expect(page.locator("#uptime-cadence")).toHaveText(label);
+  await expect(page.locator("#metrics .metric").filter({ hasText: "30-day uptime" })).toContainText(label);
+}
+
+test("portal uptime card shows 1-min Enterprise checks when the interval is 60 seconds", async ({ page }) => {
+  await openPortal(page, {
+    clientOverviews: { [HLC]: overview({ uptime_interval_seconds: 60, subscription_tier: "enterprise" }) }
+  });
+  await expectPortalCadence(page, "1-min Enterprise checks");
+  await expect(page.locator("#uptime-cadence")).not.toHaveText("5-min checks");
+});
+
+test("portal uptime card shows 5-min checks when the interval is 300 seconds", async ({ page }) => {
+  await openPortal(page, {
+    clientOverviews: { [HLC]: overview({ uptime_interval_seconds: 300 }) }
+  });
+  await expectPortalCadence(page, "5-min checks");
+});
+
+test("portal uptime card falls back to 5-min checks when the interval is missing or null", async ({ page }) => {
+  await openPortal(page);
+  await expectPortalCadence(page, "5-min checks");
+  await page.goto("about:blank");
+  await openPortal(page, {
+    clientOverviews: { [HLC]: overview({ uptime_interval_seconds: null }) }
+  });
+  await expectPortalCadence(page, "5-min checks");
+});
+
+test("portal enterprise cadence badge fits a 390px viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPortal(page, {
+    clientOverviews: { [HLC]: overview({ uptime_interval_seconds: 60, subscription_tier: "enterprise" }) }
+  });
+  await expectPortalCadence(page, "1-min Enterprise checks");
+  await expectNoOverflow(page);
+});

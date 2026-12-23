@@ -130,8 +130,35 @@
     setText("pillars-note", view.pillarsNote);
   }
 
+  function currentServiceRow() {
+    var i;
+    for (i = 0; i < services.length; i++) {
+      if (services[i].serviceId === currentId) return services[i];
+    }
+    return {};
+  }
+
+  function cadenceSource(overview) {
+    var listed = currentServiceRow();
+    var src = Object.assign({}, listed, overview || {});
+    if ((overview == null || overview.uptime_interval_seconds == null || overview.uptime_interval_seconds === "") && listed.uptimeIntervalSeconds != null) {
+      src.uptime_interval_seconds = listed.uptimeIntervalSeconds;
+    }
+    return src;
+  }
+
+  function paintUptimeCadence(overview) {
+    var cadence = portal.uptimeCadence(cadenceSource(overview));
+    var badge = $("uptime-cadence");
+    if (!badge) return cadence;
+    badge.className = "badge " + cadence.className;
+    badge.textContent = cadence.label;
+    return cadence;
+  }
+
   function paintMetrics(overview) {
-    var metrics = portal.overviewMetrics(overview);
+    var metrics = portal.overviewMetrics(cadenceSource(overview));
+    var cadence = paintUptimeCadence(overview);
     var host = $("metrics");
     portal.clearNode(host);
     [
@@ -144,6 +171,7 @@
       var card = el("article", null, "metric");
       card.appendChild(el("h3", pair[0]));
       card.appendChild(el("p", pair[1]));
+      if (pair[0] === "30-day uptime") card.appendChild(el("span", cadence.label, "badge " + cadence.className));
       host.appendChild(card);
     });
     var pill = $("status-pill");
