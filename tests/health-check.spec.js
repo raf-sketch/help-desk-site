@@ -1,4 +1,5 @@
 const { test, expect } = require("@playwright/test");
+const fs = require("node:fs");
 
 const API = "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/public-website-health-check";
 
@@ -205,7 +206,11 @@ test("healthy site renders the 95 Excellent nested Backend PR #22 payload", asyn
   await expect(page.locator(".hc-plan")).toContainText("$79");
   const cta = page.getByRole("link", { name: "Book a complimentary 15-minute consultation" });
   await expect(cta).toBeVisible();
-  await expect(cta).toHaveAttribute("href", "/#health-check");
+  await expect(cta).toHaveAttribute("href", "/?domain=healthy.example&package=essential#health-check");
+  await expect(page.getByRole("button", { name: "Download 1-Page PDF Report" })).toBeVisible();
+  await expect(page.locator("#hc-booking")).toBeVisible();
+  await expect(page.locator("#hc-booking-context")).toHaveText("Checked domain: healthy.example. Recommended package: Essential.");
+  await expect(page.locator("#hc-booking-link")).toHaveAttribute("href", "/?domain=healthy.example&package=essential#health-check");
   await expect.poll(() => page.evaluate(() => window.__tsResets || 0)).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
@@ -254,6 +259,8 @@ test("HTTP 429 shows the rate-limit message and hides results", async ({ page })
   await expect(page.locator("#hc-error")).toBeVisible();
   await expect(page.locator("#hc-error")).toContainText("Too many checks");
   await expect(page.locator("#hc-results")).toBeHidden();
+  await expect(page.locator("#hc-booking")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Download 1-Page PDF Report" })).toHaveCount(0);
 });
 
 test("invalid and HTTP URLs are rejected before the API call", async ({ page }) => {
@@ -308,9 +315,13 @@ test("health check layout stays usable at 390px", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Check website" })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+  await expect(page.getByRole("button", { name: "Download 1-Page PDF Report" })).toHaveCount(0);
+  await expect(page.locator("#hc-booking")).toBeHidden();
   await submitUrl(page, "https://healthy.example/");
   await expect(page.locator("#hc-results")).toBeVisible();
   await expect(page.locator(".hc-score")).toHaveText("95 / 100");
+  await expect(page.getByRole("button", { name: "Download 1-Page PDF Report" })).toBeVisible();
+  await expect(page.locator("#hc-booking")).toBeVisible();
   const after = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(after).toBeLessThanOrEqual(1);
 });
@@ -373,6 +384,67 @@ test("submitting with a Turnstile token sends url and turnstile_token, renders t
   await expect(page.locator(".hc-score")).toHaveText("95 / 100");
   await expect(page.locator(".hc-summary .hc-kicker")).toHaveText("Excellent");
   await expect.poll(() => page.evaluate(() => window.__tsResets || 0)).toBeGreaterThan(0);
+});
+
+test("download PDF and booking CTA appear only after a real mocked check", async ({ page }) => {
+  const errors = watchPage(page);
+  await mockApi(page, async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(healthy) });
+  });
+  await openPage(page);
+  await expect(page.getByRole("button", { name: "Download 1-Page PDF Report" })).toHaveCount(0);
+  await expect(page.locator("#hc-booking")).toBeHidden();
+  await expect(page.locator(".hc-score")).toHaveCount(0);
+  await submitUrl(page, "https://healthy.example/");
+  await expect(page.locator("#hc-results")).toBeVisible();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download 1-Page PDF Report" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("arke-help-health-check-healthy.example.pdf");
+  const filePath = await download.path();
+  const body = fs.readFileSync(filePath);
+  expect(body.subarray(0, 8).toString("utf8")).toBe("%PDF-1.4");
+  expect(body.toString("utf8").trim().endsWith("%%EOF")).toBe(true);
+  expect(body.toString("utf8")).toContain("healthy.example");
+  expect(body.toString("utf8")).toContain("Essential");
+  await page.getByRole("link", { name: "Book a 15-minute consultation" }).click();
+  await expect(page.locator("#hc-booking")).toBeInViewport();
+  await expect(page.locator("#hc-booking-link")).toHaveAttribute("href", "/?domain=healthy.example&package=essential#health-check");
+  expect(errors).toEqual([]);
+});
+
+test("health check CSP stays strict after PDF download and booking CTA", async ({ page }) => {
+  const errors = watchPage(page);
+  await page.addInitScript(() => {
+    window.__cspViolations = [];
+    document.addEventListener("securitypolicyviolation", (event) => {
+      window.__cspViolations.push({
+        directive: event.violatedDirective,
+        blocked: event.blockedURI
+      });
+    });
+  });
+  await mockApi(page, async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(degraded) });
+  });
+  await openPage(page);
+  await submitUrl(page, "https://issues.example/");
+  await expect(page.locator("#hc-results")).toBeVisible();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download 1-Page PDF Report" }).click();
+  await downloadPromise;
+  const csp = await page.locator("meta[http-equiv='Content-Security-Policy']").getAttribute("content");
+  expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
+  expect(csp).toContain("object-src 'none'");
+  expect(csp).toContain("base-uri 'none'");
+  expect(csp).not.toContain("unsafe-inline");
+  expect(csp).not.toContain("unsafe-eval");
+  const scripts = await page.locator("script").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("src") || ""));
+  expect(scripts.every((src) => src.startsWith("health-check") || src.includes("challenges.cloudflare.com"))).toBe(true);
+  await page.waitForTimeout(300);
+  const violations = await page.evaluate(() => window.__cspViolations || []);
+  expect(violations).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 test("HTTP 403 turnstile shows the verification error and resets Turnstile", async ({ page }) => {

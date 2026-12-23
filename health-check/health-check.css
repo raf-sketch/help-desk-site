@@ -20,6 +20,7 @@ main.hc-main {
 .hc-summary,
 .hc-plan,
 .hc-cta,
+.hc-booking,
 .hc-check {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -40,6 +41,7 @@ main.hc-main {
 .hc-results { margin-top: 1.5rem; }
 .hc-results[hidden],
 .hc-form[hidden],
+.hc-booking[hidden],
 #hc-error[hidden],
 #hc-loading[hidden] { display: none; }
 .hc-summary { padding: 1.25rem; margin: 0 0 1rem; }
@@ -96,8 +98,28 @@ main.hc-main {
   font-weight: 700;
   font-size: 1.05rem;
 }
-.hc-plan, .hc-cta { padding: 1.25rem; margin-top: 1rem; }
-.hc-plan h2, .hc-cta h2 { margin-top: 0; }
+.hc-plan, .hc-cta, .hc-booking { padding: 1.25rem; margin-top: 1rem; }
+.hc-plan h2, .hc-cta h2, .hc-booking h2 { margin-top: 0; }
+.hc-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-top: 1rem;
+}
+.hc-result-actions .btn { width: auto; }
+.hc-booking-context {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  margin: .6rem 0;
+}
+.hc-booking-actions { margin: .85rem 0 0; }
+.hc-jump {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: .55rem;
+  font-weight: 600;
+}
 .hc-price {
   font-family: var(--head);
   font-weight: 800;
@@ -123,7 +145,12 @@ main.hc-main {
 @media (min-width: 720px) {
   .hc-form { padding: 1.5rem 1.6rem; }
   .hc-grid { grid-template-columns: 1fr 1fr; }
-  .hc-summary, .hc-plan, .hc-cta { padding: 1.5rem 1.6rem; }
+  .hc-summary, .hc-plan, .hc-cta, .hc-booking { padding: 1.5rem 1.6rem; }
+}
+@media (max-width: 619px) {
+  .hc-result-actions .btn,
+  .hc-booking .btn,
+  .hc-cta .btn { width: 100%; }
 }
 @media (min-width: 1100px) {
   .hc-grid { grid-template-columns: 1fr 1fr 1fr; }
