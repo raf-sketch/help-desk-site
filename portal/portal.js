@@ -15,6 +15,10 @@
   var currentId = "";
   var shotUrl = "";
   var restoreView = portal.restoreDrillView([], { unavailable: true });
+  var ecoTab = "overview";
+  var lastOverview = null;
+  var lastBillingPayload = null;
+  var lastBillingLive = false;
 
   function el(tag, text, cls) {
     var node = document.createElement(tag);
@@ -127,8 +131,35 @@
     setText("pillars-note", view.pillarsNote);
   }
 
+  function currentServiceRow() {
+    var i;
+    for (i = 0; i < services.length; i++) {
+      if (services[i].serviceId === currentId) return services[i];
+    }
+    return {};
+  }
+
+  function cadenceSource(overview) {
+    var listed = currentServiceRow();
+    var src = Object.assign({}, listed, overview || {});
+    if ((overview == null || overview.uptime_interval_seconds == null || overview.uptime_interval_seconds === "") && listed.uptimeIntervalSeconds != null) {
+      src.uptime_interval_seconds = listed.uptimeIntervalSeconds;
+    }
+    return src;
+  }
+
+  function paintUptimeCadence(overview) {
+    var cadence = portal.uptimeCadence(cadenceSource(overview));
+    var badge = $("uptime-cadence");
+    if (!badge) return cadence;
+    badge.className = "badge " + cadence.className;
+    badge.textContent = cadence.label;
+    return cadence;
+  }
+
   function paintMetrics(overview) {
-    var metrics = portal.overviewMetrics(overview);
+    var metrics = portal.overviewMetrics(cadenceSource(overview));
+    var cadence = paintUptimeCadence(overview);
     var host = $("metrics");
     portal.clearNode(host);
     [
@@ -141,6 +172,7 @@
       var card = el("article", null, "metric");
       card.appendChild(el("h3", pair[0]));
       card.appendChild(el("p", pair[1]));
+      if (pair[0] === "30-day uptime") card.appendChild(el("span", cadence.label, "badge " + cadence.className));
       host.appendChild(card);
     });
     var pill = $("status-pill");
@@ -241,6 +273,122 @@
     host.appendChild(list);
   }
 
+  function helpHealthFromOverview(overview) {
+    var src = overview || {};
+    var view = portal.scoreView(src);
+    var status = portal.statusPill(src);
+    return {
+      score: view.paused ? null : view.score,
+      statusLabel: status.label,
+      bandLabel: view.paused ? "" : view.bandLabel,
+      paused: view.paused
+    };
+  }
+
+  function paintEcoLink(host, row) {
+    var link;
+    if (!row || !row.href) return;
+    link = document.createElement("a");
+    link.href = row.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "Open " + row.label;
+    host.appendChild(link);
+  }
+
+  function paintEcoCard(row) {
+    var card = el("article", null, "eco-card");
+    card.setAttribute("data-product", row.key);
+    card.appendChild(el("h3", row.label));
+    card.appendChild(el("p", row.entitlementLabel, "note"));
+    if (row.liveMetrics) {
+      card.appendChild(el("p", row.scoreLabel, "eco-score"));
+      if (row.bandLabel) card.appendChild(el("p", row.bandLabel));
+      card.appendChild(el("p", row.statusLabel, "note"));
+    } else {
+      card.appendChild(el("p", row.metricsNote, "note"));
+    }
+    if (row.upgradeNote) card.appendChild(el("p", row.upgradeNote, "note"));
+    paintEcoLink(card, row);
+    return card;
+  }
+
+  function setHelpOnlyVisible(visible) {
+    var nodes = document.querySelectorAll(".help-only");
+    var i;
+    for (i = 0; i < nodes.length; i += 1) {
+      if (nodes[i].id === "paused-banner" || nodes[i].id === "outage-banner" || nodes[i].id === "score-panel") continue;
+      nodes[i].classList.toggle("hide", !visible);
+    }
+    if (!visible) {
+      $("paused-banner").classList.add("hide");
+      $("outage-banner").classList.add("hide");
+      $("score-panel").classList.add("hide");
+    } else if (lastOverview) {
+      paintOverview(lastOverview);
+    }
+  }
+
+  function paintEcosystem() {
+    var view;
+    var host;
+    var productHost;
+    var selected;
+    var tabs = $("eco-switch");
+    if (!tabs || typeof billing === "undefined" || !billing.ecosystemView) return;
+    view = billing.ecosystemView(
+      lastBillingLive ? lastBillingPayload : null,
+      lastOverview && lastOverview.subscription_tier,
+      { live: lastBillingLive },
+      helpHealthFromOverview(lastOverview)
+    );
+    portal.clearNode(tabs);
+    (view.switcher || []).forEach(function (item) {
+      var btn = el("button", item.label);
+      btn.type = "button";
+      btn.id = "eco-tab-" + item.key;
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", item.key === ecoTab ? "true" : "false");
+      btn.setAttribute("aria-controls", item.key === "overview" ? "eco-overview" : "eco-product");
+      btn.addEventListener("click", function () {
+        ecoTab = item.key;
+        paintEcosystem();
+      });
+      tabs.appendChild(btn);
+    });
+    host = $("eco-overview");
+    productHost = $("eco-product");
+    portal.clearNode(host);
+    portal.clearNode(productHost);
+    if (ecoTab === "overview") {
+      host.classList.remove("hide");
+      productHost.classList.add("hide");
+      (view.products || []).forEach(function (row) {
+        host.appendChild(paintEcoCard(row));
+      });
+      setHelpOnlyVisible(true);
+      return;
+    }
+    host.classList.add("hide");
+    productHost.classList.remove("hide");
+    selected = (view.products || []).filter(function (row) { return row.key === ecoTab; })[0];
+    if (selected) {
+      productHost.setAttribute("aria-labelledby", "eco-tab-" + selected.key);
+      productHost.appendChild(el("h3", selected.label));
+      productHost.appendChild(el("p", selected.entitlementLabel));
+      if (selected.liveMetrics) {
+        productHost.appendChild(el("p", selected.scoreLabel, "eco-score"));
+        if (selected.bandLabel) productHost.appendChild(el("p", selected.bandLabel));
+        productHost.appendChild(el("p", selected.statusLabel, "note"));
+      } else {
+        productHost.appendChild(el("p", selected.metricsNote, "note"));
+      }
+      if (selected.upgradeNote) productHost.appendChild(el("p", selected.upgradeNote, "note"));
+      paintEcoLink(productHost, selected);
+    }
+    setHelpOnlyVisible(ecoTab === "arke_help");
+  }
+
   function paintBilling(view) {
     var host = $("billing");
     var status;
@@ -320,7 +468,10 @@
     }
     if (billing.hasEntitlementPayload(payload)) live = true;
     else payload = null;
+    lastBillingPayload = payload;
+    lastBillingLive = live;
     paintBilling(billing.entitlementsView(payload, overview && overview.subscription_tier, { live: live }));
+    paintEcosystem();
   }
 
   function paintReports(rows) {
@@ -438,9 +589,9 @@
     var res;
     try {
       res = await sb.from("backup_restore_drills")
-        .select("id,service_id,status,checksum_matched,completed_at,started_at,created_at")
+        .select("id,service_id,status,checksum_matched,drilled_at,created_at")
         .eq("service_id", serviceId)
-        .order("created_at", { ascending: false })
+        .order("drilled_at", { ascending: false })
         .limit(20);
     } catch (e) {
       return { rows: [], unavailable: true };
@@ -468,12 +619,17 @@
       return;
     }
     var data = overview.data || {};
+    lastOverview = data;
+    lastBillingPayload = null;
+    lastBillingLive = false;
+    ecoTab = "overview";
     $("detail").classList.remove("hide");
     paintOverview(data);
     var drills = await loadRestoreDrills(currentId);
     if (currentId !== serviceId) return;
     restoreView = portal.restoreDrillView(drills.rows, { unavailable: drills.unavailable });
     paintMetrics(data);
+    paintEcosystem();
     await loadBilling(currentId, data);
     var incidents = await sb.rpc("client_list_incidents", { p_service_id: currentId, p_limit: 20 });
     paintIncidents(incidents.error ? [] : portal.incidentList(incidents.data));
@@ -564,6 +720,10 @@
       session = null;
       services = [];
       currentId = "";
+      lastOverview = null;
+      lastBillingPayload = null;
+      lastBillingLive = false;
+      ecoTab = "overview";
       show("login");
     });
   });

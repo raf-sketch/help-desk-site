@@ -326,10 +326,16 @@ function restoreDrill(over) {
     service_id: HLC,
     status: "passed",
     checksum_matched: true,
-    completed_at: "2026-12-22T00:10:00.000Z",
-    started_at: "2026-12-22T00:00:00.000Z",
+    drilled_at: "2026-12-22T00:10:00.000Z",
     created_at: "2026-12-22T00:00:00.000Z"
   }, over || {});
+}
+
+async function expectRestoreDrillQuery(page) {
+  const calls = await page.evaluate(() => (window.__hdMock.calls || []).filter((call) => call.table === "backup_restore_drills"));
+  expect(calls.length).toBeGreaterThan(0);
+  expect(calls[0].select).toBe("id,service_id,status,checksum_matched,drilled_at,created_at");
+  expect(calls[0].order).toEqual({ key: "drilled_at", asc: false });
 }
 
 test("portal backups card shows a SHA-256 verified restore badge", async ({ page }) => {
@@ -337,6 +343,7 @@ test("portal backups card shows a SHA-256 verified restore badge", async ({ page
   await expect(page.locator("#backup")).toContainText("Last successful off-site backup:");
   await expect(page.locator("#restore-drill")).toHaveText(/Last Verified Restore: .+ \(SHA-256 verified\)/);
   await expect(page.locator("#restore-drill")).toHaveClass(/restore-ok/);
+  await expectRestoreDrillQuery(page);
 });
 
 test("portal backups card shows a failed restore drill without a verified badge", async ({ page }) => {
@@ -375,5 +382,45 @@ test("portal restore badge wraps cleanly at 390px", async ({ page }) => {
   await openPortal(page, { backupRestoreDrills: [restoreDrill()] });
   await expect(page.locator("#restore-drill")).toBeVisible();
   await expect(page.locator("#restore-drill")).toContainText("SHA-256 verified");
+  await expectNoOverflow(page);
+});
+
+async function expectPortalCadence(page, label) {
+  await expect(page.locator("#app")).toBeVisible();
+  await expect(page.locator("#uptime-cadence")).toHaveText(label);
+  await expect(page.locator("#metrics .metric").filter({ hasText: "30-day uptime" })).toContainText(label);
+}
+
+test("portal uptime card shows 1-min Enterprise checks when the interval is 60 seconds", async ({ page }) => {
+  await openPortal(page, {
+    clientOverviews: { [HLC]: overview({ uptime_interval_seconds: 60, subscription_tier: "enterprise" }) }
+  });
+  await expectPortalCadence(page, "1-min Enterprise checks");
+  await expect(page.locator("#uptime-cadence")).not.toHaveText("5-min checks");
+});
+
+test("portal uptime card shows 5-min checks when the interval is 300 seconds", async ({ page }) => {
+  await openPortal(page, {
+    clientOverviews: { [HLC]: overview({ uptime_interval_seconds: 300 }) }
+  });
+  await expectPortalCadence(page, "5-min checks");
+});
+
+test("portal uptime card falls back to 5-min checks when the interval is missing or null", async ({ page }) => {
+  await openPortal(page);
+  await expectPortalCadence(page, "5-min checks");
+  await page.goto("about:blank");
+  await openPortal(page, {
+    clientOverviews: { [HLC]: overview({ uptime_interval_seconds: null }) }
+  });
+  await expectPortalCadence(page, "5-min checks");
+});
+
+test("portal enterprise cadence badge fits a 390px viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPortal(page, {
+    clientOverviews: { [HLC]: overview({ uptime_interval_seconds: 60, subscription_tier: "enterprise" }) }
+  });
+  await expectPortalCadence(page, "1-min Enterprise checks");
   await expectNoOverflow(page);
 });

@@ -944,6 +944,7 @@ function serviceTile(row){
  card.appendChild(top);
  card.appendChild(el("span", hd.healthScoreBadgeText(score)+" · "+score.bandLabel, "scorebadge band-"+score.band));
  card.appendChild(el("span", hd.maintenancePackageLabel(row.maintenance_package), "badge "+hd.maintenancePackageClass(row.maintenance_package)));
+ card.appendChild(el("span", hd.uptimeCadenceLabel(row), "badge "+hd.uptimeCadenceClass(row)));
  paintAccountBadges(card, row);
  card.appendChild(el("div", "Owner bot: "+(row.owner_bot||"-"), "note"));
  var dl=document.createElement("dl"); dl.className="metrics";
@@ -1002,7 +1003,7 @@ async function loadDrawerRestore(row){
  paintDrawerBackups(row);
  paintRestoreDrillBadge(row);
  try{
-  res=await sb.from("backup_restore_drills").select("id,service_id,status,checksum_matched,completed_at,started_at,created_at").eq("service_id", row.id).order("created_at", {ascending:false}).limit(20);
+  res=await sb.from("backup_restore_drills").select("id,service_id,status,checksum_matched,drilled_at,created_at").eq("service_id", row.id).order("drilled_at", {ascending:false}).limit(20);
  }catch(e){
   res={data:null, error:{message:"backup_restore_drills unavailable"}};
  }
@@ -1168,6 +1169,7 @@ function paintDrawerHealth(row){
  if(!box||!row)return;
  box.textContent="";
  box.appendChild(el("h3", "Uptime and latency"));
+ box.appendChild(el("span", hd.uptimeCadenceLabel(row), "badge "+hd.uptimeCadenceClass(row)));
  dl=document.createElement("dl"); dl.className="kv-mini";
  latest=hd.latestHealthCheck(serviceHealthRows);
  addMini(dl, "Health", hd.statusLabel(row.health_status||"unknown"));

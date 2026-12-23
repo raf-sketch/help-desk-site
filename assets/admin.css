@@ -416,6 +416,7 @@ td.sub2 { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-spa
 .pill.check-not_linked, .pill.check-not_configured { background: var(--bg2); color: var(--mute); border-color: var(--line); }
 .pill.check-overdue { background: var(--bad-bg); color: var(--bad); border-color: #F0B8A4; }
 .b-tier { background: #EEEBFF; color: var(--violet-ink); border-color: #C9C3FF; }
+#dpanel-health .badge { margin: 0 0 .55rem; }
 tr.row.fresh { box-shadow: inset 4px 0 0 var(--amber); background: #FFFCF5; }
 .pill {
   display: inline-flex;

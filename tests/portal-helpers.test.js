@@ -156,13 +156,15 @@ test("restore drill badge is verified only for a passed SHA-256 match", () => {
     id: "drill-pass",
     status: "passed",
     checksum_matched: true,
-    completed_at: "2026-12-22T00:10:00.000Z"
+    drilled_at: "2026-12-22T00:10:00.000Z"
   }]);
   assert.equal(passed.verified, true);
   assert.equal(passed.kind, "verified");
   assert.equal(passed.tone, "ok");
   assert.equal(passed.label, "Last Verified Restore: " + portal.formatBrisbane("2026-12-22T00:10:00.000Z") + " (SHA-256 verified)");
   assert.match(passed.label, /SHA-256 verified/);
+  assert.equal(portal.restoreDrillAt({ drilled_at: "2026-12-22T00:10:00.000Z", created_at: "2026-12-21T00:00:00.000Z" }), "2026-12-22T00:10:00.000Z");
+  assert.equal(portal.restoreDrillAt({ created_at: "2026-12-21T00:00:00.000Z" }), "2026-12-21T00:00:00.000Z");
 });
 
 test("restore drill badge reports a failed latest drill without a green verified state", () => {
@@ -170,7 +172,7 @@ test("restore drill badge reports a failed latest drill without a green verified
     id: "drill-fail",
     status: "failed",
     checksum_matched: false,
-    completed_at: "2026-12-21T04:00:00.000Z"
+    drilled_at: "2026-12-21T04:00:00.000Z"
   }]);
   assert.equal(failed.verified, false);
   assert.equal(failed.kind, "failed");
@@ -198,7 +200,7 @@ test("a passed restore drill without a SHA-256 match is not shown as verified", 
     id: "drill-mismatch",
     status: "passed",
     checksum_matched: false,
-    completed_at: "2026-12-22T00:10:00.000Z"
+    drilled_at: "2026-12-22T00:10:00.000Z"
   }]);
   assert.equal(view.verified, false);
   assert.equal(view.kind, "unverified");
@@ -208,7 +210,7 @@ test("a passed restore drill without a SHA-256 match is not shown as verified", 
     id: "drill-string",
     status: "passed",
     checksum_matched: "true",
-    completed_at: "2026-12-22T00:10:00.000Z"
+    drilled_at: "2026-12-22T00:10:00.000Z"
   }]);
   assert.equal(stringTrue.verified, false);
   assert.equal(stringTrue.label, "Restore Drill: Not yet verified");
@@ -216,11 +218,31 @@ test("a passed restore drill without a SHA-256 match is not shown as verified", 
 
 test("restore drill view uses the latest row rather than an older verified drill", () => {
   const view = portal.restoreDrillView([
-    { id: "old", status: "passed", checksum_matched: true, completed_at: "2026-12-20T00:00:00.000Z" },
-    { id: "new", status: "failed", checksum_matched: false, completed_at: "2026-12-22T00:00:00.000Z" }
+    { id: "old", status: "passed", checksum_matched: true, drilled_at: "2026-12-20T00:00:00.000Z" },
+    { id: "new", status: "failed", checksum_matched: false, drilled_at: "2026-12-22T00:00:00.000Z" }
   ]);
   assert.equal(view.kind, "failed");
   assert.equal(view.verified, false);
+});
+
+test("uptime cadence reads 60s enterprise checks and defaults missing values to 300s", () => {
+  assert.equal(portal.uptimeIntervalSeconds({ uptime_interval_seconds: 60 }), 60);
+  assert.equal(portal.uptimeIntervalSeconds({ uptime_interval_seconds: "60" }), 60);
+  assert.equal(portal.uptimeIntervalSeconds({ uptime_interval_seconds: 300 }), 300);
+  assert.equal(portal.uptimeIntervalSeconds({}), 300);
+  assert.equal(portal.uptimeIntervalSeconds({ uptime_interval_seconds: null }), 300);
+  assert.equal(portal.uptimeIntervalSeconds({ uptime_interval_seconds: "" }), 300);
+  assert.equal(portal.uptimeCadence({ uptime_interval_seconds: 60 }).label, "1-min Enterprise checks");
+  assert.equal(portal.uptimeCadence({ uptime_interval_seconds: 300 }).label, "5-min checks");
+  assert.equal(portal.uptimeCadence({}).label, "5-min checks");
+  assert.equal(portal.uptimeCadence({ uptime_interval_seconds: null }).label, "5-min checks");
+  assert.equal(portal.overviewMetrics({ uptime_interval_seconds: 60 }).uptimeCadenceLabel, "1-min Enterprise checks");
+  assert.equal(portal.overviewMetrics({ uptime_interval_seconds: 300 }).uptimeCadenceLabel, "5-min checks");
+  assert.equal(portal.overviewMetrics({}).uptimeCadenceLabel, "5-min checks");
+  const listed = portal.serviceList([{ service_id: "svc-ent", name: "Enterprise Site", uptime_interval_seconds: 60 }]);
+  assert.equal(listed[0].uptimeIntervalSeconds, 60);
+  const fallback = portal.serviceList([{ service_id: "svc-std", name: "Standard Site" }]);
+  assert.equal(fallback[0].uptimeIntervalSeconds, 300);
 });
 
 test("list helpers keep only the fixed client columns", () => {

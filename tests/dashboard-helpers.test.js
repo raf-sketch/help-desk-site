@@ -1370,7 +1370,7 @@ test("restore drill badge is verified only for a passed SHA-256 match", () => {
     id: "drill-pass",
     status: "passed",
     checksum_matched: true,
-    completed_at: "2026-12-22T00:10:00.000Z"
+    drilled_at: "2026-12-22T00:10:00.000Z"
   }]);
   assert.equal(passed.verified, true);
   assert.equal(passed.kind, "verified");
@@ -1378,6 +1378,8 @@ test("restore drill badge is verified only for a passed SHA-256 match", () => {
   assert.equal(passed.label, "Last Verified Restore: " + hd.formatBrisbane("2026-12-22T00:10:00.000Z") + " (SHA-256 verified)");
   assert.equal(passed.pill, "Restore verified");
   assert.equal(hd.restoreDrillBadgeClass(passed), "b-verified");
+  assert.equal(hd.restoreDrillAt({ drilled_at: "2026-12-22T00:10:00.000Z", created_at: "2026-12-21T00:00:00.000Z" }), "2026-12-22T00:10:00.000Z");
+  assert.equal(hd.restoreDrillAt({ created_at: "2026-12-21T00:00:00.000Z" }), "2026-12-21T00:00:00.000Z");
 });
 
 test("restore drill badge reports a failed latest drill without a green verified state", () => {
@@ -1385,7 +1387,7 @@ test("restore drill badge reports a failed latest drill without a green verified
     id: "drill-fail",
     status: "failed",
     checksum_matched: false,
-    completed_at: "2026-12-21T04:00:00.000Z"
+    drilled_at: "2026-12-21T04:00:00.000Z"
   }]);
   assert.equal(failed.verified, false);
   assert.equal(failed.kind, "failed");
@@ -1414,7 +1416,7 @@ test("a passed restore drill without a SHA-256 match is not shown as verified", 
     id: "drill-mismatch",
     status: "passed",
     checksum_matched: false,
-    completed_at: "2026-12-22T00:10:00.000Z"
+    drilled_at: "2026-12-22T00:10:00.000Z"
   }]);
   assert.equal(view.verified, false);
   assert.equal(view.kind, "unverified");
@@ -1424,16 +1426,44 @@ test("a passed restore drill without a SHA-256 match is not shown as verified", 
     id: "drill-string",
     status: "passed",
     checksum_matched: "true",
-    completed_at: "2026-12-22T00:10:00.000Z"
+    drilled_at: "2026-12-22T00:10:00.000Z"
   }]);
   assert.equal(stringTrue.verified, false);
 });
 
 test("restore drill view uses the latest row rather than an older verified drill", () => {
   const view = hd.restoreDrillView([
-    { id: "old", status: "passed", checksum_matched: true, completed_at: "2026-12-20T00:00:00.000Z" },
-    { id: "new", status: "failed", checksum_matched: false, completed_at: "2026-12-22T00:00:00.000Z" }
+    { id: "old", status: "passed", checksum_matched: true, drilled_at: "2026-12-20T00:00:00.000Z" },
+    { id: "new", status: "failed", checksum_matched: false, drilled_at: "2026-12-22T00:00:00.000Z" }
   ]);
   assert.equal(view.kind, "failed");
   assert.equal(view.verified, false);
+});
+
+test("uptime cadence badges and check schedule follow 60s enterprise or 300s default", () => {
+  assert.equal(hd.uptimeIntervalSeconds({ uptime_interval_seconds: 60 }), 60);
+  assert.equal(hd.uptimeIntervalSeconds({ uptime_interval_seconds: "60" }), 60);
+  assert.equal(hd.uptimeIntervalSeconds({ uptime_interval_seconds: 300 }), 300);
+  assert.equal(hd.uptimeIntervalSeconds({}), 300);
+  assert.equal(hd.uptimeIntervalSeconds({ uptime_interval_seconds: null }), 300);
+  assert.equal(hd.uptimeCadenceLabel({ uptime_interval_seconds: 60 }), "1-min Enterprise");
+  assert.equal(hd.uptimeCadenceLabel({ uptime_interval_seconds: 300 }), "5-min");
+  assert.equal(hd.uptimeCadenceLabel({}), "5-min");
+  assert.equal(hd.uptimeCadenceLabel({ uptime_interval_seconds: null }), "5-min");
+  assert.equal(hd.uptimeCadenceClass({ uptime_interval_seconds: 60 }), "b-owner");
+  assert.equal(hd.uptimeCadenceClass({}), "b-closed");
+  assert.equal(hd.uptimeCheckSchedule({ uptime_interval_seconds: 60 }), "Every 1 min");
+  assert.equal(hd.uptimeCheckSchedule({ uptime_interval_seconds: 300 }), "Every 5 min");
+  assert.equal(hd.uptimeCheckSchedule({}), "Every 5 min");
+  const enterprise = hd.buildServiceChecks({
+    live_url: "https://arkehelp.com",
+    uptime_interval_seconds: 60,
+    active: true
+  }, [], [], Date.parse("2026-12-22T02:00:00.000Z"));
+  assert.equal(enterprise[0].schedule, "Every 1 min");
+  const missing = hd.buildServiceChecks({
+    live_url: "https://arkehelp.com",
+    active: true
+  }, [], [], Date.parse("2026-12-22T02:00:00.000Z"));
+  assert.equal(missing[0].schedule, "Every 5 min");
 });
