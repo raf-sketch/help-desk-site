@@ -1155,3 +1155,19 @@ td .pill { margin: .1rem 0; }
   .site-drawer { width: 100%; }
   .tiles { grid-template-columns: 1fr; }
 }
+.batch3-list { display: grid; gap: .75rem; }
+.batch3-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: .75rem .85rem;
+  background: #fff;
+  display: grid;
+  gap: .35rem;
+}
+.batch3-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.batch3-viewer { display: grid; gap: .75rem; }
+.batch3-viewer img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
+.batch3-card textarea, .batch3-card select { width: 100%; }
+@media (min-width: 900px) {
+  .batch3-viewer { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

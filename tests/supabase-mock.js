@@ -1031,6 +1031,224 @@
       if (name === "client_uptime_series") return result((m.clientUptime || {})[args.p_service_id] || []);
       return result((m.clientReports || {})[args.p_service_id] || []);
     }
+    if (name === "staff_list_incidents") {
+      var incidents = (m.incidents || []).slice();
+      if (args.p_service_id) incidents = incidents.filter(function (row) { return row.service_id === args.p_service_id; });
+      if (args.p_status) incidents = incidents.filter(function (row) { return row.status === args.p_status; });
+      if (args.p_limit) incidents = incidents.slice(0, args.p_limit);
+      return result(incidents);
+    }
+    if (name === "staff_upsert_incident") {
+      if (currentRole(m) === "viewer") return forbidden();
+      m.incidents = m.incidents || [];
+      var incident = args.p_id ? m.incidents.filter(function (row) { return row.id === args.p_id; })[0] : null;
+      if (!incident) {
+        incident = { id: args.p_id || ("inc-" + String(m.incidents.length + 1)), created_by_email: m.email, started_at: "2026-12-23T01:00:00.000Z" };
+        m.incidents.unshift(incident);
+      }
+      incident.service_id = args.p_service_id;
+      incident.title = args.p_title;
+      incident.summary = args.p_summary;
+      incident.severity = args.p_severity;
+      incident.status = args.p_status;
+      incident.is_public = args.p_is_public === true;
+      incident.updated_at = "2026-12-23T02:00:00.000Z";
+      incident.resolved_at = args.p_status === "resolved" ? "2026-12-23T02:00:00.000Z" : null;
+      var incidentService = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0] || {};
+      incident.service_code = incidentService.code || "";
+      incident.service_name = incidentService.name || "";
+      return result(incident);
+    }
+    if (name === "staff_list_maintenance_windows") {
+      var windows = (m.maintenanceWindows || []).slice();
+      if (args.p_service_id) windows = windows.filter(function (row) { return row.service_id === args.p_service_id; });
+      return result(windows);
+    }
+    if (name === "staff_upsert_maintenance_window") {
+      if (currentRole(m) === "viewer") return forbidden();
+      if (!(Date.parse(args.p_ends_at) > Date.parse(args.p_starts_at))) return result(null, { message: "ends_at must be after starts_at", code: "22023" });
+      m.maintenanceWindows = m.maintenanceWindows || [];
+      var windowRow = args.p_id ? m.maintenanceWindows.filter(function (row) { return row.id === args.p_id; })[0] : null;
+      if (!windowRow) {
+        windowRow = { id: args.p_id || ("win-" + String(m.maintenanceWindows.length + 1)) };
+        m.maintenanceWindows.unshift(windowRow);
+      }
+      windowRow.service_id = args.p_service_id;
+      windowRow.title = args.p_title;
+      windowRow.starts_at = args.p_starts_at;
+      windowRow.ends_at = args.p_ends_at;
+      windowRow.suppress_alerts = args.p_suppress_alerts === true;
+      windowRow.notes = args.p_notes || "";
+      var windowService = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0] || {};
+      windowRow.service_code = windowService.code || "";
+      windowRow.service_name = windowService.name || "";
+      return result(windowRow);
+    }
+    if (name === "staff_delete_maintenance_window") {
+      if (currentRole(m) === "viewer") return forbidden();
+      m.maintenanceWindows = (m.maintenanceWindows || []).filter(function (row) { return row.id !== args.p_id; });
+      return result({ ok: true });
+    }
+    if (name === "staff_list_visual_diff_pages") {
+      var pages = (m.visualPages || []).slice();
+      if (args.p_service_id) pages = pages.filter(function (row) { return row.service_id === args.p_service_id; });
+      return result(pages);
+    }
+    if (name === "staff_upsert_visual_diff_page") {
+      if (currentRole(m) === "viewer") return forbidden();
+      m.visualPages = m.visualPages || [];
+      var page = args.p_id ? m.visualPages.filter(function (row) { return row.id === args.p_id; })[0] : null;
+      if (!page) {
+        page = { id: args.p_id || ("page-" + String(m.visualPages.length + 1)) };
+        m.visualPages.unshift(page);
+      }
+      page.service_id = args.p_service_id;
+      page.name = args.p_name;
+      page.url = args.p_url;
+      page.viewport_width = args.p_viewport_width;
+      page.viewport_height = args.p_viewport_height;
+      page.diff_threshold_pct = args.p_diff_threshold_pct;
+      page.active = args.p_active !== false;
+      var pageService = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0] || {};
+      page.service_code = pageService.code || "";
+      page.service_name = pageService.name || "";
+      return result(page);
+    }
+    if (name === "staff_delete_visual_diff_page") {
+      if (currentRole(m) === "viewer") return forbidden();
+      m.visualPages = (m.visualPages || []).filter(function (row) { return row.id !== args.p_id; });
+      return result({ ok: true });
+    }
+    if (name === "staff_list_visual_diff_runs") {
+      var runs = (m.visualRuns || []).slice();
+      if (args.p_page_id) runs = runs.filter(function (row) { return row.page_id === args.p_page_id; });
+      if (args.p_limit) runs = runs.slice(0, args.p_limit);
+      return result(runs);
+    }
+    if (name === "staff_approve_visual_baseline") {
+      if (currentRole(m) === "viewer") return forbidden();
+      return result({ ok: true, run_id: args.p_run_id });
+    }
+    if (name === "staff_list_backup_targets") {
+      var targets = (m.backupTargets || []).slice();
+      if (args.p_service_id) targets = targets.filter(function (row) { return row.service_id === args.p_service_id; });
+      return result(targets);
+    }
+    if (name === "staff_upsert_backup_target") {
+      if (!isOwner(m)) return forbidden();
+      m.backupTargets = m.backupTargets || [];
+      var target = args.p_id ? m.backupTargets.filter(function (row) { return row.id === args.p_id; })[0] : null;
+      if (!target) {
+        target = { id: args.p_id || ("bak-" + String(m.backupTargets.length + 1)), s3_configured: false };
+        m.backupTargets.unshift(target);
+      }
+      target.service_id = args.p_service_id;
+      target.target_type = args.p_target_type;
+      target.schedule_label = args.p_schedule_label;
+      target.retention_days = args.p_retention_days;
+      target.storage_region = args.p_storage_region;
+      target.enabled = args.p_enabled !== false;
+      var targetService = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0] || {};
+      target.service_code = targetService.code || "";
+      target.service_name = targetService.name || "";
+      return result(target);
+    }
+    if (name === "staff_list_backup_runs") {
+      var backupRuns = (m.backupRuns || []).slice();
+      if (args.p_target_id) backupRuns = backupRuns.filter(function (row) { return row.target_id === args.p_target_id; });
+      if (args.p_service_id) backupRuns = backupRuns.filter(function (row) { return row.service_id === args.p_service_id; });
+      if (args.p_limit) backupRuns = backupRuns.slice(0, args.p_limit);
+      return result(backupRuns);
+    }
+    if (name === "staff_log_backup_drill") {
+      if (currentRole(m) === "viewer") return forbidden();
+      m.backupDrills = m.backupDrills || [];
+      m.backupDrills.unshift({ id: "drill-" + String(m.backupDrills.length + 1), target_id: args.p_target_id, status: args.p_status, notes: args.p_notes, size_bytes: args.p_size_bytes });
+      return result({ ok: true });
+    }
+    if (name === "staff_list_restore_requests") {
+      var staffRequests = (m.restoreRequests || []).slice();
+      if (args.p_status) staffRequests = staffRequests.filter(function (row) { return row.status === args.p_status; });
+      if (args.p_limit) staffRequests = staffRequests.slice(0, args.p_limit);
+      return result(staffRequests);
+    }
+    if (name === "staff_update_restore_request") {
+      if (currentRole(m) === "viewer") return forbidden();
+      var restore = (m.restoreRequests || []).filter(function (row) { return row.id === args.p_id; })[0];
+      if (restore) {
+        restore.status = args.p_status;
+        restore.staff_notes = args.p_staff_notes;
+      }
+      return result(restore || { ok: true });
+    }
+    if (name === "staff_list_plan_assignments") {
+      if (!isOwner(m)) return forbidden();
+      return result(m.planAssignments || []);
+    }
+    if (name === "staff_assign_manual_plan") {
+      if (!isOwner(m)) return forbidden();
+      m.planAssignments = m.planAssignments || [];
+      var plan = m.planAssignments.filter(function (row) { return row.service_id === args.p_service_id; })[0];
+      if (!plan) {
+        plan = { service_id: args.p_service_id };
+        m.planAssignments.unshift(plan);
+      }
+      plan.subscription_tier = args.p_subscription_tier;
+      plan.billing_mode = args.p_billing_mode;
+      plan.invoice_reference = args.p_invoice_reference;
+      plan.monthly_price_aud = args.p_monthly_price_aud;
+      plan.renewal_date = args.p_renewal_date;
+      plan.entitlements = args.p_entitlements || {};
+      var planService = (m.services || []).filter(function (row) { return row.id === args.p_service_id; })[0] || {};
+      plan.service_code = planService.code || "";
+      plan.service_name = planService.name || "";
+      return result(plan);
+    }
+    if (name === "staff_list_tenant_branding") {
+      if (!isOwner(m)) return forbidden();
+      return result(m.tenantBranding || []);
+    }
+    if (name === "staff_upsert_tenant_branding") {
+      if (!isOwner(m)) return forbidden();
+      m.tenantBranding = m.tenantBranding || [];
+      var branding = m.tenantBranding.filter(function (row) { return (row.tenant_id || row.id) === args.p_tenant_id; })[0];
+      if (!branding) {
+        branding = { tenant_id: args.p_tenant_id };
+        m.tenantBranding.unshift(branding);
+      }
+      branding.is_reseller = args.p_is_reseller === true;
+      branding.brand_name = args.p_brand_name;
+      branding.logo_url = args.p_logo_url;
+      branding.support_domain = args.p_support_domain;
+      branding.primary_color = args.p_primary_color;
+      branding.show_powered_by_arke = args.p_show_powered_by_arke === true;
+      return result(branding);
+    }
+    if (name === "client_get_portal_branding") {
+      if (!m.portalSession || m.portalSession.client !== true) return result(null, { message: "forbidden", code: "42501" });
+      return result(m.portalBranding || { brand_name: "", logo_url: "", support_domain: "", primary_color: "", show_powered_by_arke: false });
+    }
+    if (name === "client_list_restore_requests") {
+      if (!m.portalSession || m.portalSession.client !== true) return result(null, { message: "forbidden", code: "42501" });
+      var clientRequests = (m.clientRestoreRequests || []).slice();
+      if (args.p_service_id) clientRequests = clientRequests.filter(function (row) { return !row.service_id || row.service_id === args.p_service_id; });
+      if (args.p_limit) clientRequests = clientRequests.slice(0, args.p_limit);
+      return result(clientRequests);
+    }
+    if (name === "client_submit_restore_request") {
+      if (!m.portalSession || m.portalSession.client !== true) return result(null, { message: "forbidden", code: "42501" });
+      m.clientRestoreRequests = m.clientRestoreRequests || [];
+      var createdRequest = {
+        id: "creq-" + String(m.clientRestoreRequests.length + 1),
+        service_id: args.p_service_id,
+        target_type: args.p_target_type,
+        point_in_time_label: args.p_point_in_time_label,
+        reason: args.p_reason,
+        status: "pending"
+      };
+      m.clientRestoreRequests.unshift(createdRequest);
+      return result(createdRequest);
+    }
     return result(null, { message: "unknown rpc" });
   }
 

@@ -8,9 +8,9 @@
 <title>Arke Help | Client portal</title>
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="portal.css?v=f887bd5b38" as="style">
+<link rel="preload" href="portal.css?v=6ed9b6d981" as="style">
 <link rel="preload" href="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" as="script">
-<link rel="stylesheet" href="portal.css?v=f887bd5b38">
+<link rel="stylesheet" href="portal.css?v=6ed9b6d981">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -120,6 +120,23 @@
 <div id="reports"></div>
 </section>
 </div>
+<section class="panel" id="portal-restore" aria-labelledby="portal-restore-title">
+<h2 id="portal-restore-title">Restore requests</h2>
+<p class="note">Ask Arke to restore a backup for this organisation. Live Sydney S3 restores stay parked until storage is configured.</p>
+<div id="portal-restore-list" class="restore-list"></div>
+<form id="portal-restore-form">
+<label for="portal-restore-type">Target type</label>
+<select id="portal-restore-type"><option value="database">Database</option><option value="storage">Storage</option><option value="full_site">Full site</option><option value="config">Config</option></select>
+<label for="portal-restore-point">Point in time</label>
+<input id="portal-restore-point" maxlength="120" autocomplete="off">
+<label for="portal-restore-reason">Reason</label>
+<textarea id="portal-restore-reason" maxlength="2000" rows="3"></textarea>
+<div class="acts"><button type="submit" class="btn">Submit restore request</button></div>
+<p class="note" id="portal-restore-msg" role="status"></p>
+</form>
+</section>
+<p class="note hide" id="portal-support-domain"></p>
+<p class="note hide" id="portal-powered-by"></p>
 </main>
 </div>
 
@@ -134,6 +151,7 @@
 <script src="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="/assets/billing-entitlements.js?v=4d737e6f72"></script>
 <script src="portal-helpers.js?v=f05cef9217"></script>
-<script src="portal.js?v=df8cdd4393"></script>
+<script src="portal-batch3.js?v=d203bfe44a"></script>
+<script src="portal.js?v=f49832fca9"></script>
 </body>
 </html>

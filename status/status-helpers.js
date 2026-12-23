@@ -78,12 +78,23 @@
       return {
         title: text(item.title || item.name) || "Incident",
         status: text(item.status || item.state) || "open",
+        severity: text(item.severity),
         startedAt: text(item.started_at || item.opened_at || item.created_at),
+        resolvedAt: text(item.resolved_at),
         summary: text(item.summary || item.description)
       };
     }).filter(function (row) {
       var key = row.status.toLowerCase();
-      return key !== "resolved" && key !== "closed";
+      return key !== "closed";
+    });
+    var maintenance = asRows(body.maintenance_windows || body.maintenance).map(function (row) {
+      var item = asObject(row);
+      return {
+        title: text(item.title || item.name) || "Maintenance",
+        startsAt: text(item.starts_at || item.start_at),
+        endsAt: text(item.ends_at || item.end_at),
+        notes: text(item.notes || item.summary)
+      };
     });
     var overall = body.status || body.overall || body.overall_status || body.platform_status;
     var summary = asObject(body.summary);
@@ -100,6 +111,7 @@
       uptime24h: uptimeLabel(uptime),
       components: components,
       incidents: incidents,
+      maintenanceWindows: maintenance,
       generatedAt: text(body.generated_at || body.updated_at || body.checked_at)
     };
   }

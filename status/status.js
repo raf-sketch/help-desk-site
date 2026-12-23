@@ -24,6 +24,7 @@
     $("st-uptime").textContent = "Not available";
     $("st-components").textContent = "";
     $("st-incidents").textContent = "";
+    if ($("st-maintenance")) $("st-maintenance").textContent = "";
     $("st-message").textContent = state.message;
     $("st-message").hidden = false;
     $("st-updated").textContent = "";
@@ -39,8 +40,10 @@
     $("st-updated").textContent = view.generatedAt ? ("Updated " + view.generatedAt) : "";
     var components = $("st-components");
     var incidents = $("st-incidents");
+    var maintenance = $("st-maintenance");
     components.textContent = "";
     incidents.textContent = "";
+    if (maintenance) maintenance.textContent = "";
     if (!view.components.length) {
       components.appendChild(el("p", "No component rows were returned.", "note"));
     } else {
@@ -59,10 +62,26 @@
         var card = el("article", null, "st-row");
         card.appendChild(el("b", row.title));
         card.appendChild(el("span", row.status, "note"));
+        if (row.severity) card.appendChild(el("span", row.severity, "note"));
         if (row.summary) card.appendChild(el("p", row.summary, "note"));
         if (row.startedAt) card.appendChild(el("p", "Started " + row.startedAt, "note"));
+        if (row.resolvedAt) card.appendChild(el("p", "Resolved " + row.resolvedAt, "note"));
         incidents.appendChild(card);
       });
+    }
+    if (maintenance) {
+      var windows = view.maintenanceWindows || [];
+      if (!windows.length) {
+        maintenance.appendChild(el("p", "No scheduled maintenance", "note"));
+      } else {
+        windows.forEach(function (row) {
+          var card = el("article", null, "st-row");
+          card.appendChild(el("b", row.title));
+          if (row.startsAt || row.endsAt) card.appendChild(el("p", (row.startsAt || "") + (row.endsAt ? (" to " + row.endsAt) : ""), "note"));
+          if (row.notes) card.appendChild(el("p", row.notes, "note"));
+          maintenance.appendChild(card);
+        });
+      }
     }
     setHidden("st-live", false);
   }

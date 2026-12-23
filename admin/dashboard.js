@@ -66,6 +66,10 @@ async function boot(){
  applyRoleChrome();
  if(!isOwner())setView("jobs");
  if(isOwner()){loadUsers();loadOps()}
+ if(window.Batch3Incidents)Batch3Incidents.bind();
+ if(window.Batch3Visual)Batch3Visual.bind();
+ if(window.Batch3Backups)Batch3Backups.bind();
+ if(window.Batch3Plans)Batch3Plans.bind();
  if(!canWrite()){
   $("draftbox").classList.add("hide");$("statusbox").classList.add("hide");$("assignbox").classList.add("hide");$("hform").classList.add("hide");
   document.querySelectorAll("[data-write]").forEach(function(node){node.classList.add("hide")});
@@ -87,7 +91,8 @@ function markNav(v){
  $("side").classList.remove("open");$("menu").setAttribute("aria-expanded","false");
 }
 function reveal(id){
- ["v-mission","v-services","v-alerts","v-clients","v-tickets","v-queues","v-work","v-releases","v-workload","v-staff","v-projects","v-jobs"].forEach(function(sec){
+ ["v-mission","v-services","v-alerts","v-clients","v-tickets","v-queues","v-work","v-releases","v-workload","v-staff","v-projects","v-jobs","v-incidents","v-visual","v-backups","v-plans"].forEach(function(sec){
+  if(!$(sec))return;
   $(sec).classList.toggle("hide",sec!==id);
  });
  if(id!=="v-services")closeSiteDrawer(true);
@@ -122,6 +127,10 @@ function setView(v){
  if(missionBrain)missionBrain.setRunning(v==="mission"&&missionView==="brain"&&missionMotionWanted);
  if(v==="mission"){reveal("v-mission");if(isOwner())loadMission();return}
  if(v==="services"){closeSiteDrawer(true);reveal("v-services");loadServiceView();return}
+ if(v==="incidents"){reveal("v-incidents");if(window.Batch3Incidents)Batch3Incidents.onShow();return}
+ if(v==="visual"){reveal("v-visual");if(window.Batch3Visual)Batch3Visual.onShow();return}
+ if(v==="backups"){reveal("v-backups");if(window.Batch3Backups)Batch3Backups.onShow();return}
+ if(v==="plans"){reveal("v-plans");if(window.Batch3Plans)Batch3Plans.onShow();return}
  if(v==="alerts"){reveal("v-alerts");loadAlerts();return}
  if(v==="clients"){reveal("v-clients");loadClientDirectory();return}
  if(v==="projects"){reveal("v-projects");loadProjects();return}
@@ -3736,6 +3745,13 @@ function bindBatch1(){
 bindPhase1();
 bindBatch1();
 bindMission();
+window.hdStaffBridge={
+ sb:function(){return sb},
+ me:function(){return me},
+ canWrite:canWrite,
+ isOwner:isOwner,
+ services:function(){return allServices}
+};
 sb.auth.onAuthStateChange(function(ev){if(ev==="SIGNED_OUT"&&me){me=null}});
 boot().catch(function(){show("login")});
 })();

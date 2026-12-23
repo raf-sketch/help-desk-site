@@ -9,9 +9,9 @@
 <style>html{display:none}</style>
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/admin.css?v=da68c6724c" as="style">
+<link rel="preload" href="/assets/admin.css?v=58746e40ac" as="style">
 <link rel="preload" href="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" as="script">
-<link rel="stylesheet" href="/assets/admin.css?v=da68c6724c">
+<link rel="stylesheet" href="/assets/admin.css?v=58746e40ac">
 <script src="frame-guard.js?v=4c25305c99"></script>
 <script src="/assets/sentry-config.js?v=9e34349f6e"></script>
 <script src="/assets/sentry-reporter.js?v=83886cc880"></script>
@@ -40,6 +40,10 @@
 <button type="button" data-view="tickets">Tickets <span class="c" id="n-tickets">0</span></button>
 <button type="button" data-view="work">Work items</button>
 <button type="button" data-view="services">Services <span class="c" id="n-services">0</span></button>
+<button type="button" data-view="incidents">Incidents &amp; Maintenance</button>
+<button type="button" data-view="visual">Visual Regression</button>
+<button type="button" data-view="backups">Backups &amp; Restore</button>
+<button type="button" data-view="plans" class="owner-only">Plans &amp; White-Label</button>
 <button type="button" data-view="alerts">Alerts <span class="c" id="n-alerts">0</span></button>
 <button type="button" data-view="clients" class="owner-only">Clients</button>
 <button type="button" data-view="projects">Projects</button>
@@ -328,6 +332,174 @@
 <p class="note" id="clientdirmsg" role="status"></p>
 <div class="tw"><table class="fit"><thead><tr><th>Email</th><th>Display name</th><th>Status</th><th>Assigned services</th><th>Invited</th><th>Activated</th><th>Last seen</th><th></th></tr></thead><tbody id="clientrows"></tbody></table></div>
 <p class="note hide" id="clientempty">No client portal users are listed.</p>
+</div>
+</section>
+
+<section id="v-incidents" class="hide">
+<h1 class="pt">Incidents &amp; Maintenance</h1>
+<p class="sub">Record incidents, notify clients, and schedule maintenance windows. Times in Brisbane time.</p>
+<div class="panel">
+<h2>Incidents</h2>
+<div class="formgrid">
+<div><label for="b3-inc-filter-service">Service</label><select id="b3-inc-filter-service"></select></div>
+<div><label for="b3-inc-filter-status">Status</label><select id="b3-inc-filter-status"><option value="">All statuses</option><option value="investigating">Investigating</option><option value="identified">Identified</option><option value="monitoring">Monitoring</option><option value="resolved">Resolved</option></select></div>
+</div>
+<p class="note" id="b3-inc-list-msg" role="status"></p>
+<div id="b3-incident-list" class="batch3-list"></div>
+</div>
+<div class="panel">
+<h2>Create or update incident</h2>
+<div class="formgrid">
+<div><label for="b3-inc-service">Service</label><select id="b3-inc-service"></select></div>
+<div><label for="b3-inc-severity">Severity</label><select id="b3-inc-severity"><option value="minor">Minor</option><option value="major">Major</option><option value="critical">Critical</option></select></div>
+<div><label for="b3-inc-status">Status</label><select id="b3-inc-status"><option value="investigating">Investigating</option><option value="identified">Identified</option><option value="monitoring">Monitoring</option><option value="resolved">Resolved</option></select></div>
+<div class="wide"><label for="b3-inc-title">Title</label><input id="b3-inc-title" maxlength="160" autocomplete="off"></div>
+<div class="wide"><label for="b3-inc-summary">Summary</label><textarea id="b3-inc-summary" maxlength="2000" rows="3"></textarea></div>
+<div class="wide"><label for="b3-inc-note">Update note</label><input id="b3-inc-note" maxlength="2000" autocomplete="off"></div>
+<div class="wide"><label for="b3-inc-notify">Client notification message</label><input id="b3-inc-notify" maxlength="2000" autocomplete="off"></div>
+<div class="wide"><label class="sw" for="b3-inc-public"><input id="b3-inc-public" type="checkbox" checked> Show on the public status page</label></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="b3-inc-save">Save incident</button><button type="button" class="btn sec" id="b3-inc-reset">Clear form</button><span id="b3-inc-msg" class="note" role="status"></span></div>
+</div>
+<div class="panel">
+<h2>Maintenance windows</h2>
+<div class="formgrid">
+<div><label for="b3-win-filter-service">Service</label><select id="b3-win-filter-service"></select></div>
+<div class="wide"><label class="sw" for="b3-win-active"><input id="b3-win-active" type="checkbox"> Active windows only</label></div>
+</div>
+<p class="note" id="b3-win-list-msg" role="status"></p>
+<div id="b3-window-list" class="batch3-list"></div>
+<div class="formgrid">
+<div><label for="b3-win-service">Service</label><select id="b3-win-service"></select></div>
+<div class="wide"><label for="b3-win-title">Title</label><input id="b3-win-title" maxlength="160" autocomplete="off"></div>
+<div><label for="b3-win-start">Starts</label><input id="b3-win-start" type="datetime-local"></div>
+<div><label for="b3-win-end">Ends</label><input id="b3-win-end" type="datetime-local"></div>
+<div class="wide"><label for="b3-win-notes">Notes</label><textarea id="b3-win-notes" maxlength="2000" rows="2"></textarea></div>
+<div class="wide"><label class="sw" for="b3-win-suppress"><input id="b3-win-suppress" type="checkbox" checked> Suppress alerts during this window</label></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="b3-win-save">Save window</button><button type="button" class="btn sec" id="b3-win-reset">Clear form</button><span id="b3-win-msg" class="note" role="status"></span></div>
+</div>
+</section>
+
+<section id="v-visual" class="hide">
+<h1 class="pt">Visual Regression</h1>
+<p class="sub">Watch pages, inspect baseline, current and diff screenshots, and approve a new baseline.</p>
+<div class="panel">
+<div class="formgrid">
+<div><label for="b3-vis-filter-service">Service</label><select id="b3-vis-filter-service"></select></div>
+</div>
+<p class="note" id="b3-vis-list-msg" role="status"></p>
+<div id="b3-vis-list" class="batch3-list"></div>
+</div>
+<div class="panel">
+<h2>Add or edit watched page</h2>
+<div class="formgrid">
+<div><label for="b3-vis-service">Service</label><select id="b3-vis-service"></select></div>
+<div><label for="b3-vis-name">Name</label><input id="b3-vis-name" maxlength="120" autocomplete="off"></div>
+<div class="wide"><label for="b3-vis-url">URL</label><input id="b3-vis-url" maxlength="500" autocomplete="off" placeholder="https://"></div>
+<div><label for="b3-vis-width">Viewport width</label><input id="b3-vis-width" inputmode="numeric" value="1280"></div>
+<div><label for="b3-vis-height">Viewport height</label><input id="b3-vis-height" inputmode="numeric" value="800"></div>
+<div><label for="b3-vis-threshold">Diff threshold %</label><input id="b3-vis-threshold" inputmode="decimal" value="1"></div>
+<div class="wide"><label class="sw" for="b3-vis-active"><input id="b3-vis-active" type="checkbox" checked> Page is active</label></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="b3-vis-save">Save page</button><button type="button" class="btn sec" id="b3-vis-reset">Clear form</button><span id="b3-vis-msg" class="note" role="status"></span></div>
+</div>
+<div class="panel">
+<h2>Runs</h2>
+<p class="note" id="b3-vis-run-msg" role="status"></p>
+<div id="b3-vis-runs" class="batch3-list"></div>
+</div>
+<div class="panel">
+<h2>Baseline / Current / Diff</h2>
+<p class="note" id="b3-vis-view-msg" role="status"></p>
+<div class="batch3-viewer">
+<figure><figcaption>Baseline</figcaption><img id="b3-vis-baseline" alt="Baseline screenshot" hidden></figure>
+<figure><figcaption>Current</figcaption><img id="b3-vis-current" alt="Current screenshot" hidden></figure>
+<figure><figcaption>Diff</figcaption><img id="b3-vis-diff" alt="Diff screenshot" hidden></figure>
+</div>
+<div class="acts"><button type="button" class="btn" id="b3-vis-approve">Approve as new baseline</button></div>
+</div>
+</section>
+
+<section id="v-backups" class="hide">
+<h1 class="pt">Backups &amp; Restore</h1>
+<p class="sub">Sydney S3 targets, restore drills and client restore requests. Live AWS S3 stays parked until credentials are configured.</p>
+<div class="panel">
+<div class="formgrid">
+<div><label for="b3-bak-filter-service">Service</label><select id="b3-bak-filter-service"></select></div>
+</div>
+<p class="note" id="b3-bak-list-msg" role="status"></p>
+<div id="b3-bak-list" class="batch3-list"></div>
+</div>
+<div class="panel hide" id="b3-bak-owner">
+<h2>Add or edit backup target</h2>
+<p class="note">Owner only. Storage region defaults to Sydney ap-southeast-2.</p>
+<div class="formgrid">
+<div><label for="b3-bak-service">Service</label><select id="b3-bak-service"></select></div>
+<div><label for="b3-bak-type">Target type</label><select id="b3-bak-type"><option value="database">Database</option><option value="storage">Storage</option><option value="full_site">Full site</option><option value="config">Config</option></select></div>
+<div><label for="b3-bak-schedule">Schedule label</label><input id="b3-bak-schedule" maxlength="120" autocomplete="off"></div>
+<div><label for="b3-bak-retention">Retention days</label><input id="b3-bak-retention" inputmode="numeric" value="30"></div>
+<div><label for="b3-bak-region">Storage region</label><input id="b3-bak-region" maxlength="40" value="ap-southeast-2" autocomplete="off"></div>
+<div class="wide"><label class="sw" for="b3-bak-enabled"><input id="b3-bak-enabled" type="checkbox" checked> Target enabled</label></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="b3-bak-save">Save target</button><button type="button" class="btn sec" id="b3-bak-reset">Clear form</button><span id="b3-bak-msg" class="note" role="status"></span></div>
+</div>
+<div class="panel">
+<h2>Run history</h2>
+<p class="note" id="b3-bak-run-msg" role="status"></p>
+<div id="b3-bak-runs" class="batch3-list"></div>
+</div>
+<div class="panel">
+<h2>Log restore drill</h2>
+<div class="formgrid">
+<div><label for="b3-drill-status">Status</label><select id="b3-drill-status"><option value="passed">Passed</option><option value="failed">Failed</option></select></div>
+<div><label for="b3-drill-size">Size bytes</label><input id="b3-drill-size" inputmode="numeric"></div>
+<div class="wide"><label for="b3-drill-notes">Notes</label><textarea id="b3-drill-notes" maxlength="2000" rows="2"></textarea></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="b3-drill-save">Log drill</button><span id="b3-drill-msg" class="note" role="status"></span></div>
+</div>
+<div class="panel">
+<h2>Restore requests</h2>
+<div class="formgrid">
+<div><label for="b3-restore-filter">Status</label><select id="b3-restore-filter"><option value="">All statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="declined">Declined</option></select></div>
+</div>
+<p class="note" id="b3-restore-msg" role="status"></p>
+<div id="b3-restore-list" class="batch3-list"></div>
+</div>
+</section>
+
+<section id="v-plans" class="hide">
+<h1 class="pt">Plans &amp; White-Label</h1>
+<p class="sub">Assign manual plans and reseller branding. Stripe Checkout and Customer Portal stay parked.</p>
+<div class="panel">
+<h2>Manual plan assignments</h2>
+<p class="note" id="b3-plan-list-msg" role="status"></p>
+<div id="b3-plan-list" class="batch3-list"></div>
+<div class="formgrid">
+<div><label for="b3-plan-service">Service</label><select id="b3-plan-service"></select></div>
+<div><label for="b3-plan-tier">Tier</label><select id="b3-plan-tier"><option value="essential">Essential</option><option value="business">Business</option><option value="growth">Growth</option><option value="enterprise">Enterprise</option></select></div>
+<div><label for="b3-plan-mode">Billing mode</label><select id="b3-plan-mode"><option value="manual_invoice">Manual invoice</option><option value="complimentary">Complimentary</option><option value="internal">Internal</option><option value="reseller">Reseller</option></select></div>
+<div><label for="b3-plan-invoice">Invoice reference</label><input id="b3-plan-invoice" maxlength="120" autocomplete="off"></div>
+<div><label for="b3-plan-price">Monthly price AUD</label><input id="b3-plan-price" inputmode="decimal"></div>
+<div><label for="b3-plan-renewal">Renewal date</label><input id="b3-plan-renewal" type="date"></div>
+<div class="wide"><label for="b3-plan-entitlements">Entitlements JSON</label><textarea id="b3-plan-entitlements" rows="4">{}</textarea></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="b3-plan-save">Save manual plan</button><span id="b3-plan-msg" class="note" role="status"></span></div>
+</div>
+<div class="panel">
+<h2>Tenant branding</h2>
+<p class="note" id="b3-brand-list-msg" role="status"></p>
+<div id="b3-brand-list" class="batch3-list"></div>
+<div class="formgrid">
+<div><label for="b3-brand-tenant">Tenant</label><select id="b3-brand-tenant"></select></div>
+<div><label for="b3-brand-name">Brand name</label><input id="b3-brand-name" maxlength="120" autocomplete="off"></div>
+<div class="wide"><label for="b3-brand-logo">Logo URL</label><input id="b3-brand-logo" maxlength="500" autocomplete="off" placeholder="https://"></div>
+<div><label for="b3-brand-domain">Support domain</label><input id="b3-brand-domain" maxlength="120" autocomplete="off"></div>
+<div><label for="b3-brand-color">Primary colour</label><input id="b3-brand-color" maxlength="7" autocomplete="off" placeholder="#F26A1B"></div>
+<div class="wide"><label class="sw" for="b3-brand-reseller"><input id="b3-brand-reseller" type="checkbox"> Reseller tenant</label></div>
+<div class="wide"><label class="sw" for="b3-brand-powered"><input id="b3-brand-powered" type="checkbox" checked> Show Powered by Arke</label></div>
+</div>
+<div class="acts"><button type="button" class="btn" id="b3-brand-save">Save branding</button><span id="b3-brand-msg" class="note" role="status"></span></div>
 </div>
 </section>
 
@@ -694,12 +866,17 @@
 <div id="toast" class="toast hide" role="status"></div>
 <script src="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="/assets/billing-entitlements.js?v=4d737e6f72"></script>
-<script src="dashboard-helpers.js?v=ee79eb500c"></script>
+<script src="dashboard-helpers.js?v=6ee28d1f5f"></script>
+<script src="batch3-helpers.js?v=1bf865b15d"></script>
 <script src="mission-graph.js?v=bb1343e89a"></script>
 <script src="mission-canvas.js?v=cece024829"></script>
 <script src="mission-wallboard.js?v=35d16e7134"></script>
 <script src="mission-flow.js?v=8187f7b628"></script>
-<script src="dashboard.js?v=36982300b3"></script>
+<script src="batch3-incidents.js?v=7030d6d71e"></script>
+<script src="batch3-visual.js?v=d128c47870"></script>
+<script src="batch3-backups.js?v=2e239a23d2"></script>
+<script src="batch3-plans.js?v=f1a1f1d5ed"></script>
+<script src="dashboard.js?v=0030d787ff"></script>
 
 </body>
 </html>
