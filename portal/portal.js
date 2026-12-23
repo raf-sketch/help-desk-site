@@ -292,8 +292,24 @@
     link.href = row.href;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.textContent = "Open " + row.label;
+    link.textContent = row.linkLabel || (row.sso ? "Open with SSO" : ("Open " + row.label));
     host.appendChild(link);
+  }
+
+  function paintEcoMetrics(host, row) {
+    if (!row) return;
+    if (row.liveMetrics) {
+      if (row.scoreLabel) host.appendChild(el("p", row.scoreLabel, "eco-score"));
+      if (row.bandLabel) host.appendChild(el("p", row.bandLabel));
+      if (row.statusLabel) {
+        if (row.key === "arke_help") host.appendChild(el("p", row.statusLabel, "note"));
+        else host.appendChild(el("span", row.statusLabel, "badge eco-status"));
+      }
+      if (row.summaryText) host.appendChild(el("p", row.summaryText));
+      if (row.checkedLabel) host.appendChild(el("p", "Checked " + row.checkedLabel, "note eco-checked"));
+      return;
+    }
+    host.appendChild(el("p", row.metricsNote, "note"));
   }
 
   function paintEcoCard(row) {
@@ -301,13 +317,7 @@
     card.setAttribute("data-product", row.key);
     card.appendChild(el("h3", row.label));
     card.appendChild(el("p", row.entitlementLabel, "note"));
-    if (row.liveMetrics) {
-      card.appendChild(el("p", row.scoreLabel, "eco-score"));
-      if (row.bandLabel) card.appendChild(el("p", row.bandLabel));
-      card.appendChild(el("p", row.statusLabel, "note"));
-    } else {
-      card.appendChild(el("p", row.metricsNote, "note"));
-    }
+    paintEcoMetrics(card, row);
     if (row.upgradeNote) card.appendChild(el("p", row.upgradeNote, "note"));
     paintEcoLink(card, row);
     return card;
@@ -376,13 +386,7 @@
       productHost.setAttribute("aria-labelledby", "eco-tab-" + selected.key);
       productHost.appendChild(el("h3", selected.label));
       productHost.appendChild(el("p", selected.entitlementLabel));
-      if (selected.liveMetrics) {
-        productHost.appendChild(el("p", selected.scoreLabel, "eco-score"));
-        if (selected.bandLabel) productHost.appendChild(el("p", selected.bandLabel));
-        productHost.appendChild(el("p", selected.statusLabel, "note"));
-      } else {
-        productHost.appendChild(el("p", selected.metricsNote, "note"));
-      }
+      paintEcoMetrics(productHost, selected);
       if (selected.upgradeNote) productHost.appendChild(el("p", selected.upgradeNote, "note"));
       paintEcoLink(productHost, selected);
     }
@@ -451,7 +455,9 @@
     var payload = null;
     var live = false;
     var sess = await sb.auth.getSession();
-    var token = sess && sess.data && sess.data.session && sess.data.session.access_token;
+    var token;
+    if (serviceId !== currentId) return;
+    token = sess && sess.data && sess.data.session && sess.data.session.access_token;
     if (token && serviceId) {
       try {
         var res = await fetch(billing.entitlementsUrl(SB_URL, serviceId), {
@@ -461,11 +467,15 @@
             apikey: SB_KEY
           }
         });
+        if (serviceId !== currentId) return;
         if (res.status === 200) payload = await res.json().catch(function () { return null; });
+        if (serviceId !== currentId) return;
       } catch (e) {
+        if (serviceId !== currentId) return;
         payload = null;
       }
     }
+    if (serviceId !== currentId) return;
     if (billing.hasEntitlementPayload(payload)) live = true;
     else payload = null;
     lastBillingPayload = payload;

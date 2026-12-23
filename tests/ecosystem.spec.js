@@ -4,6 +4,7 @@ const { test, expect } = require("@playwright/test");
 
 const mockJs = fs.readFileSync(path.join(__dirname, "supabase-mock.js"), "utf8");
 const HLC = "11111111-1111-4111-8111-111111111111";
+const CINCO = "22222222-2222-4222-8222-222222222222";
 const ACCOUNT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 function passingPillars() {
@@ -127,9 +128,16 @@ async function openPortal(page, over) {
       if (initial.billingEntitlementsError) {
         return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false }) });
       }
-      const payload = Object.prototype.hasOwnProperty.call(initial, "billingEntitlements")
-        ? initial.billingEntitlements
-        : { ok: true, account_id: null, plan: null, subscription: null };
+      const serviceId = new URL(url).searchParams.get("service_id") || "";
+      if (initial.billingDelayMs && initial.billingDelayServiceId === serviceId) {
+        await new Promise((resolve) => setTimeout(resolve, initial.billingDelayMs));
+      }
+      const byService = initial.billingEntitlementsByService || {};
+      const payload = Object.prototype.hasOwnProperty.call(byService, serviceId)
+        ? byService[serviceId]
+        : Object.prototype.hasOwnProperty.call(initial, "billingEntitlements")
+          ? initial.billingEntitlements
+          : { ok: true, account_id: null, plan: null, subscription: null };
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload) });
     }
     if (url.includes("supabase.co") || /stripe\.com/i.test(url)) return route.abort();
@@ -237,6 +245,185 @@ test("portal canceled and unwired fallback stay truthful without fake scores", a
   await expect(page.locator('[data-product="arke_aeo"]')).toContainText("Billing managed by invoice");
   await expect(page.locator("#score-value")).toHaveText("96");
   await expectNoFakeExternalScores(page);
+});
+
+test("portal renders wired live AEO and Guardian summary metrics", async ({ page }) => {
+  await openPortal(page, {
+    billingEntitlements: backendPayload("arke_complete", "active", {
+      ecosystem: {
+        unified: true,
+        products: {
+          arke_aeo: {
+            included: true,
+            metrics_wired: true,
+            metrics_status: "ok",
+            metrics: {
+              score: 88,
+              status_label: "Visible in answers",
+              checked_at: "2026-12-22T01:00:00.000Z",
+              summary_text: "AEO visibility is holding steady."
+            }
+          },
+          arke_guardian: {
+            included: true,
+            metrics_wired: true,
+            metrics_status: "ok",
+            metrics: {
+              score: 77,
+              status_label: "Reputation stable",
+              checked_at: "2026-12-22T02:00:00.000Z",
+              summary_text: "Guardian checks completed."
+            }
+          }
+        }
+      }
+    })
+  });
+  const aeo = page.locator('[data-product="arke_aeo"]');
+  const guardian = page.locator('[data-product="arke_guardian"]');
+  await expect(aeo.locator(".eco-score")).toHaveText("88 / 100");
+  await expect(aeo).toContainText("Visible in answers");
+  await expect(aeo).toContainText("AEO visibility is holding steady.");
+  await expect(aeo.locator(".eco-checked")).toContainText("Checked");
+  await expect(aeo.locator(".eco-checked")).toContainText("AEST");
+  await expect(guardian.locator(".eco-score")).toHaveText("77 / 100");
+  await expect(guardian).toContainText("Reputation stable");
+  await expect(aeo).not.toContainText("Live metrics not yet wired");
+  await page.getByRole("tab", { name: "Arke AEO" }).click();
+  await expect(page.locator("#eco-product .eco-score")).toHaveText("88 / 100");
+  await expect(page.locator("#eco-product")).toContainText("Visible in answers");
+});
+
+test("portal shows unavailable metrics without inventing scores", async ({ page }) => {
+  await openPortal(page, {
+    billingEntitlements: backendPayload("arke_complete", "active", {
+      ecosystem: {
+        unified: true,
+        products: {
+          arke_aeo: {
+            included: true,
+            metrics_wired: true,
+            metrics_status: "unavailable",
+            metrics: { score: 88, status_label: "Should not render" }
+          },
+          arke_guardian: {
+            included: true,
+            metrics_wired: false,
+            metrics_status: "unavailable",
+            score: 73
+          }
+        }
+      }
+    })
+  });
+  await expect(page.locator('[data-product="arke_aeo"]')).toContainText("Live metrics temporarily unavailable");
+  await expect(page.locator('[data-product="arke_guardian"]')).toContainText("Live metrics temporarily unavailable");
+  await expect(page.locator('[data-product="arke_aeo"]')).not.toContainText("88");
+  await expect(page.locator('[data-product="arke_guardian"]')).not.toContainText("73");
+  await expect(page.locator('[data-product="arke_aeo"] .eco-score')).toHaveCount(0);
+});
+
+test("portal uses Open with SSO only for allowlisted HTTPS handoff URLs", async ({ page }) => {
+  await openPortal(page, {
+    billingEntitlements: backendPayload("arke_complete", "active", {
+      ecosystem: {
+        unified: true,
+        products: {
+          arke_aeo: {
+            included: true,
+            sso_ready: true,
+            sso_url: "https://arkeaeo.com/sso?token=live"
+          },
+          arke_guardian: {
+            included: true,
+            sso_ready: true,
+            sso_url: "https://evil.example/phish"
+          }
+        }
+      }
+    })
+  });
+  const aeoLink = page.locator('[data-product="arke_aeo"] a');
+  const guardianLink = page.locator('[data-product="arke_guardian"] a');
+  await expect(aeoLink).toHaveText("Open with SSO");
+  await expect(aeoLink).toHaveAttribute("href", "https://arkeaeo.com/sso?token=live");
+  await expect(aeoLink).toHaveAttribute("target", "_blank");
+  await expect(aeoLink).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(guardianLink).toHaveText("Open Arke Guardian");
+  await expect(guardianLink).toHaveAttribute("href", "https://arkeguardian.com");
+  await expect(page.locator("body")).not.toContainText("evil.example");
+});
+
+test("portal labels included inactive products truthfully", async ({ page }) => {
+  await openPortal(page, {
+    billingEntitlements: backendPayload("arke_complete", "canceled", {
+      ecosystem: {
+        unified: true,
+        products: {
+          arke_help: { included: true, enabled: false, status: "inactive" },
+          arke_aeo: { included: true, enabled: false, status: "inactive" },
+          arke_guardian: { included: true, enabled: false, status: "inactive" }
+        }
+      }
+    })
+  });
+  await expect(page.locator('[data-product="arke_aeo"]')).toContainText("Included, inactive");
+  await expect(page.locator('[data-product="arke_guardian"]')).toContainText("Included, inactive");
+  await expect(page.locator('[data-product="arke_aeo"]')).not.toContainText("Not included");
+  await expectNoFakeExternalScores(page);
+});
+
+test("portal ignores a stale billing response after switching services", async ({ page }) => {
+  await openPortal(page, {
+    portalSession: { client: true, display_name: "Pilot Client", services: 2 },
+    billingDelayMs: 1200,
+    billingDelayServiceId: HLC,
+    clientServices: [
+      {
+        service_id: HLC,
+        code: "HLC",
+        name: "Health Lead Connect",
+        subscription_tier: "business",
+        health_status: "healthy",
+        score: 96,
+        score_band: "healthy",
+        score_state: "scored"
+      },
+      {
+        service_id: CINCO,
+        code: "CINCO",
+        name: "Cinco Medical",
+        subscription_tier: "growth",
+        health_status: "healthy",
+        score: 90,
+        score_band: "healthy",
+        score_state: "scored"
+      }
+    ],
+    clientOverviews: {
+      [HLC]: overview(),
+      [CINCO]: overview({
+        service_id: CINCO,
+        code: "CINCO",
+        name: "Cinco Medical",
+        subscription_tier: "growth",
+        score: 90,
+        raw_score: 90
+      })
+    },
+    billingEntitlementsByService: {
+      [HLC]: backendPayload("help_business", "active"),
+      [CINCO]: backendPayload("help_growth", "active")
+    }
+  });
+  await expect(page.locator("#service-switch")).toBeVisible();
+  await page.locator("#service-switch").selectOption(CINCO);
+  await expect(page.locator("#billing")).toContainText("Growth");
+  await expect(page.locator("#service-title")).toHaveText("Cinco Medical");
+  await page.waitForTimeout(1500);
+  await expect(page.locator("#billing")).toContainText("Growth");
+  await expect(page.locator("#billing")).not.toContainText("Business");
+  await expect(page.locator("#service-title")).toHaveText("Cinco Medical");
 });
 
 test("ecosystem overview fits a 390px viewport", async ({ page }) => {

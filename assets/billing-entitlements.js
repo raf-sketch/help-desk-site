@@ -9,8 +9,11 @@
   var INVOICE_CARD = "Billing managed by invoice";
   var INCLUDED_BUNDLE = "Included in your bundle";
   var INCLUDED = "Included";
+  var INCLUDED_INACTIVE = "Included, inactive";
   var NOT_INCLUDED = "Not included";
   var UNWIRED_METRICS = "Live metrics not yet wired";
+  var UNAVAILABLE_METRICS = "Live metrics temporarily unavailable";
+  var SSO_LINK_LABEL = "Open with SSO";
   var PRODUCTS = [
     { key: "arke_help", label: "Arke Help" },
     { key: "arke_aeo", label: "Arke AEO" },
@@ -382,12 +385,21 @@
     });
   }
 
+  function ecosystemStatus(row) {
+    return String(asObject(row).status == null ? "" : asObject(row).status).trim().toLowerCase();
+  }
+
   function liveProductIncluded(key, plan, payload) {
     var src = asObject(payload);
-    var ecoFlag = explicitFlag(ecosystemProduct(ecosystemBlock(src), key), ["included", "enabled", "entitled", "active"]);
+    var ecoRow = ecosystemProduct(ecosystemBlock(src), key);
+    var status = ecosystemStatus(ecoRow);
+    var ecoFlag;
     var entitlements = asObject(src.entitlements);
     var list = Array.isArray(src.entitlements) ? src.entitlements : null;
     var bundled;
+    if (status === "not_included" || status === "not_wired") return false;
+    if (status === "inactive" || status === "active") return true;
+    ecoFlag = explicitFlag(ecoRow, ["included", "enabled", "entitled", "active"]);
     if (ecoFlag != null) return ecoFlag;
     if (list) {
       return list.some(function (row) {
@@ -411,6 +423,122 @@
     return allowed;
   }
 
+  function parseHttpsUrl(candidate) {
+    var url = String(candidate == null ? "" : candidate).trim();
+    var parsed;
+    if (!url) return null;
+    try {
+      parsed = new URL(url);
+    } catch (e) {
+      return null;
+    }
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password) return null;
+    return parsed;
+  }
+
+  function safeSsoUrl(key, candidate) {
+    var allowed = PRODUCT_LINKS[key] || "";
+    var parsed = parseHttpsUrl(candidate);
+    if (!allowed || !parsed) return "";
+    if (parsed.origin !== allowed) return "";
+    return parsed.href;
+  }
+
+  function productHandoff(key, ecoRow) {
+    var row = asObject(ecoRow);
+    var ssoHref = "";
+    if (row.sso_ready === true) ssoHref = safeSsoUrl(key, row.sso_url);
+    if (ssoHref) return { href: ssoHref, sso: true, linkLabel: SSO_LINK_LABEL };
+    return {
+      href: safeProductUrl(key, row.url || row.href || row.deep_link),
+      sso: false,
+      linkLabel: ""
+    };
+  }
+
+  function clampMetricScore(value) {
+    var n = value == null || value === "" ? null : Number(value);
+    if (n == null || !isFinite(n)) return null;
+    n = Math.floor(n + 0.5);
+    if (n < 0) n = 0;
+    if (n > 100) n = 100;
+    return n;
+  }
+
+  function formatCheckedAt(value) {
+    var d;
+    if (value == null || value === "") return "";
+    d = new Date(value);
+    if (isNaN(d.getTime())) return "";
+    try {
+      return new Intl.DateTimeFormat("en-AU", {
+        timeZone: "Australia/Brisbane",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true
+      }).format(d) + " AEST";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function hasMetricsObject(row) {
+    var metrics = asObject(row).metrics;
+    return !!(metrics && typeof metrics === "object" && !Array.isArray(metrics));
+  }
+
+  function metricsStatusOf(row) {
+    return String(asObject(row).metrics_status == null ? "" : asObject(row).metrics_status).trim().toLowerCase();
+  }
+
+  function unwiredMetricsView(note, statusNote) {
+    return {
+      liveMetrics: false,
+      metricsNote: note,
+      score: null,
+      scoreLabel: "",
+      statusLabel: "",
+      bandLabel: "",
+      checkedAt: "",
+      checkedLabel: "",
+      summaryText: "",
+      statusNote: statusNote || ""
+    };
+  }
+
+  function externalMetricsView(ecoRow, live) {
+    var row = asObject(ecoRow);
+    var status = metricsStatusOf(row);
+    var statusNote = row.status_note ? String(row.status_note) : "";
+    var metrics;
+    var score;
+    var checkedAt;
+    if (!live) return unwiredMetricsView(UNWIRED_METRICS, statusNote);
+    if (status === "unavailable") return unwiredMetricsView(UNAVAILABLE_METRICS, statusNote);
+    if (row.metrics_wired !== true || status === "unconfigured" || !hasMetricsObject(row)) {
+      return unwiredMetricsView(UNWIRED_METRICS, statusNote);
+    }
+    metrics = asObject(row.metrics);
+    score = clampMetricScore(metrics.score);
+    checkedAt = metrics.checked_at ? String(metrics.checked_at) : "";
+    return {
+      liveMetrics: true,
+      metricsNote: "",
+      score: score,
+      scoreLabel: score == null ? "" : (String(score) + " / 100"),
+      statusLabel: metrics.status_label ? String(metrics.status_label) : "",
+      bandLabel: "",
+      checkedAt: checkedAt,
+      checkedLabel: formatCheckedAt(checkedAt),
+      summaryText: metrics.summary_text ? String(metrics.summary_text) : "",
+      statusNote: statusNote
+    };
+  }
+
   function helpHealthView(helpHealth) {
     var src = asObject(helpHealth);
     var score = src.score;
@@ -430,8 +558,9 @@
     };
   }
 
-  function cardEntitlementLabel(key, included, bundled, live) {
+  function cardEntitlementLabel(key, included, bundled, live, inactive) {
     if (!live) return key === "arke_help" && included ? INCLUDED : INVOICE_CARD;
+    if (included && inactive) return INCLUDED_INACTIVE;
     if (included && bundled) return INCLUDED_BUNDLE;
     if (included) return INCLUDED;
     return NOT_INCLUDED;
@@ -450,23 +579,44 @@
     var products = PRODUCTS.map(function (item) {
       var ecoRow = live ? ecosystemProduct(eco, item.key) : {};
       var included = live ? liveProductIncluded(item.key, plan, src) : (item.key === "arke_help" && !!(plan && plan.products.arke_help));
-      var href = item.key === "arke_help" ? "" : safeProductUrl(item.key, ecoRow.url || ecoRow.href || ecoRow.deep_link);
-      var external = !!href;
+      var inactive = live && included === true && ecosystemStatus(ecoRow) === "inactive";
       var help = item.key === "arke_help";
+      var metrics = help ? {
+        liveMetrics: true,
+        metricsNote: "",
+        score: health.score,
+        scoreLabel: health.scoreLabel,
+        statusLabel: health.statusLabel,
+        bandLabel: health.bandLabel,
+        checkedAt: "",
+        checkedLabel: "",
+        summaryText: "",
+        statusNote: ""
+      } : externalMetricsView(ecoRow, live);
+      var handoff = help ? { href: "", sso: false, linkLabel: "" } : productHandoff(item.key, ecoRow);
+      var href = handoff.href;
+      var external = !!href;
       return {
         key: item.key,
         label: item.label,
         included: included === true,
-        entitlementLabel: cardEntitlementLabel(item.key, included === true, bundled, live),
+        inactive: inactive,
+        entitlementLabel: cardEntitlementLabel(item.key, included === true, bundled, live, inactive),
         upgradeNote: !live || included ? "" : "Available on Arke Complete bundles.",
         href: href,
         external: external,
-        liveMetrics: help,
-        metricsNote: help ? "" : UNWIRED_METRICS,
-        score: help ? health.score : null,
-        scoreLabel: help ? health.scoreLabel : "",
-        statusLabel: help ? health.statusLabel : "",
-        bandLabel: help ? health.bandLabel : "",
+        sso: handoff.sso === true,
+        linkLabel: handoff.sso ? SSO_LINK_LABEL : (href ? ("Open " + item.label) : ""),
+        liveMetrics: metrics.liveMetrics,
+        metricsNote: metrics.metricsNote,
+        score: metrics.score,
+        scoreLabel: metrics.scoreLabel,
+        statusLabel: metrics.statusLabel,
+        bandLabel: metrics.bandLabel,
+        checkedAt: metrics.checkedAt,
+        checkedLabel: metrics.checkedLabel,
+        summaryText: metrics.summaryText,
+        statusNote: metrics.statusNote,
         paused: help ? health.paused : false
       };
     });
@@ -480,8 +630,10 @@
       products: products,
       switcher: SWITCHER.slice(),
       unwiredNote: UNWIRED_METRICS,
+      unavailableNote: UNAVAILABLE_METRICS,
       invoiceCard: INVOICE_CARD,
-      includedBundle: INCLUDED_BUNDLE
+      includedBundle: INCLUDED_BUNDLE,
+      includedInactive: INCLUDED_INACTIVE
     };
   }
 
@@ -560,7 +712,10 @@
     FALLBACK_BILLING: FALLBACK_BILLING,
     INVOICE_CARD: INVOICE_CARD,
     INCLUDED_BUNDLE: INCLUDED_BUNDLE,
+    INCLUDED_INACTIVE: INCLUDED_INACTIVE,
     UNWIRED_METRICS: UNWIRED_METRICS,
+    UNAVAILABLE_METRICS: UNAVAILABLE_METRICS,
+    SSO_LINK_LABEL: SSO_LINK_LABEL,
     PRODUCTS: PRODUCTS,
     PRODUCT_LINKS: PRODUCT_LINKS,
     PLANS: PLANS,
@@ -570,6 +725,8 @@
     missingSubscription: missingSubscription,
     entitlementsUrl: entitlementsUrl,
     stripeActive: stripeActive,
+    safeProductUrl: safeProductUrl,
+    safeSsoUrl: safeSsoUrl,
     entitlementsView: entitlementsView,
     ecosystemView: ecosystemView,
     summaryLines: summaryLines

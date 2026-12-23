@@ -374,6 +374,12 @@ main { padding: 1rem 0 2.5rem; }
   font-weight: 800;
   margin: .2rem 0;
 }
+.eco-status {
+  margin: .35rem 0;
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.eco-checked { margin-top: .35rem; }
 .eco-card a, .eco-product a {
   display: inline-flex;
   align-items: center;
