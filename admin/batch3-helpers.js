@@ -17,7 +17,7 @@
   var BILLING_MODES = ["manual_invoice", "complimentary", "internal", "reseller"];
   var COLOR_RE = /^#[0-9a-fA-F]{6}$/;
   var TITLE_MAX = 160;
-  var SUMMARY_MAX = 2000;
+  var SUMMARY_MAX = 4000;
   var NOTE_MAX = 2000;
   var NAME_MAX = 120;
   var URL_MAX = 500;
@@ -171,7 +171,7 @@
   function upsertIncidentArgs(input) {
     var src = asObject(input);
     var title = asString(src.title);
-    var summary = src.summary == null ? "" : String(src.summary);
+    var summary = src.summary == null ? "" : String(src.summary).trim();
     var severity = asString(src.severity) || "minor";
     var status = asString(src.status) || "investigating";
     if (!asString(src.serviceId) && !asString(src.service_id)) {
@@ -179,7 +179,8 @@
     }
     if (!title) return { ok: false, error: "Enter an incident title." };
     if (title.length > TITLE_MAX) return { ok: false, error: "Incident title is too long." };
-    if (summary.length > SUMMARY_MAX) return { ok: false, error: "Incident summary is too long." };
+    if (!summary) return { ok: false, error: "Enter an incident summary." };
+    if (summary.length > SUMMARY_MAX) return { ok: false, error: "Incident summary must be 4000 characters or fewer." };
     if (!incidentSeverityOk(severity)) return { ok: false, error: "Choose a valid severity." };
     if (!incidentStatusOk(status)) return { ok: false, error: "Choose a valid incident status." };
     return {
@@ -432,11 +433,13 @@
   function upsertBackupTargetArgs(input) {
     var src = asObject(input);
     var type = asString(src.targetType || src.target_type);
+    var schedule = asString(src.scheduleLabel || src.schedule_label);
     var retention = Number(src.retentionDays != null ? src.retentionDays : src.retention_days);
     if (!asString(src.serviceId) && !asString(src.service_id)) {
       return { ok: false, error: "Choose a service." };
     }
     if (!backupTargetTypeOk(type)) return { ok: false, error: "Choose a valid backup target type." };
+    if (!schedule) return { ok: false, error: "Enter a backup schedule label." };
     if (!retentionOk(retention)) return { ok: false, error: "Retention must be a whole number of days from 1 to 3650." };
     return {
       ok: true,
@@ -444,7 +447,7 @@
         p_id: asString(src.id) || null,
         p_service_id: asString(src.serviceId || src.service_id),
         p_target_type: type,
-        p_schedule_label: asString(src.scheduleLabel || src.schedule_label),
+        p_schedule_label: schedule,
         p_retention_days: retention,
         p_storage_region: asString(src.storageRegion || src.storage_region) || "ap-southeast-2",
         p_enabled: src.enabled !== false
@@ -561,12 +564,25 @@
       invoiceReference: asString(src.invoice_reference),
       monthlyPriceAud: src.monthly_price_aud == null || src.monthly_price_aud === "" ? null : asNumber(src.monthly_price_aud, null),
       renewalDate: asString(src.renewal_date),
-      entitlements: src.entitlements && typeof src.entitlements === "object" ? src.entitlements : {}
+      entitlements: entitlementsObject(src.entitlements_json != null ? src.entitlements_json : src.entitlements)
     };
   }
 
   function planAssignmentList(value) {
     return asRows(value).map(planAssignmentRow);
+  }
+
+  function entitlementsObject(value) {
+    if (value && typeof value === "object" && !Array.isArray(value)) return value;
+    if (typeof value === "string" && value.trim()) {
+      try {
+        var parsed = JSON.parse(value);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      } catch (err) {
+        return {};
+      }
+    }
+    return {};
   }
 
   function parseEntitlements(value) {

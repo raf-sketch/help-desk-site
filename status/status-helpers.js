@@ -87,7 +87,11 @@
       var key = row.status.toLowerCase();
       return key !== "closed";
     });
-    var maintenance = asRows(body.maintenance_windows || body.maintenance).map(function (row) {
+    var maintenanceSource = asObject(body.maintenance_windows);
+    var maintenance = asRows(maintenanceSource.windows);
+    if (!maintenance.length) maintenance = asRows(body.maintenance_windows);
+    if (!maintenance.length) maintenance = asRows(body.maintenance);
+    maintenance = maintenance.map(function (row) {
       var item = asObject(row);
       return {
         title: text(item.title || item.name) || "Maintenance",

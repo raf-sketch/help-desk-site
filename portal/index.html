@@ -8,9 +8,9 @@
 <title>Arke Help | Client portal</title>
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="portal.css?v=6ed9b6d981" as="style">
+<link rel="preload" href="portal.css?v=30ce5bccf5" as="style">
 <link rel="preload" href="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" as="script">
-<link rel="stylesheet" href="portal.css?v=6ed9b6d981">
+<link rel="stylesheet" href="portal.css?v=30ce5bccf5">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -20,7 +20,7 @@
 <div id="login" class="gate hide">
 <a class="brand" href="/portal/"><svg class="mark" viewBox="0 0 36 36" width="32" height="32" aria-hidden="true" focusable="false"><path fill="none" stroke="#0A0F1E" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="butt" d="M6.2 32 18 4.2 29.8 32"/><rect x="6.4" y="16.6" width="23.2" height="4.6" rx=".6" fill="#F26A1B"/></svg><span>Arke Help</span></a>
 <h1>Client portal</h1>
-<p class="note">Invited clients only. We will email a sign-in link. This portal is read only.</p>
+<p class="note">Invited clients only. We will email a sign-in link. You can view health and manage tickets for your organisation.</p>
 <p id="loginerr" class="err hide" role="alert"></p>
 <p id="login-status" class="note" role="status"></p>
 <form id="login-form">
@@ -44,7 +44,7 @@
 </div>
 </header>
 <main id="main" class="wrap">
-<p class="note">Times in Brisbane time. This portal is read only.</p>
+<p class="note">Times in Brisbane time. Health data is read only. You can open and reply to tickets for your organisation.</p>
 <p id="apperr" class="err hide" role="alert"></p>
 <section class="panel" aria-labelledby="portfolio-title">
 <h1 id="portfolio-title">Your services</h1>
@@ -119,6 +119,25 @@
 <h2 id="reports-title">Monthly reports</h2>
 <div id="reports"></div>
 </section>
+<section class="panel" id="portal-tickets" aria-labelledby="portal-tickets-title">
+<h2 id="portal-tickets-title">Tickets</h2>
+<p class="note">Tickets for this organisation. You can open a thread, reply, or submit a new ticket.</p>
+<div class="acts"><button type="button" class="btn" id="portal-ticket-new">New Ticket</button></div>
+<p class="note" id="portal-ticket-msg" role="status"></p>
+<div id="portal-ticket-list" class="ticket-list"></div>
+<div id="portal-ticket-thread" class="hide"></div>
+<form id="portal-new-ticket" class="hide">
+<h3>New Ticket</h3>
+<label for="portal-nt-subject">Subject</label>
+<input id="portal-nt-subject" maxlength="200" required>
+<label for="portal-nt-body">Details</label>
+<textarea id="portal-nt-body" rows="5" maxlength="4000" required></textarea>
+<label for="portal-nt-files">Attachments (optional)</label>
+<input id="portal-nt-files" type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf">
+<div class="acts"><button type="submit" class="btn">Submit ticket</button><button type="button" class="btn sec" id="portal-nt-cancel">Cancel</button></div>
+<p class="note" id="portal-new-ticket-msg" role="status"></p>
+</form>
+</section>
 </div>
 <section class="panel" id="portal-restore" aria-labelledby="portal-restore-title">
 <h2 id="portal-restore-title">Restore requests</h2>
@@ -151,7 +170,8 @@
 <script src="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="/assets/billing-entitlements.js?v=4d737e6f72"></script>
 <script src="portal-helpers.js?v=f05cef9217"></script>
+<script src="portal-tickets.js?v=004fbbed59"></script>
 <script src="portal-batch3.js?v=d203bfe44a"></script>
-<script src="portal.js?v=f49832fca9"></script>
+<script src="portal.js?v=f35fc8c6ee"></script>
 </body>
 </html>

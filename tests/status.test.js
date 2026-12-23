@@ -30,8 +30,12 @@ test("public status helpers parse overall status, uptime, components and inciden
   assert.equal(statusPage.parsePublicStatus({
     status: "degraded",
     incidents: [{ title: "API latency", severity: "major", status: "investigating" }],
-    maintenance_windows: [{ title: "Database upgrade", starts_at: "2026-12-24T01:00:00.000Z" }]
+    maintenance_windows: { count: 1, windows: [{ title: "Database upgrade", starts_at: "2026-12-24T01:00:00.000Z" }] }
   }).maintenanceWindows[0].title, "Database upgrade");
+  assert.equal(statusPage.parsePublicStatus({
+    status: "operational",
+    maintenance_windows: [{ title: "Legacy window", starts_at: "2026-12-24T01:00:00.000Z" }]
+  }).maintenanceWindows[0].title, "Legacy window");
   assert.equal(statusPage.parsePublicStatus({ status: "operational", incidents: [] }).incidents.length, 0);
   assert.equal(statusPage.publicStatusUrl(statusPage.SB_URL), "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/public-status");
   assert.equal(statusPage.fallbackState("missing").title.includes("not available"), true);

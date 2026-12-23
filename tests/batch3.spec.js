@@ -121,7 +121,7 @@ function staffState(over) {
       invoice_reference: "INV-100",
       monthly_price_aud: 199,
       renewal_date: "2027-01-01",
-      entitlements: { seats: 5 }
+      entitlements_json: { seats: 5 }
     }],
     tenantBranding: [{
       tenant_id: TENANT,
@@ -336,12 +336,16 @@ test("owners can assign a manual plan and white-label branding without Stripe", 
   await openAdmin(page);
   await page.getByRole("button", { name: "Plans & White-Label" }).click();
   await expect(page.locator("#b3-plan-list")).toContainText("business");
+  await page.getByRole("button", { name: "Edit plan" }).click();
+  await expect(page.locator("#b3-plan-entitlements")).toHaveValue(/"seats": 5/);
   await expect(page.locator("body")).not.toContainText("Stripe Checkout button");
   await page.locator("#b3-plan-service").selectOption(SVC);
   await page.locator("#b3-plan-tier").selectOption("growth");
   await page.locator("#b3-plan-mode").selectOption("reseller");
   await page.getByRole("button", { name: "Save manual plan" }).click();
   await expect(page.locator("#b3-plan-msg")).toContainText("Stripe Checkout stays parked");
+  await page.getByRole("button", { name: "Edit plan" }).click();
+  await expect(page.locator("#b3-plan-entitlements")).toHaveValue(/"seats": 5/);
   await page.locator("#b3-brand-name").fill("Aliquot Support");
   await page.locator("#b3-brand-logo").fill("https://cdn.example/logo.png");
   await page.locator("#b3-brand-color").fill("#112233");
@@ -381,7 +385,7 @@ test("public status page renders incidents and maintenance windows", async ({ pa
         summary: { uptime_24h_pct: 99.1 },
         components: [{ name: "Help desk", status: "degraded" }],
         incidents: [{ title: "API latency", summary: "Slow checkout", severity: "major", status: "investigating", started_at: "2026-12-23T01:00:00.000Z" }],
-        maintenance_windows: [{ title: "Database upgrade", starts_at: "2026-12-24T01:00:00.000Z", ends_at: "2026-12-24T03:00:00.000Z", notes: "Read only" }]
+        maintenance_windows: { count: 1, windows: [{ title: "Database upgrade", starts_at: "2026-12-24T01:00:00.000Z", ends_at: "2026-12-24T03:00:00.000Z", notes: "Read only" }] }
       })
     });
   });

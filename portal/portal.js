@@ -640,6 +640,7 @@
     lastBillingLive = false;
     ecoTab = "overview";
     $("detail").classList.remove("hide");
+    if (window.PortalTickets) PortalTickets.onService(currentId);
     paintOverview(data);
     var drills = await loadRestoreDrills(currentId);
     if (currentId !== serviceId) return;
@@ -761,6 +762,7 @@
       session = null;
     }
   });
+  if (window.PortalTickets) PortalTickets.bind(sb);
   if (window.PortalBatch3) PortalBatch3.bind(sb);
   boot().catch(function () { show("login"); });
 })();

@@ -1677,8 +1677,8 @@
     return { personId: value, unassigned: false };
   }
 
-  var OWNER_TABS = ["mission", "jobs", "tickets", "work", "services", "incidents", "visual", "backups", "plans", "alerts", "clients", "projects", "releases", "chats", "approvals", "with_bot", "workload", "staff"];
-  var STAFF_TABS = ["jobs", "tickets", "work", "services", "incidents", "visual", "backups", "alerts", "projects", "releases", "chats"];
+  var OWNER_TABS = ["mission", "jobs", "tickets", "work", "services", "reports", "checks", "sites_tenants", "incidents", "visual", "backups", "plans", "alerts", "clients", "projects", "releases", "chats", "approvals", "with_bot", "workload", "staff"];
+  var STAFF_TABS = ["jobs", "tickets", "work", "services", "reports", "checks", "sites_tenants", "incidents", "visual", "backups", "alerts", "projects", "releases", "chats"];
   var OWNER_ONLY_TABS = ["mission", "clients", "plans", "workload", "approvals", "with_bot", "staff"];
   var MY_JOBS_OWNER_SUB = "Work assigned to one person. Owners can still see every service, ticket and project.";
   var MY_JOBS_SCOPED_SUB = "Tickets, work items and projects assigned to you. Related services and releases appear with those jobs.";

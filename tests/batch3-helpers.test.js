@@ -29,7 +29,10 @@ test("incident helpers validate severity, status and client notify payloads", ()
     started_at: "2026-12-23T01:00:00.000Z"
   }]);
   assert.equal(rows[0].title, "API latency");
-  assert.equal(h.upsertIncidentArgs({ serviceId: "svc-1", title: "API latency", severity: "major", status: "investigating" }).ok, true);
+  assert.equal(h.upsertIncidentArgs({ serviceId: "svc-1", title: "API latency", summary: "Checkout is slow", severity: "major", status: "investigating" }).ok, true);
+  assert.equal(h.upsertIncidentArgs({ serviceId: "svc-1", title: "API latency", summary: "   ", severity: "major", status: "investigating" }).ok, false);
+  assert.match(h.upsertIncidentArgs({ serviceId: "svc-1", title: "API latency", summary: "", severity: "major", status: "investigating" }).error, /summary/i);
+  assert.equal(h.upsertIncidentArgs({ serviceId: "svc-1", title: "API latency", summary: "x".repeat(4001), severity: "major", status: "investigating" }).ok, false);
   assert.equal(h.upsertIncidentArgs({ serviceId: "svc-1", title: "API latency", severity: "severe", status: "investigating" }).ok, false);
   assert.deepEqual(h.listIncidentsArgs("svc-1", "investigating", 20), { p_service_id: "svc-1", p_status: "investigating", p_limit: 20 });
   assert.equal(h.notifyIncidentBody("inc-1", "We are investigating.").ok, true);
@@ -95,12 +98,21 @@ test("backup helpers badge parked Sydney S3 honestly and validate restore drills
   assert.match(h.s3StatusCopy(false), /not active yet/);
   const target = h.backupTargetList([{ id: "bak-1", service_id: "svc-1", target_type: "database", retention_days: 30, storage_region: "ap-southeast-2", s3_configured: false }])[0];
   assert.equal(target.s3Badge, "Ready for Sydney S3");
-  assert.equal(h.upsertBackupTargetArgs({ serviceId: "svc-1", targetType: "database", retentionDays: 30 }).ok, true);
-  assert.equal(h.upsertBackupTargetArgs({ serviceId: "svc-1", targetType: "database", retentionDays: 0 }).ok, false);
+  assert.equal(h.upsertBackupTargetArgs({ serviceId: "svc-1", targetType: "database", scheduleLabel: "Nightly", retentionDays: 30 }).ok, true);
+  assert.equal(h.upsertBackupTargetArgs({ serviceId: "svc-1", targetType: "database", scheduleLabel: "  ", retentionDays: 30 }).ok, false);
+  assert.match(h.upsertBackupTargetArgs({ serviceId: "svc-1", targetType: "database", retentionDays: 30 }).error, /schedule/i);
+  assert.equal(h.upsertBackupTargetArgs({ serviceId: "svc-1", targetType: "database", scheduleLabel: "Nightly", retentionDays: 0 }).ok, false);
   assert.equal(h.logBackupDrillArgs({ targetId: "bak-1", status: "passed", notes: "Checksum matched", sizeBytes: 2048 }).ok, true);
   assert.equal(h.updateRestoreRequestArgs({ id: "req-1", status: "approved", staffNotes: "Queued" }).ok, true);
   assert.equal(h.clientRestoreArgs({ serviceId: "svc-1", targetType: "database", pointInTimeLabel: "Last night", reason: "Need yesterday's data" }).ok, true);
   assert.equal(h.clientRestoreArgs({ serviceId: "svc-1", targetType: "database", pointInTimeLabel: "x".repeat(121), reason: "Need restore" }).ok, false);
+});
+
+test("plan helpers read entitlements_json and keep a fallback for entitlements", () => {
+  const fromJson = h.planAssignmentList([{ service_id: "svc-1", entitlements_json: { seats: 5 } }])[0];
+  assert.deepEqual(fromJson.entitlements, { seats: 5 });
+  const fromFallback = h.planAssignmentList([{ service_id: "svc-1", entitlements: { seats: 2 } }])[0];
+  assert.deepEqual(fromFallback.entitlements, { seats: 2 });
 });
 
 test("plan and branding helpers reject unsafe logo URLs and colours", () => {
@@ -125,7 +137,7 @@ test("public status helpers parse recent incidents and maintenance windows", () 
   const view = statusPage.parsePublicStatus({
     status: "degraded",
     incidents: [{ title: "API latency", summary: "Slow checkout", severity: "major", status: "investigating", started_at: "2026-12-23T01:00:00.000Z" }],
-    maintenance_windows: [{ title: "Database upgrade", starts_at: "2026-12-24T01:00:00.000Z", ends_at: "2026-12-24T03:00:00.000Z" }]
+    maintenance_windows: { count: 1, windows: [{ title: "Database upgrade", starts_at: "2026-12-24T01:00:00.000Z", ends_at: "2026-12-24T03:00:00.000Z" }] }
   });
   assert.equal(view.incidents[0].severity, "major");
   assert.equal(view.maintenanceWindows[0].title, "Database upgrade");
