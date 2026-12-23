@@ -351,11 +351,162 @@ test("ecosystem copy uses Australian English and avoids dash punctuation", () =>
   const lines = [
     billing.INVOICE_CARD,
     billing.INCLUDED_BUNDLE,
+    billing.INCLUDED_INACTIVE,
     billing.UNWIRED_METRICS,
+    billing.UNAVAILABLE_METRICS,
+    billing.SSO_LINK_LABEL,
     billing.ecosystemView(null, "business", { live: false }, {}).products[1].upgradeNote
   ].join(" ");
   assert.equal(lines.includes("\u2014"), false);
   assert.equal(lines.includes("\u2013"), false);
+});
+
+function wiredMetricsPayload(extras) {
+  const payload = completeEcosystemPayload();
+  payload.ecosystem.products.arke_aeo = Object.assign({
+    included: true,
+    url: "https://arkeaeo.com",
+    metrics_wired: true,
+    metrics_status: "ok",
+    metrics: {
+      score: 88,
+      status_label: "Visible in answers",
+      checked_at: "2026-12-22T01:00:00.000Z",
+      summary_text: "AEO visibility is holding steady."
+    }
+  }, extras && extras.arke_aeo);
+  payload.ecosystem.products.arke_guardian = Object.assign({
+    included: true,
+    url: "https://arkeguardian.com",
+    metrics_wired: true,
+    metrics_status: "ok",
+    metrics: {
+      score: 77,
+      status_label: "Reputation stable",
+      checked_at: "2026-12-22T02:00:00.000Z",
+      summary_text: "Guardian checks completed."
+    }
+  }, extras && extras.arke_guardian);
+  return payload;
+}
+
+test("wired ecosystem cards render live summary metrics from the backend payload", () => {
+  const view = billing.ecosystemView(wiredMetricsPayload(), "business", { live: true }, {
+    score: 96,
+    statusLabel: "All Systems Operational",
+    bandLabel: "Healthy"
+  });
+  assert.equal(view.products[1].liveMetrics, true);
+  assert.equal(view.products[1].score, 88);
+  assert.equal(view.products[1].scoreLabel, "88 / 100");
+  assert.equal(view.products[1].statusLabel, "Visible in answers");
+  assert.equal(view.products[1].summaryText, "AEO visibility is holding steady.");
+  assert.match(view.products[1].checkedLabel, /AEST$/);
+  assert.equal(view.products[2].score, 77);
+  assert.equal(view.products[2].statusLabel, "Reputation stable");
+  assert.equal(view.products[1].metricsNote, "");
+});
+
+test("unwired, unconfigured, missing and invoice fallback metrics never invent scores", () => {
+  const unwired = billing.ecosystemView(completeEcosystemPayload(), "business", { live: true }, { score: 96 });
+  assert.equal(unwired.products[1].liveMetrics, false);
+  assert.equal(unwired.products[1].metricsNote, billing.UNWIRED_METRICS);
+  assert.equal(unwired.products[1].score, null);
+
+  const unconfigured = billing.ecosystemView(wiredMetricsPayload({
+    arke_aeo: { metrics_wired: true, metrics_status: "unconfigured" }
+  }), "business", { live: true }, { score: 96 });
+  assert.equal(unconfigured.products[1].liveMetrics, false);
+  assert.equal(unconfigured.products[1].metricsNote, billing.UNWIRED_METRICS);
+  assert.equal(unconfigured.products[1].score, null);
+
+  const missing = billing.ecosystemView(wiredMetricsPayload({
+    arke_aeo: { metrics_wired: true, metrics: null }
+  }), "business", { live: true }, { score: 96 });
+  assert.equal(missing.products[1].metricsNote, billing.UNWIRED_METRICS);
+  assert.equal(missing.products[1].score, null);
+
+  const invoice = billing.ecosystemView(null, "business", { live: false }, { score: 96 });
+  assert.equal(invoice.products[1].metricsNote, billing.UNWIRED_METRICS);
+  assert.equal(invoice.products[2].score, null);
+});
+
+test("unavailable upstream metrics stay truthful without mock scores", () => {
+  const view = billing.ecosystemView(wiredMetricsPayload({
+    arke_aeo: { metrics_wired: true, metrics_status: "unavailable" },
+    arke_guardian: { metrics_wired: false, metrics_status: "unavailable" }
+  }), "business", { live: true }, { score: 96 });
+  assert.equal(view.products[1].liveMetrics, false);
+  assert.equal(view.products[1].metricsNote, billing.UNAVAILABLE_METRICS);
+  assert.equal(view.products[1].score, null);
+  assert.equal(view.products[2].metricsNote, billing.UNAVAILABLE_METRICS);
+  assert.equal(JSON.stringify(view.products[1]).includes("88"), false);
+});
+
+test("SSO handoff accepts only the product HTTPS origin and otherwise falls back", () => {
+  assert.equal(billing.safeSsoUrl("arke_aeo", "https://arkeaeo.com/sso?token=abc"), "https://arkeaeo.com/sso?token=abc");
+  assert.equal(billing.safeSsoUrl("arke_guardian", "https://arkeguardian.com/handoff"), "https://arkeguardian.com/handoff");
+  assert.equal(billing.safeSsoUrl("arke_aeo", "https://arkeguardian.com/sso"), "");
+  assert.equal(billing.safeSsoUrl("arke_aeo", "http://arkeaeo.com/sso"), "");
+  assert.equal(billing.safeSsoUrl("arke_aeo", "https://evil.example/sso"), "");
+  assert.equal(billing.safeSsoUrl("arke_aeo", "https://arkeaeo.com.evil.example/sso"), "");
+  assert.equal(billing.safeSsoUrl("arke_guardian", ["java", "script:alert(1)"].join("")), "");
+
+  const accepted = billing.ecosystemView(wiredMetricsPayload({
+    arke_aeo: { sso_ready: true, sso_url: "https://arkeaeo.com/sso?token=live" },
+    arke_guardian: { sso_ready: true, sso_url: "https://arkeguardian.com/sso?token=live" }
+  }), "business", { live: true }, { score: 96 });
+  assert.equal(accepted.products[1].sso, true);
+  assert.equal(accepted.products[1].href, "https://arkeaeo.com/sso?token=live");
+  assert.equal(accepted.products[1].linkLabel, "Open with SSO");
+  assert.equal(accepted.products[2].href, "https://arkeguardian.com/sso?token=live");
+
+  const rejected = billing.ecosystemView(wiredMetricsPayload({
+    arke_aeo: { sso_ready: true, sso_url: "https://evil.example/phish" },
+    arke_guardian: { sso_ready: true, sso_url: "http://arkeguardian.com/sso" }
+  }), "business", { live: true }, { score: 96 });
+  assert.equal(rejected.products[1].sso, false);
+  assert.equal(rejected.products[1].href, "https://arkeaeo.com");
+  assert.equal(rejected.products[1].linkLabel, "Open Arke AEO");
+  assert.equal(rejected.products[2].href, "https://arkeguardian.com");
+});
+
+test("included but inactive ecosystem status reads Included, inactive", () => {
+  const payload = backendPayload("arke_complete", "canceled");
+  payload.ecosystem = {
+    unified: true,
+    products: {
+      arke_help: { included: true, enabled: false, status: "inactive" },
+      arke_aeo: { included: true, enabled: false, status: "inactive" },
+      arke_guardian: { included: true, enabled: false, status: "inactive" }
+    }
+  };
+  const view = billing.ecosystemView(payload, "business", { live: true }, { score: 81, statusLabel: "Degraded" });
+  assert.equal(view.products[0].entitlementLabel, "Included, inactive");
+  assert.equal(view.products[1].entitlementLabel, "Included, inactive");
+  assert.equal(view.products[2].entitlementLabel, "Included, inactive");
+  assert.equal(view.products[1].included, true);
+  assert.equal(view.products[1].inactive, true);
+
+  const standalone = backendPayload("help_business", "active");
+  standalone.ecosystem = {
+    products: {
+      arke_aeo: { enabled: false, status: "not_included" },
+      arke_guardian: { enabled: false, status: "not_included" }
+    }
+  };
+  const standaloneView = billing.ecosystemView(standalone, "business", { live: true }, { score: 96 });
+  assert.equal(standaloneView.products[1].entitlementLabel, "Not included");
+  assert.equal(standaloneView.products[2].entitlementLabel, "Not included");
+});
+
+test("portal loadBilling ignores stale responses after the selected service changes", () => {
+  const portalJs = fs.readFileSync(path.join(__dirname, "..", "portal/portal.js"), "utf8");
+  assert.match(portalJs, /async function loadBilling\(serviceId, overview\)/);
+  assert.match(portalJs, /if \(serviceId !== currentId\) return;/);
+  const loadBilling = portalJs.slice(portalJs.indexOf("async function loadBilling"));
+  const guards = loadBilling.match(/if \(serviceId !== currentId\) return;/g) || [];
+  assert.equal(guards.length >= 3, true);
 });
 
 test("shipped billing files contain no unsafe HTML sinks, Stripe hosts or billing mutations", () => {
@@ -365,6 +516,7 @@ test("shipped billing files contain no unsafe HTML sinks, Stripe hosts or billin
     assert.equal(text.includes("outerHTML"), false, rel);
     assert.equal(text.includes("insertAdjacentHTML"), false, rel);
     assert.equal(text.includes("document.write"), false, rel);
+    assert.equal(text.includes("eval("), false, rel);
     assert.equal(/stripe\.com/i.test(text), false, rel);
     assert.equal(/checkout\.stripe/i.test(text), false, rel);
     assert.equal(text.includes("Optimal DX"), false, rel);
