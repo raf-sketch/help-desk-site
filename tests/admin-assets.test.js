@@ -45,6 +45,16 @@ test("admin scripts and stylesheets use content-hash cache busting and matching 
   assert.match(html, new RegExp('rel="preload" href="/assets/fonts/inter-latin-wght-normal\\.woff2\\?v=' + hash10("assets/fonts/inter-latin-wght-normal.woff2") + '" as="font"'));
 });
 
+test("admin restore drill query selects isolated restore and PITR columns", () => {
+  const js = fs.readFileSync(path.join(root, "admin/dashboard.js"), "utf8");
+  assert.equal(js.includes("backup_restore_drills"), true);
+  assert.equal(js.includes("id,service_id,status,checksum_matched,drilled_at,created_at,verification_mode,isolated_db_restored,pitr_verified,pitr_earliest_recoverable_at"), true);
+  assert.equal(js.includes("innerHTML"), false);
+  assert.equal(js.includes("outerHTML"), false);
+  assert.equal(js.includes("insertAdjacentHTML"), false);
+  assert.equal(js.includes("document.write"), false);
+});
+
 test("portal scripts and stylesheets use content-hash cache busting and a strict CSP", () => {
   const portalHtml = fs.readFileSync(path.join(root, "portal/index.html"), "utf8");
   assert.match(portalHtml, /script-src 'self';/);

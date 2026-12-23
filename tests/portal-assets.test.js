@@ -68,6 +68,7 @@ test("portal rendering builds DOM with textContent and a separate auth storage k
   assert.match(js, /createElementNS/);
   assert.equal(js.includes("client_list_monthly_reports"), true);
   assert.equal(js.includes("backup_restore_drills"), true);
+  assert.equal(js.includes("id,service_id,status,checksum_matched,drilled_at,created_at,verification_mode,isolated_db_restored,pitr_verified,pitr_earliest_recoverable_at"), true);
   assert.equal(js.includes("restoreDrillView"), true);
   assert.equal(js.includes("billing.entitlementsUrl"), true);
   assert.equal(js.includes("client_billing_entitlements"), false);
