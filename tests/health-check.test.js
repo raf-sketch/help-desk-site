@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const hc = require("../health-check/health-check.js");
+const pdf = require("../health-check/health-check-pdf.js");
 
 const root = path.join(__dirname, "..");
 
@@ -190,6 +191,8 @@ test("normalizeResult reads the Backend PR #22 healthy nested payload", () => {
   assert.equal(view.categories.mobile.status, "pass");
   assert.equal(view.recommendation.key, "essential");
   assert.equal(view.cta.bookingPath, "/#health-check");
+  assert.equal(view.cta.bookingHref, "/?domain=healthy.example&package=essential#health-check");
+  assert.equal(view.cta.context, "Checked domain: healthy.example. Recommended package: Essential.");
   assert.equal(hc.checkCards(view).length, 6);
   assert.notEqual(view.overall.summary, "This public snapshot looks healthy.");
 });
@@ -268,18 +271,22 @@ test("health check page uses strict CSP, Turnstile origins, no inline scripts, H
   assert.match(home, /https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit/);
   assert.match(homeJs, /0x4AAAAAAFZpcIJ9aiQbkdvD/);
   assert.match(html, new RegExp("health-check\\.css\\?v=" + hash10("health-check/health-check.css")));
+  assert.match(html, new RegExp("health-check-pdf\\.js\\?v=" + hash10("health-check/health-check-pdf.js")));
   assert.match(html, new RegExp("health-check\\.js\\?v=" + hash10("health-check/health-check.js")));
   assert.match(html, new RegExp("/assets/arke\\.css\\?v=" + hash10("assets/arke.css")));
+  assert.match(html, /id="hc-booking"/);
+  assert.match(html, /Book a 15-minute consultation/);
   assert.match(html, /Check your website health in 15 seconds/);
 });
 
 test("health check sources avoid unsafe HTML sinks and keep the consultation intake path", () => {
-  const files = ["health-check/index.html", "health-check/health-check.js", "health-check/health-check.css"];
+  const files = ["health-check/index.html", "health-check/health-check.js", "health-check/health-check-pdf.js", "health-check/health-check.css"];
   files.forEach((rel) => {
     const text = read(rel);
     assert.equal(/\binnerHTML\b|\bouterHTML\b|insertAdjacentHTML|document\.write|\beval\(|javascript:/i.test(text), false, rel);
   });
   const js = read("health-check/health-check.js");
+  const pdfJs = read("health-check/health-check-pdf.js");
   assert.match(js, /function el\(/);
   assert.match(js, /textContent/);
   assert.match(js, /categories/);
@@ -287,11 +294,64 @@ test("health check sources avoid unsafe HTML sinks and keep the consultation int
   assert.match(js, /turnstile_token/);
   assert.match(js, /0x4AAAAAAFZpcIJ9aiQbkdvD/);
   assert.match(js, /turnstile\.reset/);
+  assert.match(js, /Download 1-Page PDF Report/);
+  assert.match(pdfJs, /%PDF-1.4/);
+  assert.match(pdfJs, /Blob/);
   assert.equal(js.includes("secret"), false);
+  assert.equal(/cdn\.|calendly|cal\.com|unpkg|jsdelivr/i.test(js + pdfJs), false);
   assert.equal(/[—–]/.test(js), false);
+  assert.equal(/[—–]/.test(pdfJs), false);
   assert.equal(/[—–]/.test(read("health-check/index.html")), false);
   assert.equal(hc.CONSULT_HREF, "/#contact");
   assert.equal(hc.API_URL, "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/public-website-health-check");
+});
+
+test("bookingHref carries a sanitised domain and recommended package without unsafe characters", () => {
+  const view = hc.normalizeResult(healthyPayload);
+  assert.equal(hc.bookingHref(view), "/?domain=healthy.example&package=essential#health-check");
+  assert.equal(hc.bookingContext(view), "Checked domain: healthy.example. Recommended package: Essential.");
+  const unsafe = hc.normalizeResult({
+    ...healthyPayload,
+    normalized_url: "https://healthy.example/<script>",
+    recommendation: { plan: "Essential", plan_id: "essential<script>" },
+    cta: { booking_path: "https://evil.example/#contact" }
+  });
+  assert.equal(unsafe.cta.bookingPath, "/#contact");
+  assert.match(unsafe.cta.bookingHref, /^\/\?domain=healthy\.example&package=essential#contact$/);
+  assert.equal(unsafe.cta.bookingHref.includes("<"), false);
+  assert.equal(unsafe.cta.bookingHref.includes("javascript:"), false);
+  const degraded = hc.normalizeResult(degradedPayload);
+  assert.equal(degraded.cta.bookingHref, "/?domain=issues.example&package=business#health-check");
+});
+
+test("PDF snapshot uses a PDF 1.4 header, EOF trailer and sanitised text escaping", () => {
+  const view = hc.normalizeResult(healthyPayload);
+  const out = pdf.buildPdf(view);
+  assert.equal(out.startsWith("%PDF-1.4"), true);
+  assert.equal(out.trim().endsWith("%%EOF"), true);
+  assert.match(out, /\/Type \/Catalog/);
+  assert.match(out, /\/Count 1/);
+  assert.equal(/[^\x00-\x7F]/.test(out), false);
+  assert.equal(pdf.fileName(view), "arke-help-health-check-healthy.example.pdf");
+  assert.equal(pdf.escapePdfText("a(b)c\\d"), "a\\(b\\)c\\\\d");
+  assert.equal(pdf.escapePdfText("line\nbreak"), "line break");
+  assert.equal(pdf.escapePdfText("score 95/100"), "score 95/100");
+  const nasty = pdf.buildPdf({
+    ...view,
+    url: "https://healthy.example/path(with)\\parens",
+    overall: { ...view.overall, summary: "Score (95) \\ review" }
+  });
+  assert.equal(nasty.includes("(Score \\(95\\) \\\\ review)"), true);
+  assert.equal(nasty.includes("%PDF-1.4"), true);
+  const snapshot = pdf.snapshotFromView(view);
+  assert.equal(snapshot.domain, "healthy.example");
+  assert.equal(snapshot.scoreLabel, "95 / 100");
+  assert.equal(snapshot.packageName, "Essential");
+  assert.equal(snapshot.pillars.length, 6);
+  assert.match(out, /healthy\.example/);
+  assert.match(out, /Essential/);
+  const start = Number((out.match(/startxref\n(\d+)/) || [])[1]);
+  assert.equal(out.slice(start, start + 4), "xref");
 });
 
 test("package scripts keep portal tests and include the health check files", () => {

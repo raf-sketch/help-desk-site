@@ -161,10 +161,111 @@ test("restore drill badge is verified only for a passed SHA-256 match", () => {
   assert.equal(passed.verified, true);
   assert.equal(passed.kind, "verified");
   assert.equal(passed.tone, "ok");
-  assert.equal(passed.label, "Last Verified Restore: " + portal.formatBrisbane("2026-12-22T00:10:00.000Z") + " (SHA-256 verified)");
-  assert.match(passed.label, /SHA-256 verified/);
+  assert.equal(passed.label, "Backup Integrity Verified (SHA-256): " + portal.formatBrisbane("2026-12-22T00:10:00.000Z"));
+  assert.match(passed.label, /SHA-256/);
+  assert.equal(passed.label.includes("Last Verified Restore"), false);
+  assert.equal(passed.pitrActive, false);
   assert.equal(portal.restoreDrillAt({ drilled_at: "2026-12-22T00:10:00.000Z", created_at: "2026-12-21T00:00:00.000Z" }), "2026-12-22T00:10:00.000Z");
   assert.equal(portal.restoreDrillAt({ created_at: "2026-12-21T00:00:00.000Z" }), "2026-12-21T00:00:00.000Z");
+});
+
+test("s3_sha256 mode reports backup integrity rather than an isolated DB restore", () => {
+  const view = portal.restoreDrillView([{
+    id: "drill-s3",
+    status: "passed",
+    checksum_matched: true,
+    verification_mode: "s3_sha256",
+    isolated_db_restored: false,
+    drilled_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(view.verified, true);
+  assert.equal(view.label, "Backup Integrity Verified (SHA-256): " + portal.formatBrisbane("2026-12-22T00:10:00.000Z"));
+  assert.equal(view.label.includes("Isolated DB"), false);
+  assert.equal(view.pitrActive, false);
+});
+
+test("isolated DB restore is claimed only when mode and isolated_db_restored are both true", () => {
+  const isolated = portal.restoreDrillView([{
+    id: "drill-isolated",
+    status: "passed",
+    checksum_matched: true,
+    verification_mode: "isolated_db_restore",
+    isolated_db_restored: true,
+    drilled_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(isolated.verified, true);
+  assert.equal(isolated.label, "Last Verified Restore (Isolated DB): " + portal.formatBrisbane("2026-12-22T00:10:00.000Z"));
+  const incomplete = portal.restoreDrillView([{
+    id: "drill-incomplete",
+    status: "passed",
+    checksum_matched: true,
+    verification_mode: "isolated_db_restore",
+    isolated_db_restored: false,
+    drilled_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(incomplete.label, "Backup Integrity Verified (SHA-256): " + portal.formatBrisbane("2026-12-22T00:10:00.000Z"));
+  assert.equal(incomplete.label.includes("Isolated DB"), false);
+  const stringTrue = portal.restoreDrillView([{
+    id: "drill-isolated-string",
+    status: "passed",
+    checksum_matched: true,
+    verification_mode: "isolated_db_restore",
+    isolated_db_restored: "true",
+    drilled_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(stringTrue.label.includes("Isolated DB"), false);
+});
+
+test("PITR Active is shown only when pitr_verified is true and the earliest recoverable time is valid", () => {
+  const active = portal.restoreDrillView([{
+    id: "drill-pitr",
+    status: "passed",
+    checksum_matched: true,
+    verification_mode: "isolated_db_restore",
+    isolated_db_restored: true,
+    pitr_verified: true,
+    pitr_earliest_recoverable_at: "2026-12-21T04:00:00.000Z",
+    drilled_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(active.pitrActive, true);
+  assert.equal(active.pitrLabel, "PITR Active: earliest recoverable " + portal.formatBrisbane("2026-12-21T04:00:00.000Z"));
+  const missingTime = portal.restoreDrillView([{
+    id: "drill-pitr-missing",
+    status: "passed",
+    checksum_matched: true,
+    pitr_verified: true,
+    drilled_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(missingTime.pitrActive, false);
+  assert.equal(missingTime.pitrLabel, "");
+  const invalidTime = portal.restoreDrillView([{
+    id: "drill-pitr-invalid",
+    status: "passed",
+    checksum_matched: true,
+    pitr_verified: true,
+    pitr_earliest_recoverable_at: "not-a-timestamp",
+    drilled_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(invalidTime.pitrActive, false);
+  const stringTrue = portal.restoreDrillView([{
+    id: "drill-pitr-string",
+    status: "passed",
+    checksum_matched: true,
+    pitr_verified: "true",
+    pitr_earliest_recoverable_at: "2026-12-21T04:00:00.000Z",
+    drilled_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(stringTrue.pitrActive, false);
+  const failed = portal.restoreDrillView([{
+    id: "drill-pitr-failed",
+    status: "failed",
+    checksum_matched: false,
+    pitr_verified: true,
+    pitr_earliest_recoverable_at: "2026-12-21T04:00:00.000Z",
+    drilled_at: "2026-12-22T00:10:00.000Z"
+  }]);
+  assert.equal(failed.pitrActive, false);
+  assert.equal(failed.label.includes("PITR Active"), false);
 });
 
 test("restore drill badge reports a failed latest drill without a green verified state", () => {

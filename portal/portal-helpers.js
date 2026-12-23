@@ -508,6 +508,12 @@
     return best;
   }
 
+  function validTimestamp(value) {
+    if (value == null || value === "") return false;
+    var d = value instanceof Date ? value : new Date(value);
+    return !isNaN(d.getTime());
+  }
+
   function restoreDrillView(rows, options) {
     var opts = asObject(options);
     var latest = opts.unavailable === true ? null : latestRestoreDrill(rows);
@@ -515,6 +521,10 @@
     var checksumOk = !!(latest && latest.checksum_matched === true);
     var at = latest ? restoreDrillAt(latest) : null;
     var dateLabel = at ? formatBrisbane(at) : "";
+    var mode = latest ? String(latest.verification_mode || "").trim() : "";
+    var isolatedOk = !!(latest && latest.isolated_db_restored === true);
+    var pitrAt = latest ? latest.pitr_earliest_recoverable_at : null;
+    var pitrOk = !!(latest && latest.pitr_verified === true && validTimestamp(pitrAt));
     var view = {
       kind: "unverified",
       tone: "neutral",
@@ -523,15 +533,30 @@
       pill: "Restore unverified",
       at: at,
       status: status,
-      checksumMatched: checksumOk
+      checksumMatched: checksumOk,
+      verificationMode: mode,
+      isolatedDbRestored: isolatedOk,
+      pitrActive: false,
+      pitrLabel: "",
+      pitrEarliestRecoverableAt: null
     };
     if (opts.unavailable === true || !latest) return view;
     if (status === "passed" && checksumOk) {
       view.kind = "verified";
       view.tone = "ok";
       view.verified = true;
-      view.label = "Last Verified Restore: " + (dateLabel || "-") + " (SHA-256 verified)";
-      view.pill = "Restore verified";
+      if (mode === "isolated_db_restore" && isolatedOk) {
+        view.label = "Last Verified Restore (Isolated DB): " + (dateLabel || "-");
+        view.pill = "Restore verified";
+      } else {
+        view.label = "Backup Integrity Verified (SHA-256): " + (dateLabel || "-");
+        view.pill = "Integrity verified";
+      }
+      if (pitrOk) {
+        view.pitrActive = true;
+        view.pitrEarliestRecoverableAt = pitrAt;
+        view.pitrLabel = "PITR Active: earliest recoverable " + formatBrisbane(pitrAt);
+      }
       return view;
     }
     if (status === "failed") {

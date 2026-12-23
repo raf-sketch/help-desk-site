@@ -276,6 +276,49 @@
     return path;
   }
 
+  function domainFromUrl(value) {
+    var raw = asString(value);
+    if (!raw) return "";
+    try {
+      var parsed = new URL(raw.indexOf("://") >= 0 ? raw : "https://" + raw);
+      return parsed.hostname || "";
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function safeQueryToken(value, maxLen) {
+    var token = asString(value).toLowerCase().replace(/[^a-z0-9._-]+/g, "");
+    var limit = maxLen > 0 ? maxLen : 80;
+    return token.slice(0, limit);
+  }
+
+  function bookingHref(view) {
+    var src = asObject(view);
+    var path = safeBookingPath(asObject(src.cta).bookingPath || CONSULT_HREF);
+    var hash = "";
+    var base = path;
+    var hashIndex = path.indexOf("#");
+    if (hashIndex >= 0) {
+      hash = path.slice(hashIndex);
+      base = path.slice(0, hashIndex);
+    }
+    if (!base) base = "/";
+    var domain = safeQueryToken(domainFromUrl(src.url) || src.domain, 253);
+    var pack = safeQueryToken(asObject(src.recommendation).key || asObject(src.recommendation).name, 32);
+    var params = [];
+    if (domain) params.push("domain=" + encodeURIComponent(domain));
+    if (pack) params.push("package=" + encodeURIComponent(pack));
+    return base + (params.length ? "?" + params.join("&") : "") + hash;
+  }
+
+  function bookingContext(view) {
+    var src = asObject(view);
+    var domain = domainFromUrl(src.url) || asString(src.domain) || "this website";
+    var pack = asString(asObject(src.recommendation).name) || "the recommended package";
+    return "Checked domain: " + domain + ". Recommended package: " + pack + ".";
+  }
+
   function readRecommendation(payload) {
     var src = asObject(payload);
     var block = asObject(src.recommendation);
@@ -323,6 +366,9 @@
         bookingPath: safeBookingPath(nested(src, ["cta"]).booking_path)
       }
     };
+    view.domain = domainFromUrl(view.url);
+    view.cta.bookingHref = bookingHref(view);
+    view.cta.context = bookingContext(view);
     CATEGORY_ORDER.forEach(function (key) {
       view.categories[key] = readCategory(categories, key);
     });
@@ -379,8 +425,34 @@
     var results = doc.getElementById("hc-results");
     var live = doc.getElementById("hc-live");
     var slot = doc.getElementById(TURNSTILE_SLOT);
+    var booking = doc.getElementById("hc-booking");
+    var bookingContextNode = doc.getElementById("hc-booking-context");
+    var bookingLink = doc.getElementById("hc-booking-link");
     var widgetId;
+    var lastView = null;
     if (!form || !input || !submit) return;
+
+    function pdfApi() {
+      if (typeof window !== "undefined" && window.ArkeHealthCheckPdf) return window.ArkeHealthCheckPdf;
+      return null;
+    }
+
+    function hideBooking() {
+      lastView = null;
+      setHidden(booking, true);
+      if (bookingContextNode) bookingContextNode.textContent = "";
+      if (bookingLink) bookingLink.setAttribute("href", CONSULT_HREF);
+    }
+
+    function showBooking(view) {
+      if (!booking) return;
+      if (bookingContextNode) bookingContextNode.textContent = view.cta.context;
+      if (bookingLink) {
+        bookingLink.setAttribute("href", view.cta.bookingHref);
+        bookingLink.textContent = "Continue to consultation booking";
+      }
+      booking.hidden = false;
+    }
 
     function renderTurnstile() {
       if (!slot) return true;
@@ -424,6 +496,7 @@
     }
 
     function renderResults(view) {
+      lastView = view;
       clearNode(results);
       var summary = el(doc, "section", null, "hc-summary");
       summary.setAttribute("aria-labelledby", "hc-summary-title");
@@ -437,6 +510,20 @@
       summary.appendChild(title);
       if (view.url) summary.appendChild(el(doc, "p", view.url, "hc-url"));
       if (view.disclaimer) summary.appendChild(el(doc, "p", view.disclaimer, "hc-note"));
+      var actions = el(doc, "div", null, "hc-result-actions");
+      var pdfBtn = el(doc, "button", "Download 1-Page PDF Report", "btn");
+      pdfBtn.type = "button";
+      pdfBtn.id = "hc-pdf";
+      pdfBtn.addEventListener("click", function () {
+        var api = pdfApi();
+        if (!lastView || !api || typeof api.downloadPdf !== "function") return;
+        api.downloadPdf(lastView, doc);
+      });
+      var jump = el(doc, "a", "Book a 15-minute consultation", "btn ghost");
+      jump.href = "#hc-booking";
+      actions.appendChild(pdfBtn);
+      actions.appendChild(jump);
+      summary.appendChild(actions);
       results.appendChild(summary);
 
       var grid = el(doc, "div", null, "hc-grid");
@@ -469,11 +556,16 @@
       cta.appendChild(ctaTitle);
       cta.appendChild(el(doc, "p", "Talk through this snapshot with an Arke engineer in Brisbane. We reply within one business day, Monday to Friday, 08:30 to 17:30 AEST."));
       var link = el(doc, "a", view.cta.heading, "btn");
-      link.href = view.cta.bookingPath;
+      link.href = view.cta.bookingHref;
+      cta.appendChild(el(doc, "p", view.cta.context, "hc-booking-context"));
       cta.appendChild(link);
+      var jumpCta = el(doc, "a", "Review consultation options", "hc-jump");
+      jumpCta.href = "#hc-booking";
+      cta.appendChild(jumpCta);
       results.appendChild(cta);
 
       results.hidden = false;
+      showBooking(view);
       if (live) live.textContent = view.overall.summary;
       title.focus();
     }
@@ -482,6 +574,7 @@
       event.preventDefault();
       showError("");
       setHidden(results, true);
+      hideBooking();
       var checked = validateUrl(input.value);
       if (!checked.ok) {
         showFieldError(checked.error);
@@ -515,6 +608,7 @@
           renderResults(normalizeResult(result.payload));
           return;
         }
+        hideBooking();
         var failure = classifyFailure(result.status, result.payload, null);
         showError(failure.message);
         if (failure.kind === "invalid_url" || failure.kind === "blocked_host") {
@@ -522,6 +616,7 @@
           input.focus();
         }
       }).catch(function (err) {
+        hideBooking();
         showError(classifyFailure(0, null, err).message);
       }).then(function () {
         clearTimeout(timer);
@@ -549,6 +644,9 @@
     planInfo: planInfo,
     normalizeResult: normalizeResult,
     checkCards: checkCards,
+    domainFromUrl: domainFromUrl,
+    bookingHref: bookingHref,
+    bookingContext: bookingContext,
     bindPage: bindPage,
     el: el
   };

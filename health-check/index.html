@@ -9,9 +9,9 @@
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/arke.css?v=0318c5a891" as="style">
-<link rel="preload" href="health-check.css?v=db15ea1561" as="style">
+<link rel="preload" href="health-check.css?v=1ba1183d5a" as="style">
 <link rel="stylesheet" href="/assets/arke.css?v=0318c5a891">
-<link rel="stylesheet" href="health-check.css?v=db15ea1561">
+<link rel="stylesheet" href="health-check.css?v=1ba1183d5a">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
@@ -38,12 +38,19 @@
 </form>
 <p class="hc-note">This is a public snapshot only. Deeper authenticated checks are run only with written authorisation from the domain owner. Prices are in Australian dollars, excluding GST.</p>
 <div id="hc-results" class="hc-results" hidden></div>
+<section id="hc-booking" class="hc-booking" hidden aria-labelledby="hc-booking-title">
+<h2 id="hc-booking-title">Book a 15-minute consultation</h2>
+<p>Talk through this public snapshot with an Arke engineer in Brisbane. We reply within one business day, Monday to Friday, 08:30 to 17:30 AEST. This uses the existing Arke Help intake form.</p>
+<p id="hc-booking-context" class="hc-booking-context"></p>
+<p class="hc-booking-actions"><a id="hc-booking-link" class="btn" href="/#contact">Continue to consultation booking</a></p>
+</section>
 </main>
 <footer>
 <div class="footbrand"><svg class="mark" viewBox="0 0 36 36" width="26" height="26" aria-hidden="true" focusable="false"><path fill="none" stroke="#0A0F1E" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="butt" d="M6.2 32 18 4.2 29.8 32"/><rect x="6.4" y="16.6" width="23.2" height="4.6" rx=".6" fill="#F26A1B"/></svg><span>Arke Help</span></div>
 <p>We reply within one business day (Brisbane time).</p>
 <nav class="fnav" aria-label="Footer"><a href="/">Support</a><a href="/health-check/">Health check</a><a href="/faq">FAQ</a><a href="/privacy">Privacy</a><a href="/admin/?signin=google">Staff sign in</a></nav>
 </footer>
-<script src="health-check.js?v=015ca16dc0"></script>
+<script src="health-check-pdf.js?v=dd72ab3101"></script>
+<script src="health-check.js?v=8845c1ebc2"></script>
 </body>
 </html>

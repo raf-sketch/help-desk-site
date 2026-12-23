@@ -1003,7 +1003,7 @@ async function loadDrawerRestore(row){
  paintDrawerBackups(row);
  paintRestoreDrillBadge(row);
  try{
-  res=await sb.from("backup_restore_drills").select("id,service_id,status,checksum_matched,drilled_at,created_at").eq("service_id", row.id).order("drilled_at", {ascending:false}).limit(20);
+  res=await sb.from("backup_restore_drills").select("id,service_id,status,checksum_matched,drilled_at,created_at,verification_mode,isolated_db_restored,pitr_verified,pitr_earliest_recoverable_at").eq("service_id", row.id).order("drilled_at", {ascending:false}).limit(20);
  }catch(e){
   res={data:null, error:{message:"backup_restore_drills unavailable"}};
  }
@@ -1190,14 +1190,22 @@ function restoreBadgeClass(view){
  return "badge restore-badge "+hd.restoreDrillBadgeClass(view);
 }
 function paintRestoreDrillBadge(row){
- var badges=$("svcbadges"), pill;
+ var badges=$("svcbadges"), pill, pitr;
  if(!badges||!row)return;
  pill=$("restore-drill-pill");
  if(pill&&pill.parentNode)pill.parentNode.removeChild(pill);
+ pitr=$("restore-pitr-pill");
+ if(pitr&&pitr.parentNode)pitr.parentNode.removeChild(pitr);
  badges.appendChild(document.createTextNode(" "));
  pill=el("span", siteRestoreView.pill, restoreBadgeClass(siteRestoreView));
  pill.id="restore-drill-pill";
  badges.appendChild(pill);
+ if(siteRestoreView.pitrActive===true && siteRestoreView.pitrLabel){
+  badges.appendChild(document.createTextNode(" "));
+  pitr=el("span", "PITR Active", "badge restore-badge b-verified restore-pitr");
+  pitr.id="restore-pitr-pill";
+  badges.appendChild(pitr);
+ }
 }
 function paintDrawerBackups(row){
  var box=$("dpanel-backups"), dl, badge;
@@ -1214,6 +1222,12 @@ function paintDrawerBackups(row){
  badge.id="restore-drill";
  badge.setAttribute("role", "status");
  box.appendChild(badge);
+ if(siteRestoreView.pitrActive===true && siteRestoreView.pitrLabel){
+  badge=el("p", siteRestoreView.pitrLabel, "badge restore-badge b-verified restore-pitr");
+  badge.id="restore-pitr";
+  badge.setAttribute("role", "status");
+  box.appendChild(badge);
+ }
  box.appendChild(el("h3", "Security"));
  dl=document.createElement("dl"); dl.className="kv-mini";
  addMini(dl, "Sentry", hd.sentryPillText(row)||"Not linked");

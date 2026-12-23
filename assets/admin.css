@@ -1129,7 +1129,12 @@ td .pill { margin: .1rem 0; }
   overflow-wrap: anywhere;
   margin: .15rem 0 .75rem;
 }
-#restore-drill-pill { margin: 0; }
+.restore-pitr {
+  background: #E8F4FF;
+  color: #1E3A5F;
+  border-color: #B7D4F0;
+}
+#restore-drill-pill, #restore-pitr-pill { margin: 0; }
 .kv-mini { display: grid; grid-template-columns: minmax(7rem, 150px) minmax(0, 1fr); gap: .3rem .75rem; margin: 0 0 .75rem; }
 .kv-mini dt { color: var(--mute); font-size: .78rem; }
 .kv-mini dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
