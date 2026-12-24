@@ -12,9 +12,46 @@ var serviceHealthRows=[],serviceCheckTemplates=[],siteJourneys=[],siteJourneySta
 var alertRows=[],alertState="idle",clientDirectory=[],clientDirectoryState="idle",editingJourney=null,journeyRuns={},journeyFocus=null;
 var siteRestoreView=hd.restoreDrillView([], {unavailable:true});
 var ticketOffset=0,ticketTotal=0,workOffset=0,workTotal=0,projectRows=[],editingProject=null,pendingProject=null,failedLoads={};
+var adminFilter="", workKpi="", alertKpi="", serviceKpi="", missionKpi="";
 function when(v){return hd.formatBrisbane(v)}
 function show(id){["loading","login","denied","app"].forEach(function(x){$(x).classList.toggle("hide",x!==id)})}
 function el(tag,text,cls){var e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function paintAdminBanner(text){
+ var banner=$("admin-filter-banner"), label=$("admin-filter-text");
+ adminFilter=text||"";
+ if(!banner||!label)return;
+ banner.classList.toggle("hide", !adminFilter);
+ label.textContent=adminFilter;
+}
+function paintStatButton(host, item, pressed, onClick){
+ var card=el("button", null, "stat"+(item.tone?" s-"+item.tone:"")+(item.cls?" "+item.cls:""));
+ card.type="button";
+ if(item.id)card.id=item.id;
+ card.setAttribute("aria-pressed", pressed?"true":"false");
+ card.setAttribute("aria-label", item.aria||item.label);
+ card.appendChild(el("b", String(item.value)));
+ card.appendChild(el("span", item.label));
+ card.addEventListener("click", onClick);
+ host.appendChild(card);
+ return card;
+}
+function clearAdminFilters(){
+ countKey=null; queueMode=null; workKpi=""; alertKpi=""; serviceKpi=""; missionKpi=""; wallFilter="all";
+ if($("fstatus"))$("fstatus").value="";
+ if($("falertstatus"))$("falertstatus").value="";
+ if($("falertunack"))$("falertunack").checked=true;
+ if($("wfstatus"))$("wfstatus").value="";
+ if($("fsvcstatus"))$("fsvcstatus").value="";
+ paintAdminBanner("");
+ if($("mc-filter-banner"))$("mc-filter-banner").classList.add("hide");
+ document.querySelectorAll("[data-mc-wall]").forEach(function(peer){peer.setAttribute("aria-pressed", peer.getAttribute("data-mc-wall")==="all"?"true":"false")});
+ if(view==="tickets"||view==="chats")loadTickets({silent:true});
+ if(view==="alerts")loadAlerts();
+ if(view==="work")loadWorkItems();
+ if(view==="services")paintServices();
+ if(view==="mission"){paintWallboard(); if(missionModel)paintMissionKpis(missionModel);}
+ loadCounts();
+}
 function err(m){var b=$("apperr");b.textContent=m;b.classList.remove("hide")}
 function toast(m){var t=$("toast");t.textContent=m;t.classList.remove("hide");clearTimeout(tt);tt=setTimeout(function(){t.classList.add("hide")},3500)}
 function canWrite(){return me&&(me.role==="owner"||me.role==="agent")}
@@ -167,9 +204,15 @@ async function loadOverview(){
   if(!have[x.site_code]){var o=el("option",x.site_name);o.value=x.site_code;sel.appendChild(o)}
  });
  var t=$("totals");t.textContent="";
- [["Total","total","","",""],["New","new_count","s-new","","new"],["Open","open_count","s-open","","open"],["Waiting","waiting_count","s-waiting","","waiting"],["Resolved","resolved_count","s-resolved","","resolved"],["Closed","closed_count","s-closed","","closed"],["Health flagged","health_flagged","s-health","",""]].forEach(function(p){
-  var d=el(p[4]?"button":"div",null,"stat "+p[2]);if(p[4]){d.type="button";d.setAttribute("aria-label","Filter by status "+p[4]);d.addEventListener("click",function(){countKey=null;queueMode=null;setView("tickets");$("fstatus").value=p[4];loadTickets()})}
-  d.appendChild(el("b",String(sum[p[1]])));d.appendChild(el("span",p[0]));t.appendChild(d)});
+ [["Total","total","","total"],["New","new_count","s-new","new"],["Open","open_count","s-open","open"],["Waiting","waiting_count","s-waiting","waiting"],["Resolved","resolved_count","s-resolved","resolved"],["Closed","closed_count","s-closed","closed"],["Health flagged","health_flagged","s-health","health"]].forEach(function(p){
+  paintStatButton(t, {label:p[0], value:sum[p[1]], cls:p[2], aria:"Filter by "+p[0]}, $("fstatus")&&$("fstatus").value===p[3], function(){
+   countKey=null;queueMode=null;setView("tickets");
+   if(p[3]==="total"){$("fstatus").value=""; paintAdminBanner("");}
+   else if(p[3]==="health"){$("fstatus").value=""; paintAdminBanner("Showing health flagged tickets.");}
+   else {$("fstatus").value=p[3]; paintAdminBanner("Showing "+p[0].toLowerCase()+" tickets.");}
+   loadTickets();
+  });
+ });
 }
 
 function skeleton(){var b=$("rows");b.textContent="";for(var i=0;i<6;i++){var tr=el("tr",null,"skel");for(var j=0;j<7;j++){var td=el("td");td.appendChild(el("div"));tr.appendChild(td)}b.appendChild(tr)}$("empty").classList.add("hide")}
@@ -196,12 +239,8 @@ async function loadCounts(){
  markLoad("counts", true);
  var t=$("livecounts");t.textContent="";
  hd.countModel(r.data).forEach(function(c){
-  var d=el("button",null,"stat");d.type="button";d.id=c.id;
-  d.setAttribute("aria-label",c.label);
-  if(countKey===c.key||(c.key==="awaiting_approval"&&queueMode==="approvals")||(c.key==="with_bot"&&queueMode==="with_bot")||(c.key==="stale_handoffs"&&queueMode==="stale"))d.setAttribute("aria-pressed","true");
-  d.appendChild(el("b",String(c.value)));d.appendChild(el("span",c.label));
-  d.addEventListener("click",function(){openCount(c.key)});
-  t.appendChild(d);
+  var pressed=countKey===c.key||(c.key==="awaiting_approval"&&queueMode==="approvals")||(c.key==="with_bot"&&queueMode==="with_bot")||(c.key==="stale_handoffs"&&queueMode==="stale");
+  paintStatButton(t, {id:c.id, label:c.label, value:c.value, aria:c.label}, pressed, function(){openCount(c.key)});
  });
 }
 function openCount(key){
@@ -216,6 +255,7 @@ function openCount(key){
  reveal("v-tickets");
  $("vtitle").textContent="Tickets";
  $("vsub").textContent=countKey==="overdue"?"Open tickets older than 24 hours.":(countKey==="assigned"?"Tickets with an assignee.":"All requests from the contact form.");
+ paintAdminBanner(countKey?("Showing "+countKey.replace("_"," ")+" tickets."):"");
  ticketOffset=0;
  loadTickets({silent:true});
  loadCounts();
@@ -948,16 +988,38 @@ function paintAttentionQueue(){
 }
 function paintServices(){
  var box=$("svcgroups"); box.textContent="";
+ serviceKpi=$("fsvcstatus")?$("fsvcstatus").value:"";
  var visible=visibleSiteRows();
  var groups=hd.groupServices(visible);
  $("n-services").textContent=String(serviceRows.filter(function(row){return hd.serviceNeedsAttention(row)}).length);
  $("svcempty").classList.toggle("hide", groups.length>0);
  paintAttentionQueue();
+ paintServiceKpis();
  groups.forEach(function(group){
   var wrap=el("section", null, "group"), grid=el("div", null, "tiles");
   wrap.appendChild(el("h2", group.label));
   group.services.forEach(function(row){grid.appendChild(serviceTile(row))});
   wrap.appendChild(grid); box.appendChild(wrap);
+ });
+}
+function paintServiceKpis(){
+ var host=$("service-kpis");
+ if(!host)return;
+ host.textContent="";
+ var rows=serviceRows||[];
+ function countHealth(key){return rows.filter(function(row){return String(row.health_status||"")==key && !row.monitoring_paused}).length}
+ [
+  {id:"svc-all", label:"All services", value:rows.length, key:""},
+  {id:"svc-healthy", label:"Healthy services", value:countHealth("healthy"), key:"healthy"},
+  {id:"svc-degraded", label:"Degraded services", value:countHealth("degraded"), key:"degraded"},
+  {id:"svc-down", label:"Down services", value:countHealth("down"), key:"down"}
+ ].forEach(function(item){
+  paintStatButton(host, item, serviceKpi===item.key, function(){
+   serviceKpi=serviceKpi===item.key?"":item.key;
+   if($("fsvcstatus"))$("fsvcstatus").value=serviceKpi;
+   paintAdminBanner(serviceKpi?("Showing "+item.label.toLowerCase()+"."):"");
+   paintServices();
+  });
  });
 }
 function serviceTile(row){
@@ -2005,6 +2067,15 @@ async function loadWorkItems(){
   workItems=workItems.filter(function(row){return !row.assigned_to});
   workTotal=workItems.length;
  }
+ if(workKpi==="overdue"&&view==="work"){
+  var now=Date.now();
+  workItems=workItems.filter(function(row){
+   if(!row||row.status==="done"||row.status==="cancelled"||!row.due_at)return false;
+   var due=new Date(row.due_at).getTime();
+   return !isNaN(due)&&due<now;
+  });
+  workTotal=workItems.length;
+ }
  fillTicketSelect();
  fillProjectSelect();
  if(view!=="service")paintWorkItems();
@@ -2027,6 +2098,32 @@ function paintWorkItems(){
  if($("wcount"))$("wcount").textContent=win.label;
  if($("wprev"))$("wprev").disabled=!win.hasPrev;
  if($("wnext"))$("wnext").disabled=!win.hasNext;
+ paintWorkKpis();
+}
+function paintWorkKpis(){
+ var host=$("work-kpis");
+ if(!host)return;
+ host.textContent="";
+ var rows=workItems||[];
+ var backlog=rows.filter(function(row){return row.status==="backlog"}).length;
+ var overdue=rows.filter(function(row){
+  if(!row||row.status==="done"||row.status==="cancelled"||!row.due_at)return false;
+  var due=new Date(row.due_at).getTime();
+  return !isNaN(due)&&due<Date.now();
+ }).length;
+ [
+  {id:"work-all", label:"All work items", value:rows.length, key:""},
+  {id:"work-backlog", label:"Backlog work items", value:backlog, key:"backlog"},
+  {id:"work-overdue", label:"Overdue work items", value:overdue, key:"overdue"}
+ ].forEach(function(item){
+  paintStatButton(host, item, workKpi===item.key || (!workKpi && item.key==="" && $("wfstatus") && !$("wfstatus").value), function(){
+   workKpi=item.key;
+   if($("wfstatus"))$("wfstatus").value=item.key==="backlog"?"backlog":"";
+   paintAdminBanner(item.key?("Showing "+item.label.toLowerCase()+"."):"");
+   workOffset=0;
+   loadWorkItems();
+  });
+ });
 }
 function renderChecklist(box, items, onToggle){
  if(!box)return;
@@ -2940,15 +3037,45 @@ function selectMission(id){
  missionSelectedId=id||"";
  paintInspector(missionSelection(id));
 }
+function setWallFilter(next){
+ wallFilter=next||"all";
+ document.querySelectorAll("[data-mc-wall]").forEach(function(peer){
+  peer.setAttribute("aria-pressed", peer.getAttribute("data-mc-wall")===wallFilter?"true":"false");
+ });
+ paintWallboard();
+}
+function drillMissionKpi(item){
+ missionKpi=missionKpi===item.id?"":item.id;
+ if($("mc-filter-banner")&&$("mc-filter-text")){
+  $("mc-filter-banner").classList.toggle("hide", !missionKpi);
+  $("mc-filter-text").textContent=missionKpi?("Showing "+item.label.toLowerCase()+"."):"";
+ }
+ if(!missionKpi){setWallFilter("all"); if(missionModel)paintMissionKpis(missionModel); return;}
+ if(item.id==="mc-healthy"||item.id==="mc-degraded"||item.id==="mc-down"||item.id==="mc-paused"){
+  applyMissionView("wallboard", true);
+  setWallFilter(item.id.replace("mc-",""));
+ }else if(item.id==="mc-bots"){
+  applyMissionView("brain", true);
+  setMissionFilter("bots");
+ }else if(item.id==="mc-moves"){
+  applyMissionView("brain", true);
+  setMissionFilter("active24h");
+ }else if(item.id==="mc-tickets"){
+  setView("tickets");
+  paintAdminBanner("Showing open tickets.");
+ }else if(item.id==="mc-overdue"){
+  workKpi="overdue";
+  setView("work");
+  paintAdminBanner("Showing overdue work items.");
+ }
+ if(missionModel)paintMissionKpis(missionModel);
+}
 function paintMissionKpis(model){
  var box=$("mc-kpis");
  if(!box)return;
  box.textContent="";
  (model.kpis||[]).forEach(function(item){
-  var card=el("div", null, "stat s-"+item.tone);
-  card.appendChild(el("b", String(item.value)));
-  card.appendChild(el("span", item.label));
-  box.appendChild(card);
+  paintStatButton(box, item, missionKpi===item.id, function(){drillMissionKpi(item)});
  });
 }
 function paintMissionFeed(model){
@@ -3279,6 +3406,19 @@ function bindMission(){
  if($("mc-zoom-out"))$("mc-zoom-out").addEventListener("click", function(){if(missionBrain)missionBrain.zoomBy(1/1.15)});
  if($("mc-fit"))$("mc-fit").addEventListener("click", function(){if(missionBrain)missionBrain.fit()});
 }
+function bindAdminChrome(){
+ document.querySelectorAll("[data-jump]").forEach(function(btn){
+  btn.addEventListener("click", function(){setView(btn.getAttribute("data-jump"))});
+ });
+ if($("admin-filter-clear"))$("admin-filter-clear").addEventListener("click", clearAdminFilters);
+ if($("mc-filter-clear"))$("mc-filter-clear").addEventListener("click", function(){
+  missionKpi="";
+  setWallFilter("all");
+  setMissionFilter("all");
+  if($("mc-filter-banner"))$("mc-filter-banner").classList.add("hide");
+  if(missionModel)paintMissionKpis(missionModel);
+ });
+}
 function bindPhase1(){
  fillServiceBot();
  $("svcnew").addEventListener("click", function(){openServiceEditor(null)});
@@ -3571,6 +3711,28 @@ function paintAlerts(){
   body.appendChild(tr);
  });
  if(empty)empty.classList.toggle("hide", (alertRows||[]).length>0);
+ paintAlertKpis();
+}
+function paintAlertKpis(){
+ var host=$("alert-kpis");
+ if(!host)return;
+ host.textContent="";
+ var rows=alertRows||[];
+ var unack=rows.filter(function(row){return !row.acknowledged_at}).length;
+ var failed=rows.filter(function(row){return row.status==="failed"}).length;
+ [
+  {id:"alert-all", label:"All alerts", value:rows.length, key:"all"},
+  {id:"alert-unack", label:"Unacknowledged alerts", value:unack, key:"unack"},
+  {id:"alert-failed", label:"Failed alerts", value:failed, key:"failed"}
+ ].forEach(function(item){
+  paintStatButton(host, item, alertKpi===item.key, function(){
+   alertKpi=alertKpi===item.key?"":item.key;
+   if($("falertunack"))$("falertunack").checked=alertKpi==="unack"||!alertKpi;
+   if($("falertstatus"))$("falertstatus").value=alertKpi==="failed"?"failed":"";
+   paintAdminBanner(alertKpi?("Showing "+item.label.toLowerCase()+"."):"");
+   loadAlerts();
+  });
+ });
 }
 async function loadAlerts(){
  var r;
@@ -3756,6 +3918,7 @@ function bindBatch1(){
 bindPhase1();
 bindBatch1();
 bindMission();
+bindAdminChrome();
 window.hdStaffBridge={
  sb:function(){return sb},
  me:function(){return me},

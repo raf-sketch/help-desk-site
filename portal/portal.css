@@ -173,6 +173,56 @@ main { padding: 1rem 0 2.5rem; }
   padding: .85rem;
   min-width: 0;
 }
+button.pillar, button.journey, button.metric, .incident-row {
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+button.pillar:hover, button.journey:hover, button.metric:hover, .incident-row:hover { border-color: #D1D5DB; }
+button.pillar[aria-pressed="true"], button.journey[aria-pressed="true"], button.metric[aria-pressed="true"], .incident-row[aria-pressed="true"] {
+  border-color: var(--coral-ink);
+  box-shadow: 0 0 0 2px rgba(178, 63, 27, .18);
+}
+.portal-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: 0 0 1rem;
+}
+.portal-jump a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 .75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: .88rem;
+}
+.filter-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  background: #FFF1EA;
+  border: 1px solid #F0B8A4;
+  border-radius: 14px;
+  padding: .7rem .9rem;
+  margin: 0 0 1rem;
+}
+.incident-row {
+  display: grid;
+  gap: .2rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: .7rem .8rem;
+}
 .svc-card {
   display: flex;
   flex-direction: column;

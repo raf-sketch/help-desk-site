@@ -9,9 +9,9 @@
 <style>html{display:none}</style>
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/admin.css?v=d033f9cabd" as="style">
+<link rel="preload" href="/assets/admin.css?v=63ec5ebca9" as="style">
 <link rel="preload" href="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" as="script">
-<link rel="stylesheet" href="/assets/admin.css?v=d033f9cabd">
+<link rel="stylesheet" href="/assets/admin.css?v=63ec5ebca9">
 <script src="frame-guard.js?v=4c25305c99"></script>
 <script src="/assets/sentry-config.js?v=9e34349f6e"></script>
 <script src="/assets/sentry-reporter.js?v=83886cc880"></script>
@@ -63,6 +63,19 @@
 <div id="apperr" class="err hide" role="alert"></div>
 <div id="stalebanner" class="warnbox hide" role="status"><span id="staletext">Counts may be out of date</span><button type="button" class="btn sec" id="staleretry">Retry</button></div>
 <p class="note" id="livestate" role="status">Connecting</p>
+<div class="admin-jump" role="navigation" aria-label="Jump to staff views">
+<button type="button" data-jump="mission">Overview</button>
+<button type="button" data-jump="tickets">Inbox</button>
+<button type="button" data-jump="alerts">Queue</button>
+<button type="button" data-jump="work">Board</button>
+<button type="button" data-jump="services">Fleet</button>
+<button type="button" data-jump="reports">Monthlies</button>
+<button type="button" data-jump="backups">Storage</button>
+</div>
+<div id="admin-filter-banner" class="filter-banner hide" role="status">
+<span id="admin-filter-text"></span>
+<button type="button" class="btn sec" id="admin-filter-clear">Show all</button>
+</div>
 <div class="cards" id="livecounts" aria-label="Staff counts"></div>
 
 <section id="v-mission">
@@ -80,6 +93,10 @@
 </div>
 <p id="mc-error" class="err hide" role="alert"></p>
 <div class="cards" id="mc-kpis" aria-label="Live monitoring"></div>
+<div id="mc-filter-banner" class="filter-banner hide" role="status">
+<span id="mc-filter-text"></span>
+<button type="button" class="btn sec" id="mc-filter-clear">Show all</button>
+</div>
 <div class="mc-layout">
 <div class="mc-main">
 <div class="mc-switchbar">
@@ -146,6 +163,7 @@
 <section id="v-services" class="hide">
 <h1 class="pt">Sites &amp; Flows</h1>
 <p class="sub">Health and work across Arke products, client platforms, lead and promo sites, and shared infrastructure.</p>
+<div class="cards" id="service-kpis" aria-label="Service health summary"></div>
 <section id="attention-queue" class="panel attention" aria-labelledby="attention-title">
 <div class="attention-head">
 <h2 class="sh" id="attention-title">Attention queue</h2>
@@ -311,6 +329,7 @@
 <section id="v-alerts" class="hide">
 <h1 class="pt">Alerts</h1>
 <p class="sub">Acknowledge or dismiss queued monitoring and ticket alerts.</p>
+<div class="cards" id="alert-kpis" aria-label="Alert summary"></div>
 <div class="panel">
 <div class="bar" id="alertfilters">
 <div><label for="falertstatus">Status</label>
@@ -348,6 +367,7 @@
 <section id="v-incidents" class="hide">
 <h1 class="pt">Incidents &amp; Maintenance</h1>
 <p class="sub">Record incidents, notify clients, and schedule maintenance windows. Times in Brisbane time.</p>
+<div class="cards" id="incident-kpis" aria-label="Incident summary"></div>
 <div class="panel">
 <h2>Incidents</h2>
 <div class="formgrid">
@@ -394,6 +414,7 @@
 <section id="v-visual" class="hide">
 <h1 class="pt">Visual Regression</h1>
 <p class="sub">Watch pages, inspect baseline, current and diff screenshots, and approve a new baseline.</p>
+<div class="cards" id="visual-kpis" aria-label="Visual regression summary"></div>
 <div class="panel">
 <div class="formgrid">
 <div><label for="b3-vis-filter-service">Service</label><select id="b3-vis-filter-service"></select></div>
@@ -434,6 +455,7 @@
 <section id="v-backups" class="hide">
 <h1 class="pt">Backups &amp; Restore</h1>
 <p class="sub">Sydney S3 targets, restore drills and client restore requests. Live AWS S3 stays parked until credentials are configured.</p>
+<div class="cards" id="backup-kpis" aria-label="Backup summary"></div>
 <div class="panel">
 <div class="formgrid">
 <div><label for="b3-bak-filter-service">Service</label><select id="b3-bak-filter-service"></select></div>
@@ -589,6 +611,7 @@
 <section id="v-work" class="hide">
 <h1 class="pt">Work items</h1>
 <p class="sub">Features, bugs, changes, maintenance and projects.</p>
+<div class="cards" id="work-kpis" aria-label="Work item summary"></div>
 <div class="panel">
 <div class="bar">
 <div class="q"><label for="wq">Search</label><input id="wq" type="search" placeholder="Title, description, service or project" autocomplete="off"></div>
@@ -725,6 +748,7 @@
 <section id="v-reports" class="hide">
 <h1 class="pt">Monthly Reports</h1>
 <p class="sub">Generate, review, download and release monthly executive reports. Times in Brisbane time.</p>
+<div class="cards" id="report-kpis" aria-label="Monthly report summary"></div>
 <div class="panel">
 <div class="bar">
 <div><label for="mr-service">Service</label><select id="mr-service"><option value="">All services</option></select></div>
@@ -745,6 +769,7 @@
 <section id="v-checks" class="hide">
 <h1 class="pt">Checks</h1>
 <p class="sub">Run a check now and inspect SSL, DNS, broken links and performance results.</p>
+<div class="cards" id="check-kpis" aria-label="Checks summary"></div>
 <div class="panel">
 <div class="bar">
 <div><label for="checks-service">Service</label><select id="checks-service"><option value="">All services</option></select></div>
@@ -1003,14 +1028,14 @@
 <script src="mission-canvas.js?v=cece024829"></script>
 <script src="mission-wallboard.js?v=35d16e7134"></script>
 <script src="mission-flow.js?v=8187f7b628"></script>
-<script src="batch2-reports.js?v=d4b07321c0"></script>
-<script src="batch2-checks.js?v=d0e9424527"></script>
+<script src="batch2-reports.js?v=444cf38ad7"></script>
+<script src="batch2-checks.js?v=acc1d5f31f"></script>
 <script src="batch2-ticketing.js?v=353bfa8ec0"></script>
-<script src="batch3-incidents.js?v=7030d6d71e"></script>
-<script src="batch3-visual.js?v=d128c47870"></script>
-<script src="batch3-backups.js?v=2e239a23d2"></script>
+<script src="batch3-incidents.js?v=fcadc40f1f"></script>
+<script src="batch3-visual.js?v=22af319347"></script>
+<script src="batch3-backups.js?v=f408d303f8"></script>
 <script src="batch3-plans.js?v=f1a1f1d5ed"></script>
-<script src="dashboard.js?v=d1c9a29488"></script>
+<script src="dashboard.js?v=26bcfe9421"></script>
 
 </body>
 </html>

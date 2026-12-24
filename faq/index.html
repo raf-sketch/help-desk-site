@@ -14,17 +14,33 @@
 <main>
 <p class="eyebrow">FAQ</p>
 <h1>Frequently asked questions</h1>
-<p class="lead">Quick answers for Arke Online Support.</p>
+<p class="lead">Buyer answers for Arke Help, plus support answers for client websites we look after.</p>
+<div class="faq-tabs" role="group" aria-label="FAQ sections">
+<button type="button" data-faq-tab="all" aria-pressed="true">All questions</button>
+<button type="button" data-faq-tab="arke" aria-pressed="false">Arke Help</button>
+<button type="button" data-faq-tab="clients" aria-pressed="false">Client sites</button>
+</div>
 <label for="q" class="sr" style="position:absolute;left:-9999px">Search the FAQ</label>
 <input id="q" type="search" placeholder="Search questions" autocomplete="off">
 <div id="list">
-<section><h2>Aliquot</h2>
+<section data-faq-group="arke"><h2>Arke Help</h2>
+<div class="prod">
+<details><summary>What does Arke Help monitor?</summary><p>Arke Help watches whether your website is actually working. On eligible plans that includes 24/7 uptime checks, dual-region confirmation from Sydney and Singapore, SSL and domain expiry, DNS and email authentication, broken-link detection, performance scores, customer journey testing, and visual change detection. You also get a read-only Client Portal with health scores, journeys and monthly reports.</p></details>
+<details><summary>How do alerts and tickets work?</summary><p>Monitoring alerts go to the Arke Help team. You can send a support request from the contact form or chat, and we open a ticket with a number you can keep. Invited clients can also open and reply to tickets in the Client Portal. Please do not include passwords, PINs or health details.</p></details>
+<details><summary>Are customer journeys, visual diffs and monthly reports live?</summary><p>Yes. Customer journey testing, visual change detection and monthly executive PDF reports are live on eligible plans. Journey and visual results appear for staff, and released monthly reports appear in the Client Portal.</p></details>
+<details><summary>How does onboarding work?</summary><p>Start with the free Website Health Check or the contact form. We confirm the plan, the websites to cover, and any healthcare or attachment controls. External onboarding fees apply unless the site was built by Arke. Hosting stays in your own account.</p></details>
+<details><summary>How quickly do you respond?</summary><p>We reply within one business day, Brisbane time. Standard engineering hours are Monday to Friday, 08:30 to 17:30 AEST, excluding Queensland public holidays. Priority incident targets are listed on the Plans section of the homepage.</p></details>
+<details><summary>How do you handle security and data?</summary><p>We collect only what we need to run monitoring and support. Personal details typed into messages are automatically removed. Healthcare sites can use extra privacy and attachment controls. Monitoring data is tenant scoped, and clean offboarding includes handover and later purge of tenant monitoring data. Full details are on the Privacy page.</p></details>
+<details><summary>How do pricing and plans work?</summary><p>Plans start at $79 per month, AUD ex. GST. Ask about Essential, Business, Growth, Enterprise or an Arke Complete bundle through the contact form. Plans are assigned by invoice. Self-serve Stripe Checkout and the Stripe Customer Portal are parked and are not live.</p></details>
+<details><summary>Are independent Sydney backups and restores live?</summary><p>Host-native backup verification is live on Essential. Daily independent Sydney S3 backups on Business and above stay parked until AWS S3 Sydney credentials are configured. Live automated restores stay parked. You can request a restore and the team will handle it manually.</p></details>
+</div></section>
+<section data-faq-group="clients"><h2>Aliquot</h2>
 <div class="prod">
 <details><summary>Where can I find shipping and returns information?</summary><p>Compounded products can't be returned for change of mind, but this does not limit your rights under the Australian Consumer Law. Full details are on the Shipping &amp; Returns page of the Aliquot site.</p></details>
 <details><summary>Who do I contact about billing or refunds?</summary><p>Please contact us using the form on the Aliquot Contact page.</p></details>
 <details><summary>Who do I contact for anything else?</summary><p>Use the form on the Aliquot Contact page, which the team answers within two business days (Mon to Fri, 9 am to 5 pm AEST), or email info@aliquotcompound.com. For medical questions, contact your practitioner.</p></details>
 </div></section>
-<section><h2>Precisely Skin</h2>
+<section data-faq-group="clients"><h2>Precisely Skin</h2>
 <div class="prod">
 <details><summary>Do I need an account as a client?</summary><p>No. Clients do not need an account. Your consultant or clinic runs the assessment for you.</p></details>
 <details><summary>How does my consultant sign in, and how do they reset their access?</summary><p>Consultants use the Consultant sign in link on the home page. On that page they can request an email reset link, and if the address has an account the link is sent.</p></details>
@@ -33,7 +49,7 @@
 <details><summary>Who do I contact about privacy or my records?</summary><p>Contact the clinic that did your assessment first, and they can arrange access, correction or a new report link. They can escalate to Precisely Skin if needed.</p></details>
 <details><summary>I have a skin or health concern. What should I do?</summary><p>Please contact your practitioner. Precisely Skin is not a medical service and cannot give medical advice.</p></details>
 </div></section>
-<section><h2>Bloodwork Studio</h2>
+<section data-faq-group="clients"><h2>Bloodwork Studio</h2>
 <div class="prod">
 <details><summary>How do practitioners sign in?</summary><p>Use Practitioner sign in at the top of the Bloodwork Studio site. Practitioners can also create an account there, after agreeing to the Practitioner Terms &amp; Conditions.</p></details>
 <details><summary>How do I reset my sign-in details?</summary><p>On the sign-in page, choose the reset link, enter your email and a link will be sent. Check your junk folder too.</p></details>
@@ -53,6 +69,6 @@
 <p>We reply within one business day (Brisbane time).</p>
 <nav class="fnav" aria-label="Footer"><a href="/#pricing">Plans</a><a href="/health-check/">Health check</a><a href="/privacy">Privacy</a><a href="/status/">Status</a><a href="/portal/">Client Portal</a><a href="/admin/?signin=google">Staff sign in</a></nav>
 </footer>
-<script src="faq.js?v=e315ee0fbb"></script>
+<script src="faq.js?v=e312fd180c"></script>
 </body>
 </html>

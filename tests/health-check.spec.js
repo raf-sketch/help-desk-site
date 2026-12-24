@@ -447,6 +447,28 @@ test("health check CSP stays strict after PDF download and booking CTA", async (
   expect(errors).toEqual([]);
 });
 
+test("health check summary cards filter the underlying checks and clear cleanly", async ({ page }) => {
+  await mockApi(page, async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(degraded) });
+  });
+  await openPage(page);
+  await submitUrl(page, "issues.example");
+  await expect(page.locator(".hc-kpi").filter({ hasText: "Needs attention" })).toBeVisible();
+  await page.locator(".hc-kpi").filter({ hasText: "Needs attention" }).click();
+  await expect(page.locator("#hc-filter-banner")).toBeVisible();
+  await expect(page.locator("[data-check='ssl']")).toBeVisible();
+  await expect(page.locator("[data-check='availability']")).toBeHidden();
+  await page.locator("#hc-filter-clear").click();
+  await expect(page.locator("#hc-filter-banner")).toBeHidden();
+  await expect(page.locator("[data-check='availability']")).toBeVisible();
+  await page.locator("[data-check='ssl']").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-check='ssl']")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-check='dns']")).toBeHidden();
+  await page.locator("#hc-filter-clear").click();
+  await expect(page.locator("[data-check='dns']")).toBeVisible();
+});
+
 test("HTTP 403 turnstile shows the verification error and resets Turnstile", async ({ page }) => {
   await mockApi(page, async (route) => {
     expect(route.request().postDataJSON()).toEqual({ url: "https://healthy.example/", turnstile_token: "test-token" });

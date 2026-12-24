@@ -19,6 +19,10 @@
   var lastOverview = null;
   var lastBillingPayload = null;
   var lastBillingLive = false;
+  var portalFilter = "";
+  var lastJourneys = [];
+  var lastIncidents = [];
+  var lastReports = [];
 
   function el(tag, text, cls) {
     var node = document.createElement(tag);
@@ -117,15 +121,74 @@
     });
   }
 
+  function scrollToId(id) {
+    var node = $(id);
+    if (node && node.scrollIntoView) node.scrollIntoView({ block: "start" });
+  }
+
+  function setPortalFilter(next, targetId) {
+    portalFilter = portalFilter === next ? "" : next;
+    paintPortalBanner();
+    paintPortalKpis();
+    if (lastOverview) {
+      paintPillars(portal.scoreView(lastOverview));
+      paintMetrics(lastOverview);
+    }
+    paintJourneys(lastJourneys);
+    paintIncidents(lastIncidents);
+    paintReports(lastReports);
+    if (portalFilter && targetId) scrollToId(targetId);
+  }
+
+  function paintPortalBanner() {
+    var banner = $("portal-filter-banner");
+    var text = $("portal-filter-text");
+    if (!banner || !text) return;
+    if (!portalFilter) {
+      banner.classList.add("hide");
+      text.textContent = "";
+      return;
+    }
+    banner.classList.remove("hide");
+    text.textContent = "Showing " + portalFilter.replace(/-/g, " ") + ".";
+  }
+
+  function paintPortalKpis() {
+    var host = $("portal-kpis");
+    if (!host) return;
+    portal.clearNode(host);
+    var metrics = lastOverview ? portal.overviewMetrics(cadenceSource(lastOverview)) : null;
+    [
+      ["health", "Service health", metrics ? metrics.status.label : "Open a service", "metrics-title"],
+      ["journeys", "Journeys", String(lastJourneys.length), "journeys-title"],
+      ["incidents", "Open incidents", metrics ? String(metrics.openIncidents) : "0", "incidents-title"],
+      ["reports", "Monthly reports", String(lastReports.length), "reports-title"],
+      ["tickets", "Tickets", "Open tickets", "portal-tickets-title"],
+      ["backups", "Backups", metrics && metrics.backup.included ? "Included" : "Not included", "backup-title"]
+    ].forEach(function (item) {
+      var btn = el("button", null, "metric");
+      btn.type = "button";
+      btn.id = "portal-kpi-" + item[0];
+      btn.setAttribute("aria-pressed", portalFilter === item[0] ? "true" : "false");
+      btn.appendChild(el("h3", item[1]));
+      btn.appendChild(el("p", item[2]));
+      btn.addEventListener("click", function () { setPortalFilter(item[0], item[3]); });
+      host.appendChild(btn);
+    });
+  }
+
   function paintPillars(view) {
     var host = $("pillars");
     portal.clearNode(host);
     view.pillars.forEach(function (pillar) {
-      var card = el("article", null, "pillar");
+      var card = el("button", null, "pillar");
+      card.type = "button";
+      card.setAttribute("aria-pressed", portalFilter === ("pillar-" + pillar.key) ? "true" : "false");
       card.appendChild(el("h3", pillar.label));
       card.appendChild(el("span", pillar.stateLabel, "badge st-" + pillar.state));
       card.appendChild(el("p", "Weight " + pillar.weight, "note"));
       card.appendChild(el("p", pillar.reason));
+      card.addEventListener("click", function () { setPortalFilter("pillar-" + pillar.key, "pillars-title"); });
       host.appendChild(card);
     });
     setText("pillars-note", view.pillarsNote);
@@ -169,10 +232,17 @@
       ["Domain renewal", metrics.domain],
       ["Open incidents", String(metrics.openIncidents)]
     ].forEach(function (pair) {
-      var card = el("article", null, "metric");
+      var key = pair[0].toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      var card = el("button", null, "metric");
+      card.type = "button";
+      card.setAttribute("aria-pressed", portalFilter === key ? "true" : "false");
       card.appendChild(el("h3", pair[0]));
       card.appendChild(el("p", pair[1]));
       if (pair[0] === "30-day uptime") card.appendChild(el("span", cadence.label, "badge " + cadence.className));
+      card.addEventListener("click", function () {
+        var target = pair[0] === "Open incidents" ? "incidents-title" : pair[0] === "SSL expiry" || pair[0] === "Domain renewal" ? "security-title" : "trends-title";
+        setPortalFilter(key, target);
+      });
       host.appendChild(card);
     });
     var pill = $("status-pill");
@@ -235,13 +305,17 @@
 
   function paintJourneys(rows) {
     var host = $("journeys");
+    lastJourneys = rows || [];
     portal.clearNode(host);
     if (!rows.length) {
       host.appendChild(el("p", "No enabled customer journeys for this service.", "note"));
       return;
     }
     rows.forEach(function (row) {
-      var card = el("article", null, "journey");
+      var card = el("button", null, "journey");
+      card.type = "button";
+      card.setAttribute("aria-pressed", portalFilter === "journeys" ? "true" : "false");
+      card.addEventListener("click", function () { setPortalFilter("journeys", "journeys-title"); });
       card.appendChild(el("h3", row.name));
       card.appendChild(el("p", row.critical ? "Critical journey" : "Journey", "note"));
       card.appendChild(el("p", "Last status: " + (row.lastStatus || "Pending initial check")));
@@ -262,6 +336,7 @@
 
   function paintIncidents(rows) {
     var host = $("incidents");
+    lastIncidents = rows || [];
     portal.clearNode(host);
     if (!rows.length) {
       host.appendChild(el("p", "No recent incidents.", "note"));
@@ -270,10 +345,15 @@
     var list = el("ol", null, "tl");
     rows.forEach(function (row) {
       var item = el("li");
-      item.appendChild(el("strong", row.category));
-      item.appendChild(el("span", " · " + (row.status || "open")));
-      item.appendChild(el("div", "Opened " + portal.formatBrisbane(row.openedAt), "note"));
-      item.appendChild(el("div", "Updated " + portal.formatBrisbane(row.updatedAt), "note"));
+      var btn = el("button", null, "incident-row");
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", portalFilter === "incidents" ? "true" : "false");
+      btn.appendChild(el("strong", row.category));
+      btn.appendChild(el("span", " · " + (row.status || "open")));
+      btn.appendChild(el("div", "Opened " + portal.formatBrisbane(row.openedAt), "note"));
+      btn.appendChild(el("div", "Updated " + portal.formatBrisbane(row.updatedAt), "note"));
+      btn.addEventListener("click", function () { setPortalFilter("incidents", "incidents-title"); });
+      item.appendChild(btn);
       list.appendChild(item);
     });
     host.appendChild(list);
@@ -492,6 +572,7 @@
 
   function paintReports(rows) {
     var host = $("reports");
+    lastReports = rows || [];
     portal.clearNode(host);
     if (!rows.length) {
       host.appendChild(el("p", "No released monthly reports yet.", "note"));
@@ -619,6 +700,10 @@
   async function openService(serviceId) {
     currentId = serviceId || "";
     restoreView = portal.restoreDrillView([], { unavailable: true });
+    portalFilter = "";
+    lastJourneys = [];
+    lastIncidents = [];
+    lastReports = [];
     paintPortfolio();
     showError("apperr", "");
     $("detail").classList.add("hide");
@@ -656,6 +741,8 @@
     paintTrends(series.error ? [] : portal.uptimeSeries(series.data));
     var reports = await sb.rpc("client_list_monthly_reports", { p_service_id: currentId });
     paintReports(reports.error ? [] : portal.reportList(reports.data));
+    paintPortalKpis();
+    paintPortalBanner();
     if (window.PortalBatch3) PortalBatch3.onService(currentId);
   }
 
@@ -749,6 +836,20 @@
   $("service-switch").addEventListener("change", function () {
     openService($("service-switch").value);
   });
+  if ($("portal-filter-clear")) {
+    $("portal-filter-clear").addEventListener("click", function () {
+      portalFilter = "";
+      paintPortalBanner();
+      paintPortalKpis();
+      if (lastOverview) {
+        paintPillars(portal.scoreView(lastOverview));
+        paintMetrics(lastOverview);
+      }
+      paintJourneys(lastJourneys);
+      paintIncidents(lastIncidents);
+      paintReports(lastReports);
+    });
+  }
   $("shot-close").addEventListener("click", closeShot);
   $("shot-view").addEventListener("click", function (ev) {
     if (ev.target === $("shot-view")) closeShot();

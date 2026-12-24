@@ -98,7 +98,7 @@ async function assertCleanLoad(page, route, heading) {
   }
   if (route === "/faq/") {
     await page.locator("#q").fill("shipping");
-    await expect(page.locator("#list details").first()).toBeVisible();
+    await expect(page.getByText("Where can I find shipping and returns information?")).toBeVisible();
     await expect(page.locator("#none")).toBeHidden();
   }
   await page.waitForTimeout(500);

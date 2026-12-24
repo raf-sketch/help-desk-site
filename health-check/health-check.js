@@ -532,18 +532,77 @@
       summary.appendChild(actions);
       results.appendChild(summary);
 
+      var kpis = el(doc, "div", null, "hc-kpis");
+      kpis.setAttribute("aria-label", "Health check summary");
+      var banner = el(doc, "div", null, "hc-filter-banner");
+      banner.id = "hc-filter-banner";
+      banner.hidden = true;
+      banner.setAttribute("role", "status");
+      var bannerText = el(doc, "span", "");
+      bannerText.id = "hc-filter-text";
+      var clearBtn = el(doc, "button", "Show all", "btn ghost");
+      clearBtn.type = "button";
+      clearBtn.id = "hc-filter-clear";
+      banner.appendChild(bannerText);
+      banner.appendChild(clearBtn);
+      var selected = "";
+      function applyCheckFilter(next) {
+        selected = selected === next ? "" : next;
+        Array.prototype.forEach.call(kpis.querySelectorAll("button"), function (btn) {
+          btn.setAttribute("aria-pressed", btn.getAttribute("data-filter") === selected ? "true" : "false");
+        });
+        Array.prototype.forEach.call(grid.querySelectorAll("[data-check]"), function (card) {
+          var state = card.getAttribute("data-state") || "";
+          var show = !selected || selected === "all" || (selected === "issues" && (state === "warn" || state === "bad")) || (selected === "passing" && state === "ok") || selected === card.getAttribute("data-check");
+          card.hidden = !show;
+          if (selected === card.getAttribute("data-check")) card.setAttribute("aria-pressed", "true");
+          else card.setAttribute("aria-pressed", "false");
+        });
+        if (!selected) {
+          banner.hidden = true;
+          bannerText.textContent = "";
+        } else {
+          banner.hidden = false;
+          bannerText.textContent = selected === "issues" ? "Showing checks that need attention." : selected === "passing" ? "Showing passing checks." : "Showing the selected check.";
+        }
+      }
+      [
+        ["all", "Score", view.overall.scoreLabel],
+        ["issues", "Needs attention", String(view.issueCount)],
+        ["passing", "Passing checks", String(CATEGORY_ORDER.length - view.issueCount)]
+      ].forEach(function (item) {
+        var btn = el(doc, "button", null, "hc-kpi");
+        btn.type = "button";
+        btn.setAttribute("data-filter", item[0]);
+        btn.setAttribute("aria-pressed", "false");
+        btn.appendChild(el(doc, "strong", item[2]));
+        btn.appendChild(el(doc, "span", item[1]));
+        btn.addEventListener("click", function () { applyCheckFilter(item[0] === "all" ? "" : item[0]); });
+        kpis.appendChild(btn);
+      });
+      results.appendChild(kpis);
+      results.appendChild(banner);
+
       var grid = el(doc, "div", null, "hc-grid");
       checkCards(view).forEach(function (card) {
-        var article = el(doc, "article", null, "hc-check");
+        var article = el(doc, "button", null, "hc-check");
+        article.type = "button";
         article.setAttribute("data-check", card.id);
+        article.setAttribute("data-state", card.state);
+        article.setAttribute("aria-pressed", "false");
         article.appendChild(el(doc, "h3", card.title));
         article.appendChild(el(doc, "p", card.value, "hc-value"));
         article.appendChild(el(doc, "p", card.summary));
         if (card.details) article.appendChild(el(doc, "p", card.details));
         article.appendChild(el(doc, "p", card.statusLabel, "hc-kicker " + card.state));
+        article.addEventListener("click", function () { applyCheckFilter(card.id); });
         grid.appendChild(article);
       });
       results.appendChild(grid);
+      clearBtn.addEventListener("click", function () {
+        selected = "x";
+        applyCheckFilter("");
+      });
 
       var plan = el(doc, "section", null, "hc-plan");
       plan.setAttribute("aria-labelledby", "hc-plan-title");
