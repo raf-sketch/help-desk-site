@@ -116,6 +116,25 @@
     paintRunButtons(host, row && row.id, "svc-run-checks-msg");
   }
 
+  function paintCheckKpis() {
+    var host = $("check-kpis");
+    if (!host) return;
+    host.textContent = "";
+    [
+      { key: "ssl", label: "SSL and DNS" },
+      { key: "links", label: "Broken links" },
+      { key: "perf", label: "Performance" }
+    ].forEach(function (item) {
+      var card = el("button", null, "stat");
+      card.type = "button";
+      card.setAttribute("aria-pressed", checkTab === item.key ? "true" : "false");
+      card.appendChild(el("b", item.key === checkTab ? "Open" : "View"));
+      card.appendChild(el("span", item.label));
+      card.addEventListener("click", function () { setCheckTab(item.key); paintCheckKpis(); });
+      host.appendChild(card);
+    });
+  }
+
   function setCheckTab(name) {
     checkTab = name || "ssl";
     document.querySelectorAll("#v-checks [data-check-tab]").forEach(function (btn) {
@@ -267,6 +286,7 @@
     var host = $("checks-run");
     paintRunButtons(host, selectedService("checks-service"), "checks-run-msg");
     setCheckTab(checkTab);
+    paintCheckKpis();
   }
 
   async function loadDirectory() {

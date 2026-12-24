@@ -48,13 +48,55 @@ test("homepage distinguishes Live Now capabilities from coming soon items", () =
   assert.match(html, /<h3>Live Now<\/h3>/);
   assert.match(html, /<h3>Coming soon<\/h3>/);
   assert.match(html, /These items are not live today/);
-  assert.match(html, /Automated Playwright customer journey testing/);
-  assert.match(html, /Read-only Client Health Dashboard/);
+  assert.match(html, /Automated customer journey testing/);
+  assert.match(html, /Read-only Client Portal with health scores, journeys and monthly reports/);
   assert.match(html, /class="tag live">Live Now/);
   assert.match(html, /class="tag soon">Coming soon/);
   assert.match(html, /Independent Sydney backups are excluded/);
   assert.equal(/Phase [123]/.test(html), false);
   assert.equal(html.includes("Rolling Out"), false);
+});
+
+test("homepage no longer marks live monitoring features as Coming soon", () => {
+  const liveRows = [
+    "Dual-region monitoring",
+    "Broken-link detection",
+    "Performance score",
+    "Customer journey testing",
+    "Visual change detection",
+    "Client Health Dashboard"
+  ];
+  liveRows.forEach((label) => {
+    const row = html.match(new RegExp("<tr><th scope=\"row\">" + label + "<\\/th>[\\s\\S]*?<\\/tr>"));
+    assert.ok(row, label);
+    assert.equal(/Coming soon/.test(row[0]), false, label);
+    assert.match(row[0], /Live Now/);
+  });
+  assert.match(html, /Automated broken-link detection <span class="tag live">Live Now<\/span>/);
+  assert.match(html, /Monthly performance score <span class="tag live">Live Now<\/span>/);
+  assert.match(html, /Automated contact form testing <span class="tag live">Live Now<\/span>/);
+  assert.match(html, /Automated visual change detection on 1 to 3 static pages weekly <span class="tag live">Live Now<\/span>/);
+  assert.match(html, /Automated customer journey testing every 4 hours on up to 3 journeys <span class="tag live">Live Now<\/span>/);
+  assert.match(html, /Daily Sydney backups, 25 GB included <span class="tag parked">Parked<\/span>/);
+  assert.match(html, /Stripe Checkout and Customer Portal stay parked|Self-serve Stripe Checkout and Customer Portal, parked/);
+  assert.equal(html.includes("Automated Playwright customer journey testing for contact forms, bookings, logins and checkouts</li>"), false);
+});
+
+test("faq page includes Arke Help buyer questions above client-site FAQs", () => {
+  const faq = fs.readFileSync(path.join(root, "faq/index.html"), "utf8");
+  assert.match(faq, /data-faq-group="arke"/);
+  assert.match(faq, /<h2>Arke Help<\/h2>/);
+  assert.match(faq, /What does Arke Help monitor\?/);
+  assert.match(faq, /How do alerts and tickets work\?/);
+  assert.match(faq, /Are customer journeys, visual diffs and monthly reports live\?/);
+  assert.match(faq, /How does onboarding work\?/);
+  assert.match(faq, /How quickly do you respond\?/);
+  assert.match(faq, /How do you handle security and data\?/);
+  assert.match(faq, /How do pricing and plans work\?/);
+  assert.match(faq, /Self-serve Stripe Checkout and the Stripe Customer Portal are parked/);
+  assert.ok(faq.indexOf("Arke Help") < faq.indexOf("Aliquot"));
+  assert.equal(/[—–]/.test(faq), false);
+  assert.equal(faq.includes("Optimal DX"), false);
 });
 
 test("homepage links Client Portal, status and the live health check scanner", () => {

@@ -8,9 +8,9 @@
 <title>Arke Help | Client portal</title>
 <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2?v=1262bff059" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2?v=f052ee44c3" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="portal.css?v=30ce5bccf5" as="style">
+<link rel="preload" href="portal.css?v=ca3ca64df9" as="style">
 <link rel="preload" href="/assets/vendor/supabase-js-2.120.1.min.js?v=cd6b2c2015" as="script">
-<link rel="stylesheet" href="portal.css?v=30ce5bccf5">
+<link rel="stylesheet" href="portal.css?v=ca3ca64df9">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -46,6 +46,20 @@
 <main id="main" class="wrap">
 <p class="note">Times in Brisbane time. Health data is read only. You can open and reply to tickets for your organisation.</p>
 <p id="apperr" class="err hide" role="alert"></p>
+<nav class="portal-jump" aria-label="Jump to section">
+<a href="#portfolio-title">Services</a>
+<a href="#metrics-title">Health</a>
+<a href="#journeys-title">Journeys</a>
+<a href="#incidents-title">Incidents</a>
+<a href="#reports-title">Reports</a>
+<a href="#portal-tickets-title">Tickets</a>
+<a href="#portal-restore-title">Restores</a>
+</nav>
+<div id="portal-kpis" class="metrics" aria-label="Portal summary"></div>
+<div id="portal-filter-banner" class="filter-banner hide" role="status">
+<span id="portal-filter-text"></span>
+<button type="button" class="btn sec" id="portal-filter-clear">Show all</button>
+</div>
 <section class="panel" aria-labelledby="portfolio-title">
 <h1 id="portfolio-title">Your services</h1>
 <p class="note">You can see only the services assigned to this account.</p>
@@ -172,6 +186,6 @@
 <script src="portal-helpers.js?v=f05cef9217"></script>
 <script src="portal-tickets.js?v=004fbbed59"></script>
 <script src="portal-batch3.js?v=d203bfe44a"></script>
-<script src="portal.js?v=f35fc8c6ee"></script>
+<script src="portal.js?v=110e7716c3"></script>
 </body>
 </html>

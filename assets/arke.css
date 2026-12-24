@@ -152,6 +152,11 @@ h2 {
   border-radius: 999px;
 }
 .top a.l:hover, .top a.l[aria-current="page"] { color: var(--coral-ink); }
+.top a.l[aria-current="page"] {
+  background: #FFF1EA;
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--coral);
+}
 .top a.staff {
   background: linear-gradient(100deg, #F26A1B, #F58F54);
   color: #1a0e0a;
@@ -603,6 +608,49 @@ body.home h3 { font-family: var(--head); font-size: 1.08rem; margin: 0 0 .4rem; 
 }
 .tag.live { background: var(--ok-bg); color: var(--ok); }
 .tag.soon { background: var(--warn-bg); color: var(--amber-ink); }
+.tag.parked { background: #EEF2FF; color: #3730A3; }
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin: 0 0 1.1rem;
+}
+.jump a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 .85rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: .9rem;
+}
+.jump a:hover { border-color: var(--coral-ink); color: var(--coral-ink); }
+.faq-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin: 0 0 1rem;
+}
+.faq-tabs button {
+  min-height: 40px;
+  padding: .4rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.faq-tabs button[aria-pressed="true"] {
+  background: #FFF1EA;
+  border-color: var(--coral-ink);
+  color: var(--coral-ink);
+}
 .table-wrap {
   overflow-x: auto;
   background: #fff;

@@ -39,6 +39,21 @@ test("public status helpers parse overall status, uptime, components and inciden
   assert.equal(statusPage.parsePublicStatus({ status: "operational", incidents: [] }).incidents.length, 0);
   assert.equal(statusPage.publicStatusUrl(statusPage.SB_URL), "https://otzizwvltiiaaimjnwzd.supabase.co/functions/v1/public-status");
   assert.equal(statusPage.fallbackState("missing").title.includes("not available"), true);
+  assert.deepEqual(statusPage.summaryCounts(statusPage.parsePublicStatus({
+    status: "degraded",
+    components: [{ name: "Help desk", status: "operational" }, { name: "API", status: "down" }],
+    incidents: [{ title: "API latency", status: "investigating" }],
+    maintenance_windows: [{ title: "Database upgrade" }]
+  })), {
+    overall: "degraded",
+    overallLabel: "Degraded",
+    components: 2,
+    operational: 1,
+    degraded: 0,
+    outage: 1,
+    incidents: 1,
+    maintenance: 1
+  });
 });
 
 test("status page uses strict CSP, cache-bust hashes and no unsafe HTML sinks", () => {

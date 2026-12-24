@@ -52,15 +52,43 @@
     });
   }
 
+  var visualFilter = "";
+
+  function paintVisualKpis() {
+    var host = $("visual-kpis");
+    if (!host) return;
+    host.textContent = "";
+    var changed = pages.filter(function (row) { return Number(row.lastDiffPct) > 0; }).length;
+    [
+      { key: "", label: "Watched pages", value: pages.length },
+      { key: "changed", label: "Visual diffs", value: changed }
+    ].forEach(function (item) {
+      var card = el("button", null, "stat");
+      card.type = "button";
+      card.setAttribute("aria-pressed", visualFilter === item.key ? "true" : "false");
+      card.appendChild(el("b", String(item.value)));
+      card.appendChild(el("span", item.label));
+      card.addEventListener("click", function () {
+        visualFilter = visualFilter === item.key ? "" : item.key;
+        paintPages();
+      });
+      host.appendChild(card);
+    });
+  }
+
   function paintPages() {
     var host = $("b3-vis-list");
     if (!host) return;
     host.textContent = "";
-    if (!pages.length) {
+    paintVisualKpis();
+    var rows = pages.filter(function (row) {
+      return visualFilter !== "changed" || Number(row.lastDiffPct) > 0;
+    });
+    if (!rows.length) {
       host.appendChild(el("p", "No watched pages yet.", "note"));
       return;
     }
-    pages.forEach(function (row) {
+    rows.forEach(function (row) {
       var card = el("article", null, "batch3-card");
       card.appendChild(el("b", row.name));
       card.appendChild(el("p", (row.serviceName || "Service") + " · " + row.url, "note"));

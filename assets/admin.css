@@ -286,8 +286,36 @@ h1.pt {
   color: inherit;
   box-shadow: var(--shadow);
 }
-button.stat { width: 100%; }
-button.stat:hover { border-color: #D1D5DB; }
+button.stat { width: 100%; cursor: pointer; }
+button.stat:hover { border-color: #D1D5DB; box-shadow: var(--shadow-lg); }
+.admin-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: 0 0 .85rem;
+}
+.admin-jump button {
+  min-height: 36px;
+  padding: .3rem .75rem;
+  border: 1px solid #D1D5DB;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 600;
+}
+.filter-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  background: #FFF1EA;
+  border: 1px solid #F0B8A4;
+  border-radius: 14px;
+  padding: .7rem .9rem;
+  margin: 0 0 .85rem;
+}
+.empty { padding: 1.1rem 1rem; }
 .stat b {
   display: block;
   font-family: var(--head);

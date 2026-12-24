@@ -23,13 +23,20 @@
 <h1 id="hero-title">Your website. Protected, maintained and working for you.</h1>
 <p class="lead">We monitor your website around the clock, protect your data, keep your software updated and provide access to real engineers when something goes wrong.</p>
 <p class="price-anchor">From $79 per month (AUD ex. GST).</p>
+<nav class="jump" aria-label="Jump to section">
+<a href="#why">What is live</a>
+<a href="#pricing">Plans</a>
+<a href="#compare">Compare</a>
+<a href="/health-check/">Health check</a>
+<a href="#contact">Contact</a>
+</nav>
 <div class="cta-row">
 <a class="btn" href="/health-check/">Get Your Free Website Health Check</a>
 <a class="btn ghost" href="#pricing">View Plans &amp; Pricing</a>
 </div>
 <ul class="trust">
 <li>Australian Business-Hours Engineering (Brisbane)</li>
-<li>Independent Sydney Backups on Eligible Plans</li>
+<li>Sydney backups parked until storage is configured</li>
 <li>100% Client Ownership</li>
 <li>No Compulsory Hosting Migration</li>
 </ul>
@@ -47,15 +54,21 @@
 
 <section class="band" id="why" aria-labelledby="why-title">
 <h2 id="why-title">Online does not always mean working</h2>
-<p>A website can appear online while your business quietly loses enquiries, bookings or checkout orders because a form, payment gateway or login page has stopped working. Arke Help combines 24/7 uptime monitoring, independent Australian backups on eligible plans, and proactive software maintenance, supported by real engineers in Brisbane. Automated customer journey testing is coming soon on eligible plans.</p>
+<p>A website can appear online while your business quietly loses enquiries, bookings or checkout orders because a form, payment gateway or login page has stopped working. Arke Help combines 24/7 uptime monitoring, dual-region confirmation, customer journey testing, broken-link and performance checks, visual change detection, and proactive software maintenance, supported by real engineers in Brisbane.</p>
 <div class="status-grid">
 <article class="card">
 <h3>Live Now</h3>
 <p class="note">Included immediately on eligible plans.</p>
 <ul>
 <li>24/7 uptime monitoring every 5 minutes from Sydney</li>
+<li>Dual-region confirmation with the Singapore secondary probe</li>
 <li>Daily SSL certificate and domain expiry checks</li>
 <li>DNS and email authentication checks (SPF, DKIM, DMARC, CAA)</li>
+<li>Automated customer journey testing for contact forms, bookings, logins and checkouts</li>
+<li>Automated broken-link detection</li>
+<li>Website performance scores</li>
+<li>Visual change detection</li>
+<li>Read-only Client Portal with health scores, journeys and monthly reports</li>
 <li>Fortnightly security audits and plain-English advisories</li>
 <li>PII-scrubbed application error tracking on Business and above</li>
 <li>Monthly executive PDF reports</li>
@@ -65,22 +78,20 @@
 </ul>
 </article>
 <article class="card">
-<h3>Included as operations finish</h3>
-<p class="note">Included on eligible plans as wiring and backup operations finish.</p>
+<h3>Parked or on request</h3>
+<p class="note">These items are not self-serve today. We handle them manually until the remaining wiring is ready.</p>
 <ul>
-<li>Dual-region confirmation with the Singapore secondary probe</li>
-<li>Daily encrypted independent Sydney backups on Business and above</li>
+<li>Daily encrypted independent Sydney backups on Business and above, parked until AWS S3 Sydney credentials are configured</li>
+<li>Live automated restores, available on request once Sydney storage is configured</li>
+<li>Self-serve Stripe Checkout and Customer Portal, parked. Plans are assigned by invoice</li>
 </ul>
 </article>
 <article class="card">
 <h3>Coming soon</h3>
 <p class="note">Included automatically on eligible plans when each capability launches. These items are not live today.</p>
 <ul>
-<li>Automated Playwright customer journey testing for contact forms, bookings, logins and checkouts</li>
-<li>Read-only Client Health Dashboard with your 100-point Website Health Score</li>
-<li>Automated broken-link detection</li>
-<li>Monthly website performance scores</li>
-<li>Visual change detection</li>
+<li>1-minute uptime monitoring on Enterprise</li>
+<li>Unified dashboard and SSO for Arke Complete bundles</li>
 </ul>
 </article>
 </div>
@@ -99,8 +110,8 @@
 <li>SSL, domain, DNS and email authentication checks <span class="tag live">Live Now</span></li>
 <li>Host-native backup verification. Independent Sydney backups are excluded. <span class="tag live">Live Now</span></li>
 <li>Fortnightly security audits <span class="tag live">Live Now</span></li>
-<li>Automated broken-link detection <span class="tag soon">Coming soon</span></li>
-<li>Monthly performance score <span class="tag soon">Coming soon</span></li>
+<li>Automated broken-link detection <span class="tag live">Live Now</span></li>
+<li>Monthly performance score <span class="tag live">Live Now</span></li>
 <li>Monthly executive PDF report <span class="tag live">Live Now</span></li>
 <li>Help desk access <span class="tag live">Live Now</span></li>
 </ul>
@@ -111,11 +122,11 @@
 <p class="plan-badge">Recommended / Most popular</p>
 <p class="plan-kicker">Business</p>
 <p class="plan-price"><span>$199</span>/month ex. GST</p>
-<p>Everything in Essential, plus daily encrypted independent Sydney backups with 30-day immutable retention.</p>
+<p>Everything in Essential, plus daily encrypted independent Sydney backups with 30-day immutable retention. Live Sydney S3 backups stay parked until AWS S3 Sydney credentials are configured.</p>
 <ul>
-<li>Daily Sydney backups, 25 GB included <span class="tag soon">Coming soon</span></li>
-<li>Automated contact form testing <span class="tag soon">Coming soon</span></li>
-<li>Automated visual change detection on 1 to 3 static pages weekly <span class="tag soon">Coming soon</span></li>
+<li>Daily Sydney backups, 25 GB included <span class="tag parked">Parked</span></li>
+<li>Automated contact form testing <span class="tag live">Live Now</span></li>
+<li>Automated visual change detection on 1 to 3 static pages weekly <span class="tag live">Live Now</span></li>
 <li>Sentry error tracking <span class="tag live">Live Now</span></li>
 <li>Routine scoped security patching and monthly dependency/plugin updates, drawn from your included 30 minutes <span class="tag live">Live Now</span></li>
 <li>Healthcare privacy and attachment controls where applicable <span class="tag live">Live Now</span></li>
@@ -130,11 +141,11 @@
 <p>Everything in Business, plus more engineering time and conversion-flow coverage.</p>
 <ul>
 <li>60 minutes monthly engineering, 1-month rollover, with your total balance capped at 90 minutes</li>
-<li>Automated customer journey testing every 4 hours on up to 3 journeys <span class="tag soon">Coming soon</span></li>
-<li>Hourly journey testing available as an add-on for +$99/month <span class="tag soon">Coming soon</span></li>
+<li>Automated customer journey testing every 4 hours on up to 3 journeys <span class="tag live">Live Now</span></li>
+<li>Hourly journey testing available as an add-on for +$99/month <span class="tag live">Live Now</span></li>
 <li>Staging-tested patches</li>
-<li>Quarterly isolated backup restoration testing <span class="tag soon">Coming soon</span></li>
-<li>Advanced performance monitoring <span class="tag soon">Coming soon</span></li>
+<li>Quarterly isolated backup restoration testing <span class="tag parked">Parked</span></li>
+<li>Advanced performance monitoring <span class="tag live">Live Now</span></li>
 <li>Priority incident escalation during Brisbane business hours <span class="tag live">Live Now</span></li>
 <li>Quarterly technical review</li>
 </ul>
@@ -172,14 +183,14 @@
 </thead>
 <tbody>
 <tr><th scope="row">Uptime monitoring</th><td>Every 5 min</td><td>Every 5 min</td><td>Every 5 min</td><td>Every 1 min</td><td>Live Now. 1-minute monitoring is coming soon</td></tr>
-<tr><th scope="row">Dual-region monitoring</th><td>Included</td><td>Included</td><td>Included</td><td>Included</td><td>Coming soon</td></tr>
+<tr><th scope="row">Dual-region monitoring</th><td>Included</td><td>Included</td><td>Included</td><td>Included</td><td>Live Now</td></tr>
 <tr><th scope="row">SSL, domain, DNS and email checks</th><td>Included</td><td>Included</td><td>Included</td><td>Included</td><td>Live Now</td></tr>
-<tr><th scope="row">Backup coverage</th><td>Host-native verification only</td><td>Daily Sydney S3, 25 GB</td><td>Daily Sydney S3, 100 GB</td><td>Daily S3 plus PITR where supported</td><td>Coming soon on Business+</td></tr>
-<tr><th scope="row">Broken-link detection</th><td>Monthly, 250 URLs</td><td>Monthly, 1,000 URLs</td><td>Weekly, 2,500 URLs</td><td>Custom</td><td>Coming soon</td></tr>
-<tr><th scope="row">Performance score</th><td>Monthly</td><td>Monthly</td><td>Weekly plus alerts</td><td>Custom</td><td>Coming soon</td></tr>
-<tr><th scope="row">Client Health Dashboard</th><td>Included</td><td>Included</td><td>Included</td><td>Custom view</td><td>Coming soon</td></tr>
-<tr><th scope="row">Customer journey testing</th><td>Add-on</td><td>1 contact form, daily</td><td>Every 4 hours, up to 3 journeys. Hourly add-on +$99/month</td><td>Custom, 5 default</td><td>Coming soon</td></tr>
-<tr><th scope="row">Visual change detection</th><td>Not included</td><td>1 to 3 static pages, weekly</td><td>10 pages, weekly</td><td>Custom</td><td>Coming soon</td></tr>
+<tr><th scope="row">Backup coverage</th><td>Host-native verification only</td><td>Daily Sydney S3, 25 GB</td><td>Daily Sydney S3, 100 GB</td><td>Daily S3 plus PITR where supported</td><td>Parked on Business+ until AWS S3 Sydney credentials are configured</td></tr>
+<tr><th scope="row">Broken-link detection</th><td>Monthly, 250 URLs</td><td>Monthly, 1,000 URLs</td><td>Weekly, 2,500 URLs</td><td>Custom</td><td>Live Now</td></tr>
+<tr><th scope="row">Performance score</th><td>Monthly</td><td>Monthly</td><td>Weekly plus alerts</td><td>Custom</td><td>Live Now</td></tr>
+<tr><th scope="row">Client Health Dashboard</th><td>Included</td><td>Included</td><td>Included</td><td>Custom view</td><td>Live Now in the Client Portal</td></tr>
+<tr><th scope="row">Customer journey testing</th><td>Add-on</td><td>1 contact form, daily</td><td>Every 4 hours, up to 3 journeys. Hourly add-on +$99/month</td><td>Custom, 5 default</td><td>Live Now</td></tr>
+<tr><th scope="row">Visual change detection</th><td>Not included</td><td>1 to 3 static pages, weekly</td><td>10 pages, weekly</td><td>Custom</td><td>Live Now</td></tr>
 <tr><th scope="row">Sentry error tracking</th><td>Not included</td><td>Included</td><td>Advanced</td><td>Full stack</td><td>Live Now</td></tr>
 <tr><th scope="row">Included engineering</th><td>0 min</td><td>30 min</td><td>60 min</td><td>180 min</td><td>Live Now</td></tr>
 <tr><th scope="row">Engineering rate</th><td>$165/hr</td><td>$150/hr</td><td>$140/hr</td><td>$135/hr</td><td>Policy</td></tr>
@@ -217,7 +228,7 @@
 <section class="band" id="health-score" aria-labelledby="score-title">
 <h2 id="score-title">Website Health Score</h2>
 <p>Every month you receive an evidence-backed Website Health Score out of 100 across Availability (25%), Security and Maintenance (20%), Backup and Recoverability (20%), Performance (15%), Functional Reliability (15%), and Domain and Infrastructure (5%). Score bands: 90 to 100 Excellent, 80 to 89 Good, 70 to 79 Attention Required, Below 70 Action Required. We never award points for untested items, and unresolved critical issues automatically override the status.</p>
-<p>The monthly executive PDF report is Live Now. The 100-point v3 score layout and the read-only Client Health Dashboard are coming soon. Until automated performance and journey checks are live, those pillars stay marked as measurement pending or not covered, with no phantom points.</p>
+<p>The monthly executive PDF report, Client Portal health view, performance checks and journey checks are Live Now. Unmeasured pillars stay marked as measurement pending or not covered, with no phantom points. Independent Sydney backups stay parked until AWS S3 Sydney credentials are configured.</p>
 <ul class="bands">
 <li><strong>90 to 100:</strong> Excellent</li>
 <li><strong>80 to 89:</strong> Good</li>

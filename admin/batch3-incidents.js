@@ -83,15 +83,52 @@
     return h.notifyIncidentStatus(json);
   }
 
+  var incidentKpi = "";
+
+  function paintIncidentKpis() {
+    var host = $("incident-kpis");
+    if (!host) return;
+    host.textContent = "";
+    var open = incidents.filter(function (row) { return row.status !== "resolved"; }).length;
+    [
+      { key: "", label: "All incidents", value: incidents.length },
+      { key: "open", label: "Open incidents", value: open },
+      { key: "windows", label: "Maintenance windows", value: windows.length }
+    ].forEach(function (item) {
+      var card = el("button", null, "stat");
+      card.type = "button";
+      card.setAttribute("aria-pressed", incidentKpi === item.key ? "true" : "false");
+      card.appendChild(el("b", String(item.value)));
+      card.appendChild(el("span", item.label));
+      card.addEventListener("click", function () {
+        incidentKpi = incidentKpi === item.key ? "" : item.key;
+        if (item.key === "windows") {
+          var target = $("b3-window-list");
+          if (target && target.scrollIntoView) target.scrollIntoView({ block: "start" });
+        } else if ($("b3-inc-filter-status")) {
+          $("b3-inc-filter-status").value = "";
+          paintIncidents();
+        }
+        paintIncidentKpis();
+      });
+      host.appendChild(card);
+    });
+  }
+
   function paintIncidents() {
     var host = $("b3-incident-list");
     if (!host) return;
     host.textContent = "";
-    if (!incidents.length) {
+    paintIncidentKpis();
+    var rows = incidents.filter(function (row) {
+      return incidentKpi !== "open" || row.status !== "resolved";
+    });
+    incidents = incidents;
+    if (!rows.length) {
       host.appendChild(el("p", "No incidents match these filters.", "note"));
       return;
     }
-    incidents.forEach(function (row) {
+    rows.forEach(function (row) {
       var card = el("article", null, "batch3-card");
       card.appendChild(el("b", row.title));
       card.appendChild(el("p", (row.serviceName || "Service") + " · " + row.severity + " · " + row.status, "note"));

@@ -468,6 +468,23 @@ test("portal uptime card falls back to 5-min checks when the interval is missing
   await expectPortalCadence(page, "5-min checks");
 });
 
+test("portal KPI cards drill into journeys and incidents and clear cleanly", async ({ page }) => {
+  await openPortal(page);
+  await expect(page.locator("#portal-kpi-journeys")).toBeVisible();
+  await page.locator("#portal-kpi-journeys").click();
+  await expect(page.locator("#portal-kpi-journeys")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#portal-filter-banner")).toBeVisible();
+  await expect(page.locator("#journeys")).toContainText("Contact form");
+  await page.locator("#portal-filter-clear").click();
+  await expect(page.locator("#portal-filter-banner")).toBeHidden();
+  await page.locator("#portal-kpi-incidents").focus();
+  await page.keyboard.press(" ");
+  await expect(page.locator("#portal-kpi-incidents")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#incidents")).toContainText("Availability");
+  await page.locator("#portal-filter-clear").click();
+  await expect(page.locator("#portal-kpi-incidents")).toHaveAttribute("aria-pressed", "false");
+});
+
 test("portal enterprise cadence badge fits a 390px viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openPortal(page, {

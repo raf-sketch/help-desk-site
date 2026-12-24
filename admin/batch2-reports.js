@@ -86,15 +86,47 @@
     return json;
   }
 
+  var reportFilter = "";
+
+  function paintReportKpis() {
+    var host = $("report-kpis");
+    if (!host) return;
+    host.textContent = "";
+    var released = reports.filter(function (row) { return row.clientVisible; }).length;
+    var staffOnly = reports.length - released;
+    [
+      { key: "", label: "All reports", value: reports.length },
+      { key: "released", label: "Released reports", value: released },
+      { key: "staff", label: "Staff only reports", value: staffOnly }
+    ].forEach(function (item) {
+      var card = el("button", null, "stat");
+      card.type = "button";
+      card.setAttribute("aria-pressed", reportFilter === item.key ? "true" : "false");
+      card.appendChild(el("b", String(item.value)));
+      card.appendChild(el("span", item.label));
+      card.addEventListener("click", function () {
+        reportFilter = reportFilter === item.key ? "" : item.key;
+        paintList();
+      });
+      host.appendChild(card);
+    });
+  }
+
   function paintList() {
     var host = $("mr-list");
     if (!host) return;
     host.textContent = "";
-    if (!reports.length) {
+    paintReportKpis();
+    var rows = reports.filter(function (row) {
+      if (reportFilter === "released") return row.clientVisible;
+      if (reportFilter === "staff") return !row.clientVisible;
+      return true;
+    });
+    if (!rows.length) {
       host.appendChild(el("p", "No monthly reports match this filter.", "note"));
       return;
     }
-    reports.forEach(function (row) {
+    rows.forEach(function (row) {
       var card = el("article", null, "batch2-card");
       card.setAttribute("data-report-id", row.id);
       card.appendChild(el("b", (row.serviceName || "Service") + " · " + h.formatMonth(row.periodMonth)));

@@ -120,6 +120,27 @@
     };
   }
 
+  function summaryCounts(view) {
+    var src = view || {};
+    var components = asRows(src.components);
+    var counts = { operational: 0, degraded: 0, outage: 0, maintenance: 0, unknown: 0 };
+    components.forEach(function (row) {
+      var key = statusKey(row && row.status);
+      if (counts[key] == null) counts.unknown += 1;
+      else counts[key] += 1;
+    });
+    return {
+      overall: statusKey(src.overall),
+      overallLabel: src.overallLabel || statusLabel(src.overall),
+      components: components.length,
+      operational: counts.operational,
+      degraded: counts.degraded,
+      outage: counts.outage,
+      incidents: asRows(src.incidents).length,
+      maintenance: asRows(src.maintenanceWindows).length
+    };
+  }
+
   function fallbackState(kind) {
     if (kind === "loading") {
       return {
@@ -151,6 +172,7 @@
     uptimeLabel: uptimeLabel,
     publicStatusUrl: publicStatusUrl,
     parsePublicStatus: parsePublicStatus,
+    summaryCounts: summaryCounts,
     fallbackState: fallbackState
   };
 });

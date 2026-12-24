@@ -4433,3 +4433,25 @@ test("alerts panel acknowledges one row and bulk dismisses selected alerts", asy
   expect(bulk[0].p_dismiss).toBe(true);
 });
 
+test("mission KPI cards drill into wallboard filters and clear cleanly", async ({ page }) => {
+  await openDashboard(page, { mission: missionFixture(), services: phaseServices() }, null, true, { home: true });
+  await expect(page.locator("#mc-down")).toBeVisible();
+  await page.locator("#mc-down").click();
+  await expect(page.locator("#mc-down")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#mc-filter-banner")).toBeVisible();
+  await expect(page.locator("#mc-panel-wallboard")).toBeVisible();
+  await expect(page.locator("#mc-wall-groups")).toContainText("Aliquot");
+  await expect(page.locator("#mc-wall-groups")).not.toContainText("Arke Online Support");
+  await page.locator("#mc-filter-clear").click();
+  await expect(page.locator("#mc-filter-banner")).toBeHidden();
+  await page.locator("#mc-healthy").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#mc-healthy")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#mc-wall-groups")).toContainText("Arke Online Support");
+  await page.locator("#mc-kpis").getByRole("button", { name: /Open tickets/ }).click();
+  await expect(page.locator("#v-tickets")).toBeVisible();
+  await expect(page.locator("#admin-filter-banner")).toBeVisible();
+  await page.locator("#admin-filter-clear").click();
+  await expect(page.locator("#admin-filter-banner")).toBeHidden();
+});
+

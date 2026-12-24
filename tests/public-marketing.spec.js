@@ -43,7 +43,7 @@ async function assertNoHorizontalOverflow(page) {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
-test("homepage shows v3 pricing, bundles and Live Now versus coming soon labels", async ({ page }) => {
+test("homepage shows v3 pricing, bundles and honest live versus parked labels", async ({ page }) => {
   await openHome(page);
   await expect(page.getByText("From $79 per month (AUD ex. GST).")).toBeVisible();
   await expect(page.locator("#plan-essential")).toContainText("$79");
@@ -70,8 +70,19 @@ test("homepage shows v3 pricing, bundles and Live Now versus coming soon labels"
   await expect(page.locator("#terms")).toContainText("Growth allows 1-month rollover, with your total balance capped at 90 minutes");
   await expect(page.locator("#terms")).toContainText("Enterprise allows 1-month rollover capped at 2x the monthly allowance (6 hours)");
   await expect(page.getByRole("heading", { name: "Live Now", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Parked or on request", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Coming soon", exact: true })).toBeVisible();
   await expect(page.locator("#why")).toContainText("These items are not live today");
+  await expect(page.locator("#why")).toContainText("Dual-region confirmation with the Singapore secondary probe");
+  await expect(page.locator("#why")).toContainText("Automated customer journey testing");
+  await expect(page.locator("#plan-essential")).toContainText("Automated broken-link detection");
+  await expect(page.locator("#plan-essential .tag.soon")).toHaveCount(0);
+  await expect(page.locator("#compare")).toContainText("Dual-region monitoring");
+  await expect(page.locator("#compare tr").filter({ hasText: "Customer journey testing" })).toContainText("Live Now");
+  await expect(page.locator("#compare tr").filter({ hasText: "Visual change detection" })).toContainText("Live Now");
+  await expect(page.locator("#compare tr").filter({ hasText: "Broken-link detection" })).toContainText("Live Now");
+  await expect(page.locator("#compare tr").filter({ hasText: "Performance score" })).toContainText("Live Now");
+  await expect(page.locator("#plan-business")).toContainText("Parked");
   await expect(page.locator("body")).not.toContainText("Phase 1");
   await expect(page.locator("body")).not.toContainText("Phase 2");
   await expect(page.locator("body")).not.toContainText("Phase 3");
@@ -117,6 +128,12 @@ test("privacy and faq routes still load after the homepage rewrite", async ({ pa
   await expect(page.getByRole("heading", { name: "Privacy", exact: true })).toBeVisible();
   await page.goto("/faq/");
   await expect(page.getByRole("heading", { name: "Frequently asked questions", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Arke Help", exact: true })).toBeVisible();
+  await expect(page.getByText("What does Arke Help monitor?")).toBeVisible();
+  await expect(page.getByText("How do pricing and plans work?")).toBeVisible();
+  await page.getByRole("button", { name: "Arke Help", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Aliquot", exact: true })).toBeHidden();
+  await expect(page.getByText("What does Arke Help monitor?")).toBeVisible();
   await page.goto("/admin/");
   await expect(page.locator("body")).toBeVisible();
 });

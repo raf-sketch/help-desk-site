@@ -57,15 +57,48 @@
     });
   }
 
+  var backupFilter = "";
+
+  function paintBackupKpis() {
+    var host = $("backup-kpis");
+    if (!host) return;
+    host.textContent = "";
+    var parked = targets.filter(function (row) { return !row.s3Configured; }).length;
+    [
+      { key: "", label: "Backup targets", value: targets.length },
+      { key: "parked", label: "Parked Sydney S3", value: parked },
+      { key: "requests", label: "Restore requests", value: requests.length }
+    ].forEach(function (item) {
+      var card = el("button", null, "stat");
+      card.type = "button";
+      card.setAttribute("aria-pressed", backupFilter === item.key ? "true" : "false");
+      card.appendChild(el("b", String(item.value)));
+      card.appendChild(el("span", item.label));
+      card.addEventListener("click", function () {
+        backupFilter = backupFilter === item.key ? "" : item.key;
+        if (item.key === "requests") {
+          var target = $("b3-restore-list");
+          if (target && target.scrollIntoView) target.scrollIntoView({ block: "start" });
+        }
+        paintTargets();
+      });
+      host.appendChild(card);
+    });
+  }
+
   function paintTargets() {
     var host = $("b3-bak-list");
     if (!host) return;
     host.textContent = "";
-    if (!targets.length) {
+    paintBackupKpis();
+    var rows = targets.filter(function (row) {
+      return backupFilter !== "parked" || !row.s3Configured;
+    });
+    if (!rows.length) {
       host.appendChild(el("p", "No backup targets yet.", "note"));
       return;
     }
-    targets.forEach(function (row) {
+    rows.forEach(function (row) {
       var card = el("article", null, "batch3-card");
       card.appendChild(el("b", (row.serviceName || "Service") + " · " + (row.targetType || "target")));
       card.appendChild(el("span", row.s3Badge, "badge " + (row.s3Configured ? "b-ok" : "b-warn")));
