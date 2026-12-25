@@ -115,6 +115,94 @@ test("noisy browser extension and abort errors are dropped", () => {
   assert.ok(sentry.beforeSend({ message: "TypeError: cannot read property of null" }));
 });
 
+test("localhost, 127.0.0.1 and ::1 events are dropped in shouldDrop and beforeSend", () => {
+  const localEvents = [
+    { message: "TypeError: boom", request: { url: "http://localhost:4173/admin/" } },
+    { message: "TypeError: boom", request: { url: "http://127.0.0.1:4173/portal/" } },
+    { message: "TypeError: boom", request: { url: "http://[::1]:4173/status/" } },
+    {
+      message: "TypeError: boom",
+      request: { url: "https://arkehelp.com/admin/" },
+      exception: { values: [{ type: "TypeError", value: "boom", stacktrace: { frames: [{ filename: "http://localhost:4173/assets/public-home.js", lineno: 12 }] } }] }
+    },
+    {
+      message: "TypeError: boom",
+      request: { url: "https://arkehelp.com/" },
+      exception: { values: [{ type: "TypeError", value: "boom", stacktrace: { frames: [{ abs_path: "http://127.0.0.1:4173/faq/faq.js", lineno: 4 }] } }] }
+    },
+    {
+      message: "TypeError: boom",
+      exception: { values: [{ type: "TypeError", value: "boom", stacktrace: { frames: [{ filename: "http://[::1]/assets/sentry-reporter.js", lineno: 8 }] } }] }
+    }
+  ];
+  localEvents.forEach((event) => {
+    assert.equal(sentry.shouldDrop(event), true);
+    assert.equal(sentry.beforeSend(event), null);
+  });
+  const remote = {
+    message: "TypeError: cannot read property of null",
+    request: { url: "https://arkehelp.com/admin/" },
+    exception: {
+      values: [{
+        type: "TypeError",
+        value: "cannot read property of null",
+        stacktrace: { frames: [{ filename: "https://arkehelp.com/admin/dashboard.js", lineno: 42, colno: 7 }] }
+      }]
+    }
+  };
+  assert.equal(sentry.shouldDrop(remote), false);
+  assert.ok(sentry.beforeSend(remote));
+});
+
+test("stackless Script error noise is dropped while real stacked errors pass through", () => {
+  const stackless = [
+    { message: "Script error." },
+    { message: "Script error" },
+    { exception: { values: [{ type: "Error", value: "Script error." }] } },
+    { exception: { values: [{ type: "Error", value: "script error", stacktrace: { frames: [] } }] } },
+    {
+      message: "Script error.",
+      exception: { values: [{ type: "Error", value: "Script error.", stacktrace: { frames: [{ filename: "", lineno: 0 }] } }] }
+    },
+    {
+      message: "Script error.",
+      exception: { values: [{ type: "Error", value: "Script error.", stacktrace: { frames: [{ filename: "<anonymous>", lineno: 0 }] } }] }
+    }
+  ];
+  stackless.forEach((event) => {
+    assert.equal(sentry.shouldDrop(event), true);
+    assert.equal(sentry.beforeSend(event), null);
+  });
+
+  const stacked = {
+    message: "Script error.",
+    request: { url: "https://arkehelp.com/" },
+    exception: {
+      values: [{
+        type: "Error",
+        value: "Script error.",
+        stacktrace: { frames: [{ filename: "https://arkehelp.com/assets/public-home.js", lineno: 88, colno: 3 }] }
+      }]
+    }
+  };
+  assert.equal(sentry.shouldDrop(stacked), false);
+  assert.ok(sentry.beforeSend(stacked));
+
+  const realError = {
+    message: "TypeError: Failed to fetch",
+    request: { url: "https://arkehelp.com/portal/" },
+    exception: {
+      values: [{
+        type: "TypeError",
+        value: "Failed to fetch",
+        stacktrace: { frames: [{ filename: "https://arkehelp.com/portal/portal.js", lineno: 19, colno: 1 }] }
+      }]
+    }
+  };
+  assert.equal(sentry.shouldDrop(realError), false);
+  assert.ok(sentry.beforeSend(realError));
+});
+
 test("rate-limit cap stops sending after the session limit", () => {
   const sent = [];
   sentry.resetForTests();
@@ -214,4 +302,36 @@ test("updated HTML and JS files keep matching content-hash cache busting", () =>
   assert.match(admin, /connect-src 'self' https:\/\/otzizwvltiiaaimjnwzd\.supabase\.co wss:\/\/otzizwvltiiaaimjnwzd\.supabase\.co https:\/\/\*\.ingest\.us\.sentry\.io/);
   assert.equal(admin.includes("cdn.jsdelivr.net"), false);
   assert.equal(/browser\.sentry-cdn|js\.sentry-cdn|@sentry\/browser/.test(admin), false);
+});
+
+test("HTML pages keep matching sentry-reporter hashes, crossorigin scripts and a strict CSP", () => {
+  const pages = [
+    "index.html",
+    "admin/index.html",
+    "portal/index.html",
+    "status/index.html",
+    "health-check/index.html",
+    "faq/index.html",
+    "privacy/index.html"
+  ];
+  pages.forEach((page) => {
+    const html = fs.readFileSync(path.join(root, page), "utf8");
+    assert.match(html, /<meta\s+http-equiv="Content-Security-Policy"/i);
+    assert.equal(/<script(?![^>]*\bsrc\s*=)/i.test(html), false, page + " has an inline script");
+    assert.equal(/\son[a-z]+\s*=/i.test(html), false, page + " has an inline handler");
+    const scripts = html.match(/<script\b[^>]*\bsrc="[^"]+"[^>]*>/gi) || [];
+    scripts.forEach((tag) => {
+      assert.match(tag, /\bcrossorigin="anonymous"/, page + " script is missing crossorigin");
+    });
+    if (html.includes("sentry-reporter.js")) {
+      assert.match(html, new RegExp("/assets/sentry-reporter\\.js\\?v=" + hash10("assets/sentry-reporter.js")));
+      assert.match(html, /https:\/\/\*\.ingest\.us\.sentry\.io/);
+    }
+    const csp = (html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i) || [])[1] || "";
+    assert.equal(/\bunsafe-inline\b/.test((csp.match(/script-src[^;]*/i) || [""])[0]), false, page);
+    assert.equal(csp.includes("frame-ancestors"), false, page);
+  });
+  const privacy = fs.readFileSync(path.join(root, "privacy/index.html"), "utf8");
+  assert.equal(privacy.includes("sentry-reporter.js"), false);
+  assert.match(privacy, /script-src 'none'/);
 });

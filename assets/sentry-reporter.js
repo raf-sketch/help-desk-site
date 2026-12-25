@@ -17,6 +17,60 @@
     return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
   }
 
+  function isLocalUrl(value) {
+    if (!value) return false;
+    try {
+      return isLocalHost(new URL(String(value)).hostname);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function eventFrames(event) {
+    var frames = [];
+    var values = event && event.exception && event.exception.values;
+    (values || []).forEach(function (item) {
+      var list = item && item.stacktrace && item.stacktrace.frames;
+      (list || []).forEach(function (frame) { frames.push(frame); });
+    });
+    if (event && event.stacktrace && event.stacktrace.frames) {
+      event.stacktrace.frames.forEach(function (frame) { frames.push(frame); });
+    }
+    return frames;
+  }
+
+  function isMeaningfulFrame(frame) {
+    if (!frame) return false;
+    var filename = String(frame.filename || frame.abs_path || "").trim();
+    if (!filename || filename === "<anonymous>" || filename === "?" || filename === "undefined") return false;
+    return Number(frame.lineno) > 0;
+  }
+
+  function hasMeaningfulFrames(event) {
+    return eventFrames(event).some(isMeaningfulFrame);
+  }
+
+  function isScriptErrorText(value) {
+    return /^Script error\.?$/i.test(String(value || "").trim());
+  }
+
+  function isStacklessScriptError(event) {
+    var matched = isScriptErrorText(event && event.message);
+    var values = event && event.exception && event.exception.values;
+    (values || []).forEach(function (item) {
+      if (item && isScriptErrorText(item.value)) matched = true;
+    });
+    return matched && !hasMeaningfulFrames(event);
+  }
+
+  function isLocalEvent(event) {
+    if (!event) return false;
+    if (event.request && isLocalUrl(event.request.url)) return true;
+    return eventFrames(event).some(function (frame) {
+      return frame && (isLocalUrl(frame.filename) || isLocalUrl(frame.abs_path));
+    });
+  }
+
   function parseDsn(dsn) {
     if (!dsn || typeof dsn !== "string") return null;
     try {
@@ -80,6 +134,8 @@
     if (/ResizeObserver loop/i.test(text)) return true;
     if (/\bAbortError\b/.test(text)) return true;
     if (/chrome-extension:\/\//i.test(text) || /moz-extension:\/\//i.test(text)) return true;
+    if (isLocalEvent(event)) return true;
+    if (isStacklessScriptError(event)) return true;
     return false;
   }
 
