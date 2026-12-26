@@ -260,6 +260,52 @@ test("assignee matching and handoff timeline rows", () => {
   assert.equal(event.refId, "h1");
 });
 
+test("timeline prefers real inbound email body text over the channel label", () => {
+  const markup = "Please reset access <script>alert(1)</script>";
+  const fromBodyText = hd.timelineItems([{
+    at: "2026-12-16T01:00:00.000Z",
+    kind: "message",
+    actor: "alex@example.com",
+    summary: "inbound email",
+    body_text: markup,
+    ref_id: "m1"
+  }])[0];
+  assert.equal(fromBodyText.summary, markup);
+  assert.equal(fromBodyText.source, "inbound email");
+
+  const fromBody = hd.timelineItems([{
+    kind: "message",
+    summary: "inbound email",
+    body: "The sign in email never arrived."
+  }])[0];
+  assert.equal(fromBody.summary, "The sign in email never arrived.");
+  assert.equal(fromBody.source, "inbound email");
+
+  const fromMessage = hd.timelineItems([{
+    kind: "message",
+    summary: "inbound email",
+    message: "Portal login failed."
+  }])[0];
+  assert.equal(fromMessage.summary, "Portal login failed.");
+
+  const hydrated = hd.timelineItems([{
+    kind: "message",
+    summary: "inbound email",
+    ref_id: "m2"
+  }], [{ id: "m2", body: "Need a password reset.", direction: "inbound", channel: "email" }])[0];
+  assert.equal(hydrated.summary, "Need a password reset.");
+  assert.equal(hydrated.source, "inbound email");
+
+  const empty = hd.timelineItems([{
+    kind: "message",
+    summary: "inbound email",
+    body_text: "   ",
+    body: ""
+  }])[0];
+  assert.equal(empty.summary, "inbound email");
+  assert.equal(empty.source, "inbound email");
+});
+
 test("ui copy has no em or en dashes", () => {
   const copy = [hd.WAKE_NOTE, hd.DESTRUCTIVE_NOTE, hd.charCountLabel(1)].join(" ");
   assert.equal(copy.includes("\u2014"), false);

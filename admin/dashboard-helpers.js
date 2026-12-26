@@ -1148,19 +1148,93 @@
     return asRows(data).map(handoffView);
   }
 
+  function timelineText(value) {
+    if (value == null) return "";
+    return String(value).trim();
+  }
+
+  function timelineChannelLabel(value) {
+    var text = timelineText(value).toLowerCase();
+    if (!text) return "";
+    if (/^(inbound|outbound|internal|system)(\s+[a-z0-9_-]+)?$/.test(text)) return text;
+    return "";
+  }
+
+  function timelineMessageBody(row) {
+    var src = row || {};
+    var fields = [src.body_text, src.body, src.message];
+    var i, text;
+    for (i = 0; i < fields.length; i++) {
+      text = timelineText(fields[i]);
+      if (text) return text;
+    }
+    return "";
+  }
+
+  function timelineSourceLabel(row) {
+    var src = row || {};
+    var fromSummary = timelineChannelLabel(src.summary);
+    var direction = timelineText(src.direction).toLowerCase();
+    var channel = timelineText(src.channel).toLowerCase();
+    if (fromSummary) return fromSummary;
+    if (direction && channel) return direction + " " + channel;
+    if (timelineText(src.kind).toLowerCase() === "message" && channel) return "inbound " + channel;
+    return "";
+  }
+
+  function timelineDisplayText(row) {
+    var src = row || {};
+    var body = timelineMessageBody(src);
+    var summary = timelineText(src.summary);
+    if (body) return body;
+    if (timelineChannelLabel(summary)) return summary;
+    return summary;
+  }
+
   function timelineView(row) {
     var src = row || {};
+    var source = timelineSourceLabel(src);
     return {
       at: src.at || null,
       kind: src.kind || "",
       actor: src.actor || "",
-      summary: src.summary || "",
-      refId: src.ref_id || null
+      summary: timelineDisplayText(src),
+      source: source,
+      refId: src.ref_id || src.refId || null
     };
   }
 
-  function timelineItems(data) {
-    return asRows(data).map(timelineView);
+  function timelineMessageMap(messages) {
+    var map = {};
+    asRows(messages).forEach(function (row) {
+      var id = row && (row.id || row.ref_id);
+      if (id) map[String(id)] = row;
+    });
+    return map;
+  }
+
+  function mergeTimelineMessage(row, messagesById) {
+    var src = row || {};
+    var message = messagesById && src.ref_id ? messagesById[String(src.ref_id)] : null;
+    var merged;
+    if (!message) return src;
+    merged = {};
+    Object.keys(src).forEach(function (key) { merged[key] = src[key]; });
+    if (!timelineMessageBody(merged)) {
+      if (message.body_text != null) merged.body_text = message.body_text;
+      if (message.body != null) merged.body = message.body;
+      if (message.message != null) merged.message = message.message;
+    }
+    if (!merged.direction && message.direction) merged.direction = message.direction;
+    if (!merged.channel && message.channel) merged.channel = message.channel;
+    return merged;
+  }
+
+  function timelineItems(data, messages) {
+    var messagesById = timelineMessageMap(messages);
+    return asRows(data).map(function (row) {
+      return timelineView(mergeTimelineMessage(row, messagesById));
+    });
   }
 
   function formatAge(ageMinutes) {

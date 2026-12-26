@@ -304,6 +304,32 @@ test("admin ticketing upgrades cover new ticket, internal notes, priority, SLA, 
   await expect(page.locator("#d-merge-msg")).toHaveText("Tickets merged.");
 });
 
+test("staff ticket timeline shows the inbound email body rather than the channel label", async ({ page }) => {
+  const body = "The reset email never arrived after I asked for help.";
+  await openAdmin(page, {
+    timeline: [{
+      ticket_id: TICKET,
+      at: "2026-12-16T00:40:00.000Z",
+      kind: "message",
+      actor: "alex@example.com",
+      summary: "inbound email",
+      ref_id: "m-in-1"
+    }],
+    messages: [{
+      id: "m-in-1",
+      ticket_id: TICKET,
+      direction: "inbound",
+      channel: "email",
+      body: body,
+      created_at: "2026-12-16T00:40:00.000Z"
+    }]
+  });
+  await showNav(page, /^Tickets/);
+  await page.getByRole("cell", { name: "HD-ALI-001" }).click();
+  await expect(page.locator("#timeline")).toContainText(body);
+  await expect(page.locator("#timeline")).toContainText("inbound email");
+});
+
 test("client portal lists tickets, opens a thread, replies and submits a new ticket", async ({ page }) => {
   const HLC = "11111111-1111-4111-8111-111111111111";
   const ticketId = "ct-1";

@@ -913,6 +913,50 @@ test("ticket text with markup stays text", async ({ page }) => {
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
 });
 
+test("staff ticket timeline shows inbound email body text instead of the channel label", async ({ page }) => {
+  const markup = "Please reset access <script>window.__xss=1</script>";
+  await openDashboard(page, {
+    tickets: [{
+      id: "t-mail",
+      number: "HD-MAIL-001",
+      site_name: "Aliquot",
+      site_tag: "ALIQUOT",
+      type: "login",
+      status: "new",
+      subject: "Cannot sign in",
+      body: markup,
+      channel: "email",
+      assigned_to: null,
+      requester_name: "Alex Example",
+      requester_email: "alex@example.com"
+    }],
+    timeline: [{
+      ticket_id: "t-mail",
+      at: "2026-12-16T01:00:00.000Z",
+      kind: "message",
+      actor: "alex@example.com",
+      summary: "inbound email",
+      body_text: markup,
+      ref_id: "m-mail"
+    }],
+    messages: [{
+      id: "m-mail",
+      ticket_id: "t-mail",
+      direction: "inbound",
+      channel: "email",
+      body: markup,
+      created_at: "2026-12-16T01:00:00.000Z"
+    }]
+  });
+  await page.getByRole("cell", { name: "HD-MAIL-001" }).click();
+  await expect(page.locator("#timeline")).toContainText(markup);
+  await expect(page.locator("#timeline")).toContainText("inbound email");
+  await expect(page.locator("#timeline")).not.toHaveText(/^inbound email$/);
+  expect(await page.locator("#timeline").innerText()).toContain(markup);
+  expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+  expect(await page.locator("#timeline").evaluate((node) => node.innerHTML.includes("<script>"))).toBe(false);
+});
+
 test.describe("phone width", () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test("open ticket, approve and send to bot", async ({ page }) => {

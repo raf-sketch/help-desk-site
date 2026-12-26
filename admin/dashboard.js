@@ -754,14 +754,20 @@ async function requeueHandoff(h,ask,btn,errp){
 }
 async function loadTimeline(id){
  var r=await sb.rpc("staff_ticket_timeline",hd.timelineArgs(id));
+ var messages=[];
+ if(canWrite()){
+  var msg=await sb.from("messages").select("id,ticket_id,direction,channel,body,created_at,is_internal").eq("ticket_id",id).order("created_at",{ascending:true});
+  if(!msg.error)messages=msg.data||[];
+ }
  if(!current||current.id!==id)return;
  var box=$("timeline");box.textContent="";
  if(r.error){box.appendChild(el("li","Could not load the timeline.","note"));return}
- var items=hd.timelineItems(r.data);
+ var items=hd.timelineItems(r.data, messages);
  if(!items.length){box.appendChild(el("li","No timeline entries yet.","note"));return}
  items.forEach(function(item){
   var li=el("li");
   li.appendChild(el("b",hd.statusLabel(item.kind)));
+  if(item.source)li.appendChild(el("span",item.source,"badge"));
   if(item.at)li.appendChild(el("div",when(item.at),"note"));
   if(item.actor)li.appendChild(el("div",item.actor,"note"));
   if(item.summary)li.appendChild(el("div",item.summary));
