@@ -38,6 +38,30 @@
       if (m.failBackupRestoreDrills) return result(null, { message: "backup_restore_drills unavailable", code: "57014" });
       rows = (m.backupRestoreDrills || []).slice();
     }
+    else if (state.table === "messages") {
+      m.calls = m.calls || [];
+      m.calls.push({ table: state.table, op: state.op, select: state.select, filters: state.filters.slice(), order: state.order, limit: state.limit });
+      if (currentRole(m) === "viewer") return result([]);
+      rows = (m.messages || []).slice();
+      if (!isOwner(m)) {
+        rows = rows.filter(function (row) { return ticketVisible(m, row.ticket_id); });
+      }
+    }
+    else if (state.table === "service_plan_assignments") {
+      m.calls = m.calls || [];
+      m.calls.push({ table: state.table, op: state.op, select: state.select, filters: state.filters.slice(), order: state.order, limit: state.limit });
+      if (!isOwner(m)) return forbidden();
+      rows = (m.planAssignments || []).filter(function (row) {
+        var mode;
+        if (!row || row.assigned === false || row.has_assignment === false) return false;
+        if (Object.prototype.hasOwnProperty.call(row, "plan_code") && !String(row.plan_code || "").trim()) return false;
+        mode = String(row.billing_mode || "").trim().toLowerCase();
+        if (!mode || mode === "unassigned") return false;
+        return true;
+      }).map(function (row) {
+        return { service_id: row.service_id };
+      });
+    }
     if (state.op !== "select") {
       m.calls = m.calls || [];
       m.calls.push({ table: state.table, op: state.op, payload: state.payload, filters: state.filters });
@@ -1184,7 +1208,39 @@
     }
     if (name === "staff_list_plan_assignments") {
       if (!isOwner(m)) return forbidden();
-      return result(m.planAssignments || []);
+      var assignmentRows = m.planAssignments || [];
+      var assignmentByService = {};
+      assignmentRows.forEach(function (row) {
+        if (row && row.service_id) assignmentByService[row.service_id] = row;
+      });
+      if (!(m.services || []).length) return result(assignmentRows.slice());
+      return result((m.services || []).map(function (svc) {
+        var plan = assignmentByService[svc.id];
+        var assigned = plan && plan.assigned !== false && plan.has_assignment !== false;
+        var mode = plan ? String(plan.billing_mode || "").trim().toLowerCase() : "";
+        if (plan && Object.prototype.hasOwnProperty.call(plan, "plan_code") && !String(plan.plan_code || "").trim()) assigned = false;
+        if (assigned && (!mode || mode === "unassigned")) assigned = false;
+        if (assigned) {
+          return Object.assign({
+            service_id: svc.id,
+            service_code: svc.code || "",
+            service_name: svc.name || ""
+          }, plan);
+        }
+        return {
+          service_id: svc.id,
+          service_code: svc.code || "",
+          service_name: svc.name || "",
+          subscription_tier: svc.subscription_tier || (plan && plan.subscription_tier) || "",
+          billing_mode: "manual_invoice",
+          invoice_reference: null,
+          monthly_price_aud: null,
+          renewal_date: null,
+          entitlements_json: {},
+          plan_code: null,
+          assigned: false
+        };
+      }));
     }
     if (name === "staff_assign_manual_plan") {
       if (!isOwner(m)) return forbidden();

@@ -553,23 +553,57 @@
     return BILLING_MODES.indexOf(asString(value)) >= 0;
   }
 
-  function planAssignmentRow(row) {
+  function planCodeValue(row) {
     var src = asObject(row);
+    if (Object.prototype.hasOwnProperty.call(src, "plan_code")) return asString(src.plan_code);
+    if (Object.prototype.hasOwnProperty.call(src, "planCode")) return asString(src.planCode);
+    return null;
+  }
+
+  function planAssignmentUnassigned(row, assignedIds) {
+    var src = asObject(row);
+    var serviceId = asString(src.service_id || src.serviceId || src.id);
+    var mode = asString(src.billing_mode != null ? src.billing_mode : src.billingMode).toLowerCase();
+    var planCode = planCodeValue(src);
+    if (src.assigned === false || src.has_assignment === false || src.hasAssignment === false) return true;
+    if (assignedIds && serviceId && assignedIds[serviceId] !== true) return true;
+    if (planCode !== null && !planCode) return true;
+    if (!mode || mode === "unassigned") return true;
+    return false;
+  }
+
+  function planAssignmentRow(row, assignedIds) {
+    var src = asObject(row);
+    var unassigned = planAssignmentUnassigned(src, assignedIds);
+    var billingMode = asString(src.billing_mode);
     return {
       serviceId: asString(src.service_id || src.id),
       serviceCode: asString(src.service_code || src.code),
       serviceName: asString(src.service_name || src.name),
-      subscriptionTier: asString(src.subscription_tier),
-      billingMode: asString(src.billing_mode),
-      invoiceReference: asString(src.invoice_reference),
-      monthlyPriceAud: src.monthly_price_aud == null || src.monthly_price_aud === "" ? null : asNumber(src.monthly_price_aud, null),
-      renewalDate: asString(src.renewal_date),
+      planCode: asString(src.plan_code || src.planCode),
+      subscriptionTier: unassigned ? "" : asString(src.subscription_tier),
+      billingMode: unassigned ? "" : billingMode,
+      billingModeLabel: unassigned ? "Unassigned" : billingMode,
+      unassigned: unassigned,
+      invoiceReference: unassigned ? "" : asString(src.invoice_reference),
+      monthlyPriceAud: unassigned || src.monthly_price_aud == null || src.monthly_price_aud === "" ? null : asNumber(src.monthly_price_aud, null),
+      renewalDate: unassigned ? "" : asString(src.renewal_date),
       entitlements: entitlementsObject(src.entitlements_json != null ? src.entitlements_json : src.entitlements)
     };
   }
 
-  function planAssignmentList(value) {
-    return asRows(value).map(planAssignmentRow);
+  function assignedPlanIds(rows) {
+    var ids = {};
+    asRows(rows).forEach(function (row) {
+      var id = asString(row.service_id || row.serviceId || row.id);
+      if (id) ids[id] = true;
+    });
+    return ids;
+  }
+
+  function planAssignmentList(value, assignedRows) {
+    var assignedIds = assignedRows == null ? null : assignedPlanIds(assignedRows);
+    return asRows(value).map(function (row) { return planAssignmentRow(row, assignedIds); });
   }
 
   function entitlementsObject(value) {
@@ -772,6 +806,8 @@
     restoreRequestList: restoreRequestList,
     updateRestoreRequestArgs: updateRestoreRequestArgs,
     planAssignmentList: planAssignmentList,
+    planAssignmentUnassigned: planAssignmentUnassigned,
+    assignedPlanIds: assignedPlanIds,
     assignManualPlanArgs: assignManualPlanArgs,
     tenantBrandingList: tenantBrandingList,
     upsertTenantBrandingArgs: upsertTenantBrandingArgs,

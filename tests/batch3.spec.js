@@ -37,7 +37,17 @@ function staffState(over) {
       service_type: "client_platform",
       live_url: "https://aliquot.example",
       health_status: "healthy",
-      owner_bot: "Aliquot Ops"
+      owner_bot: "Aliquot Ops",
+      subscription_tier: "business"
+    }, {
+      id: "svc-open",
+      code: "OPEN",
+      name: "Open Site",
+      service_type: "client_platform",
+      live_url: "https://open.example",
+      health_status: "healthy",
+      owner_bot: "Help Desk",
+      subscription_tier: "essential"
     }],
     incidents: [{
       id: INC,
@@ -336,7 +346,7 @@ test("owners can assign a manual plan and white-label branding without Stripe", 
   await openAdmin(page);
   await page.getByRole("button", { name: "Plans & White-Label" }).click();
   await expect(page.locator("#b3-plan-list")).toContainText("business");
-  await page.getByRole("button", { name: "Edit plan" }).click();
+  await page.locator("#b3-plan-list .batch3-card").filter({ hasText: "Aliquot" }).getByRole("button", { name: "Edit plan" }).click();
   await expect(page.locator("#b3-plan-entitlements")).toHaveValue(/"seats": 5/);
   await expect(page.locator("body")).not.toContainText("Stripe Checkout button");
   await page.locator("#b3-plan-service").selectOption(SVC);
@@ -344,7 +354,7 @@ test("owners can assign a manual plan and white-label branding without Stripe", 
   await page.locator("#b3-plan-mode").selectOption("reseller");
   await page.getByRole("button", { name: "Save manual plan" }).click();
   await expect(page.locator("#b3-plan-msg")).toContainText("Stripe Checkout stays parked");
-  await page.getByRole("button", { name: "Edit plan" }).click();
+  await page.locator("#b3-plan-list .batch3-card").filter({ hasText: "Aliquot" }).getByRole("button", { name: "Edit plan" }).click();
   await expect(page.locator("#b3-plan-entitlements")).toHaveValue(/"seats": 5/);
   await page.locator("#b3-brand-name").fill("Aliquot Support");
   await page.locator("#b3-brand-logo").fill("https://cdn.example/logo.png");
@@ -352,6 +362,19 @@ test("owners can assign a manual plan and white-label branding without Stripe", 
   await page.locator("#b3-brand-tenant").selectOption(TENANT);
   await page.getByRole("button", { name: "Save branding" }).click();
   await expect(page.locator("#b3-brand-msg")).toContainText("Tenant branding saved");
+});
+
+test("unassigned services show Unassigned instead of manual_invoice", async ({ page }) => {
+  await openAdmin(page);
+  await page.getByRole("button", { name: "Plans & White-Label" }).click();
+  const assigned = page.locator("#b3-plan-list .batch3-card").filter({ hasText: "Aliquot" });
+  const unassigned = page.locator("#b3-plan-list .batch3-card").filter({ hasText: "Open Site" });
+  await expect(assigned).toContainText("business");
+  await expect(assigned).toContainText("Billing mode: manual_invoice");
+  await expect(unassigned).toContainText("Unassigned");
+  await expect(unassigned).toContainText("Billing mode: Unassigned");
+  await expect(unassigned).not.toContainText("manual_invoice");
+  await expect(unassigned).not.toContainText("Manual invoice");
 });
 
 test("agents cannot open the owner-only plans tab", async ({ page }) => {

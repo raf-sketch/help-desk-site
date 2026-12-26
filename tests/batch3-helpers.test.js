@@ -109,10 +109,52 @@ test("backup helpers badge parked Sydney S3 honestly and validate restore drills
 });
 
 test("plan helpers read entitlements_json and keep a fallback for entitlements", () => {
-  const fromJson = h.planAssignmentList([{ service_id: "svc-1", entitlements_json: { seats: 5 } }])[0];
+  const fromJson = h.planAssignmentList([{ service_id: "svc-1", billing_mode: "manual_invoice", entitlements_json: { seats: 5 } }])[0];
   assert.deepEqual(fromJson.entitlements, { seats: 5 });
-  const fromFallback = h.planAssignmentList([{ service_id: "svc-1", entitlements: { seats: 2 } }])[0];
+  const fromFallback = h.planAssignmentList([{ service_id: "svc-1", billing_mode: "manual_invoice", entitlements: { seats: 2 } }])[0];
   assert.deepEqual(fromFallback.entitlements, { seats: 2 });
+});
+
+test("plan helpers show Unassigned when a service has no assignment row", () => {
+  const unassignedMode = h.planAssignmentList([{
+    service_id: "svc-open",
+    service_name: "Open Site",
+    billing_mode: null,
+    plan_code: null
+  }])[0];
+  assert.equal(unassignedMode.unassigned, true);
+  assert.equal(unassignedMode.billingModeLabel, "Unassigned");
+  assert.equal(unassignedMode.billingMode, "");
+
+  const unassignedFlag = h.planAssignmentList([{
+    service_id: "svc-flag",
+    service_name: "Flag Site",
+    billing_mode: "unassigned",
+    subscription_tier: "business"
+  }])[0];
+  assert.equal(unassignedFlag.billingModeLabel, "Unassigned");
+
+  const defaulted = h.planAssignmentList([{
+    service_id: "svc-default",
+    service_name: "Default Site",
+    billing_mode: "manual_invoice",
+    subscription_tier: "essential"
+  }], [])[0];
+  assert.equal(defaulted.unassigned, true);
+  assert.equal(defaulted.billingModeLabel, "Unassigned");
+  assert.notEqual(defaulted.billingModeLabel, "manual_invoice");
+
+  const assigned = h.planAssignmentList([{
+    service_id: "svc-1",
+    service_name: "Aliquot",
+    subscription_tier: "business",
+    billing_mode: "manual_invoice",
+    invoice_reference: "INV-100"
+  }], [{ service_id: "svc-1" }])[0];
+  assert.equal(assigned.unassigned, false);
+  assert.equal(assigned.billingMode, "manual_invoice");
+  assert.equal(assigned.billingModeLabel, "manual_invoice");
+  assert.equal(assigned.subscriptionTier, "business");
 });
 
 test("plan and branding helpers reject unsafe logo URLs and colours", () => {

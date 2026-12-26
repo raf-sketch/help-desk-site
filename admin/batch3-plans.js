@@ -57,8 +57,10 @@
     }
     plans.forEach(function (row) {
       var card = el("article", null, "batch3-card");
-      card.appendChild(el("b", (row.serviceName || "Service") + " · " + (row.subscriptionTier || "unassigned")));
-      card.appendChild(el("p", "Billing mode: " + (row.billingMode || "manual") + (row.invoiceReference ? (" · Invoice " + row.invoiceReference) : ""), "note"));
+      var tierLabel = row.unassigned ? "Unassigned" : (row.subscriptionTier || "Unassigned");
+      var modeLabel = row.unassigned ? "Unassigned" : (row.billingModeLabel || row.billingMode || "Unassigned");
+      card.appendChild(el("b", (row.serviceName || "Service") + " · " + tierLabel));
+      card.appendChild(el("p", "Billing mode: " + modeLabel + (row.invoiceReference ? (" · Invoice " + row.invoiceReference) : ""), "note"));
       card.appendChild(el("p", (row.monthlyPriceAud == null ? "No monthly price recorded" : ("AUD " + row.monthlyPriceAud + " ex GST")) + (row.renewalDate ? (" · Renews " + row.renewalDate) : ""), "note"));
       var edit = el("button", "Edit plan", "btn sec");
       edit.type = "button";
@@ -93,7 +95,7 @@
   function fillPlanForm(row) {
     if ($("b3-plan-service")) $("b3-plan-service").value = row ? row.serviceId : "";
     if ($("b3-plan-tier")) $("b3-plan-tier").value = row && row.subscriptionTier ? row.subscriptionTier : "essential";
-    if ($("b3-plan-mode")) $("b3-plan-mode").value = row && row.billingMode ? row.billingMode : "manual_invoice";
+    if ($("b3-plan-mode")) $("b3-plan-mode").value = row && !row.unassigned && row.billingMode ? row.billingMode : "manual_invoice";
     if ($("b3-plan-invoice")) $("b3-plan-invoice").value = row ? row.invoiceReference : "";
     if ($("b3-plan-price")) $("b3-plan-price").value = row && row.monthlyPriceAud != null ? String(row.monthlyPriceAud) : "";
     if ($("b3-plan-renewal")) $("b3-plan-renewal").value = row && row.renewalDate ? String(row.renewalDate).slice(0, 10) : "";
@@ -116,13 +118,14 @@
     var b = bridge();
     if (!b || !b.sb) return;
     var r = await b.sb().rpc("staff_list_plan_assignments");
+    var assigned = await b.sb().from("service_plan_assignments").select("service_id");
     if (r.error) {
       plans = [];
       paintPlans();
       setMsg("b3-plan-list-msg", h.honestError(r.error, "Could not load plan assignments."));
       return;
     }
-    plans = h.planAssignmentList(r.data);
+    plans = h.planAssignmentList(r.data, assigned.error ? null : (assigned.data || []));
     paintPlans();
     setMsg("b3-plan-list-msg", "");
   }
