@@ -1696,12 +1696,13 @@ test.describe("phase 2 at 390px", () => {
 test.describe("public staff sign-in at 390px", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("home, faq and privacy show staff sign in without horizontal overflow", async ({ page }) => {
+  test("home, faq and privacy show Become a reseller without horizontal overflow", async ({ page }) => {
     await page.goto("/");
-    const header = page.locator(".top").getByRole("link", { name: "Staff sign in" });
-    const footer = page.locator("footer").getByRole("link", { name: "Staff sign in" });
-    await expect(header).toHaveAttribute("href", "/admin/?signin=google");
-    await expect(footer).toHaveAttribute("href", "/admin/?signin=google");
+    const header = page.locator(".top").getByRole("link", { name: "Become a reseller" });
+    const footer = page.locator("footer").getByRole("link", { name: "Become a reseller" });
+    await expect(header).toHaveAttribute("href", "mailto:hello@arke-industries.com");
+    await expect(footer).toHaveAttribute("href", "mailto:hello@arke-industries.com");
+    await expect(page.locator("body")).not.toContainText("Staff sign in");
     await expect(page.locator("#site")).toHaveAttribute("placeholder", "Enter the website or service name");
     await expect(page.locator("#c-site")).toHaveAttribute("placeholder", "Enter the website or service name");
     const placeholders = await page.evaluate(() => [document.querySelector("#site").getAttribute("placeholder"), document.querySelector("#c-site").getAttribute("placeholder")]);
@@ -1751,25 +1752,27 @@ test.describe("public staff sign-in at 390px", () => {
     await shotPublic(page, "public-chat-390.png");
 
     await page.goto("/faq/");
-    await expect(page.locator(".top").getByRole("link", { name: "Staff sign in" })).toHaveAttribute("href", "/admin/?signin=google");
-    await expect(page.locator("footer").getByRole("link", { name: "Staff sign in" })).toHaveAttribute("href", "/admin/?signin=google");
+    await expect(page.locator(".top").getByRole("link", { name: "Become a reseller" })).toHaveAttribute("href", "mailto:hello@arke-industries.com");
+    await expect(page.locator("footer").getByRole("link", { name: "Become a reseller" })).toHaveAttribute("href", "mailto:hello@arke-industries.com");
+    await expect(page.locator("body")).not.toContainText("Staff sign in");
     const faqScripts = await page.locator("script[src]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("src") || ""));
     faqScripts.forEach((src) => expect(src).not.toContain("supabase"));
     await expectViewportFits(page);
     expect(await page.locator("#q").evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
     expect(await page.locator("#q").evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
     expect(await page.locator("a.btn").evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
-    expect(await page.locator(".top").getByRole("link", { name: "Staff sign in" }).evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expect(await page.locator(".top").getByRole("link", { name: "Become a reseller" }).evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
     await shotPublic(page, "public-faq-390.png");
 
     await page.goto("/privacy/");
-    await expect(page.locator(".top").getByRole("link", { name: "Staff sign in" })).toHaveAttribute("href", "/admin/?signin=google");
-    await expect(page.locator("footer").getByRole("link", { name: "Staff sign in" })).toHaveAttribute("href", "/admin/?signin=google");
+    await expect(page.locator(".top").getByRole("link", { name: "Become a reseller" })).toHaveAttribute("href", "mailto:hello@arke-industries.com");
+    await expect(page.locator("footer").getByRole("link", { name: "Become a reseller" })).toHaveAttribute("href", "mailto:hello@arke-industries.com");
+    await expect(page.locator("body")).not.toContainText("Staff sign in");
     const privacyScripts = await page.locator("script[src]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("src") || ""));
     privacyScripts.forEach((src) => expect(src).not.toContain("supabase"));
     await expectViewportFits(page);
-    expect(await page.locator(".top").getByRole("link", { name: "Staff sign in" }).evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
-    expect(await page.locator("footer").getByRole("link", { name: "Staff sign in" }).evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expect(await page.locator(".top").getByRole("link", { name: "Become a reseller" }).evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expect(await page.locator("footer").getByRole("link", { name: "Become a reseller" }).evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
     await shotPublic(page, "public-privacy-390.png");
   });
 });
@@ -3391,8 +3394,8 @@ async function stubPublicTurnstile(page) {
 
 async function fillPublicTicket(page) {
   await page.locator("#site").fill("Aliquot");
-  await page.locator("#role").selectOption("patient");
-  await page.locator("#type").selectOption("login");
+  await page.locator("#role").selectOption("Business owner");
+  await page.locator("#type").selectOption("Website down");
   await page.locator("#msg").fill("Need help signing in today");
   await page.locator("#email").fill("alex@example.com");
 }
@@ -3632,7 +3635,7 @@ test("service cards and detail show maintenance package, notes and active checks
   await expect(page.getByRole("button", { name: "Save maintenance" })).toBeVisible();
   await expect(page.locator("#svcchecks")).toContainText("Uptime check");
   await expect(page.locator("#svcchecks")).toContainText("Every 5 min");
-  await expect(page.locator("#svcchecks")).toContainText("Sentry error monitoring");
+  await expect(page.locator("#svcchecks")).toContainText("Error tracking");
   await expect(page.locator("#svcchecks")).toContainText("Hourly (Mon-Fri)");
   await expect(page.locator("#svcchecks")).toContainText("Linked (arke-help)");
   await expect(page.locator("#svcchecks")).toContainText("SSL certificate expiry");
@@ -4178,7 +4181,7 @@ test("admin backups drawer shows an isolated DB restore badge when that drill pa
   await expectRestoreDrillQuery(page);
 });
 
-test("admin backups drawer shows PITR Active only when PITR is verified with a recoverable time", async ({ page }) => {
+test("admin backups drawer shows Restore to a chosen time only when PITR is verified with a recoverable time", async ({ page }) => {
   await openSiteBackups(page, {
     backupRestoreDrills: [restoreDrill({
       verification_mode: "isolated_db_restore",
@@ -4188,8 +4191,8 @@ test("admin backups drawer shows PITR Active only when PITR is verified with a r
     })]
   });
   await expect(page.locator("#restore-drill")).toHaveText(/Last Verified Restore \(Isolated DB\): .+/);
-  await expect(page.locator("#restore-pitr")).toHaveText(/PITR Active: earliest recoverable .+/);
-  await expect(page.locator("#restore-pitr-pill")).toHaveText("PITR Active");
+  await expect(page.locator("#restore-pitr")).toHaveText(/Restore to a chosen time: earliest recoverable .+/);
+  await expect(page.locator("#restore-pitr-pill")).toHaveText("Restore to a chosen time");
   await expectRestoreDrillQuery(page);
 
   await page.goto("about:blank");
@@ -4202,7 +4205,7 @@ test("admin backups drawer shows PITR Active only when PITR is verified with a r
   await expect(page.locator("#restore-drill")).toHaveText(/Backup Integrity Verified \(SHA-256\): .+/);
   await expect(page.locator("#restore-pitr")).toHaveCount(0);
   await expect(page.locator("#restore-pitr-pill")).toHaveCount(0);
-  await expect(page.locator("#dpanel-backups")).not.toContainText("PITR Active");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("Restore to a chosen time");
 });
 
 test("admin backups drawer shows a failed restore drill without a verified badge", async ({ page }) => {
@@ -4211,7 +4214,7 @@ test("admin backups drawer shows a failed restore drill without a verified badge
   await expect(page.locator("#restore-drill-pill")).toHaveText("Restore failed");
   await expect(page.locator("#dpanel-backups")).not.toContainText("Last Verified Restore");
   await expect(page.locator("#dpanel-backups")).not.toContainText("Backup Integrity Verified");
-  await expect(page.locator("#dpanel-backups")).not.toContainText("PITR Active");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("Restore to a chosen time");
 });
 
 test("admin backups drawer stays unverified for skipped drills, empty tables, and a missing table", async ({ page }) => {
@@ -4219,7 +4222,7 @@ test("admin backups drawer stays unverified for skipped drills, empty tables, an
   await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
   await expect(page.locator("#restore-drill-pill")).toHaveText("Restore unverified");
   await expect(page.locator("#dpanel-backups")).not.toContainText("Last Verified Restore");
-  await expect(page.locator("#dpanel-backups")).not.toContainText("PITR Active");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("Restore to a chosen time");
 
   await page.goto("about:blank");
   await openSiteBackups(page, { backupRestoreDrills: [] });
@@ -4229,7 +4232,7 @@ test("admin backups drawer stays unverified for skipped drills, empty tables, an
   await openSiteBackups(page, { backupRestoreDrillsMissing: true });
   await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
   await expect(page.locator("#dpanel-backups")).not.toContainText("Backup Integrity Verified");
-  await expect(page.locator("#dpanel-backups")).not.toContainText("PITR Active");
+  await expect(page.locator("#dpanel-backups")).not.toContainText("Restore to a chosen time");
 });
 
 test("admin does not treat a passed drill with checksum_matched false as verified", async ({ page }) => {
@@ -4252,7 +4255,7 @@ test("admin restore badge fits a 390px drawer without overflow", async ({ page }
   });
   await expect(page.locator("#restore-drill")).toBeVisible();
   await expect(page.locator("#restore-drill")).toContainText("Isolated DB");
-  await expect(page.locator("#restore-pitr")).toContainText("PITR Active");
+  await expect(page.locator("#restore-pitr")).toContainText("Restore to a chosen time");
   await expectNoOverflow(page);
 });
 

@@ -3,7 +3,8 @@ const { test, expect } = require("@playwright/test");
 const pages = [
   { path: "/", heading: "Contact us" },
   { path: "/faq/", heading: "Frequently asked questions" },
-  { path: "/privacy/", heading: "Privacy" }
+  { path: "/privacy/", heading: "Privacy" },
+  { path: "/platform-support/", heading: "Support for client websites" }
 ];
 
 const turnstileStub = `
@@ -77,7 +78,7 @@ async function assertCleanLoad(page, route, heading) {
     expect(csp).not.toContain("sha256-");
     expect(csp).toContain("connect-src 'self' https://challenges.cloudflare.com https://otzizwvltiiaaimjnwzd.supabase.co https://*.ingest.us.sentry.io");
   }
-  if (route === "/faq/") {
+  if (route === "/faq/" || route === "/platform-support/") {
     expect(csp).toContain("script-src 'self'");
     expect(csp).not.toContain("sha256-");
     expect(csp).toContain("connect-src 'self' https://*.ingest.us.sentry.io");
@@ -97,6 +98,11 @@ async function assertCleanLoad(page, route, heading) {
     await expect(page.locator("#ts-chat [name='cf-turnstile-response']")).toHaveCount(1);
   }
   if (route === "/faq/") {
+    await page.locator("#q").fill("pricing");
+    await expect(page.getByText("How do pricing and plans work?")).toBeVisible();
+    await expect(page.locator("#none")).toBeHidden();
+  }
+  if (route === "/platform-support/") {
     await page.locator("#q").fill("shipping");
     await expect(page.getByText("Where can I find shipping and returns information?")).toBeVisible();
     await expect(page.locator("#none")).toBeHidden();

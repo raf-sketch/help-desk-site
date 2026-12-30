@@ -9,7 +9,8 @@ const root = path.join(__dirname, "..");
 const pages = [
   { route: "/", file: "index.html" },
   { route: "/faq/", file: "faq/index.html" },
-  { route: "/privacy/", file: "privacy/index.html" }
+  { route: "/privacy/", file: "privacy/index.html" },
+  { route: "/platform-support/", file: "platform-support/index.html" }
 ];
 
 function readPage(file) {

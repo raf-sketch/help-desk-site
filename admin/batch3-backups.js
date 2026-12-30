@@ -1,4 +1,4 @@
-/* Staff Backups & Restore tab. Live AWS S3 remains parked unless s3_configured is true. */
+/* Staff Backups & Restore tab. Daily backups, stored in Sydney, show when the target is configured. */
 (function (root) {
   var h = root.hdBatch3;
   if (!h) return;
@@ -66,7 +66,7 @@
     var parked = targets.filter(function (row) { return !row.s3Configured; }).length;
     [
       { key: "", label: "Backup targets", value: targets.length },
-      { key: "parked", label: "Parked Sydney S3", value: parked },
+      { key: "parked", label: "Coming soon", value: parked },
       { key: "requests", label: "Restore requests", value: requests.length }
     ].forEach(function (item) {
       var card = el("button", null, "stat");

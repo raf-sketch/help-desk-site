@@ -362,7 +362,7 @@ test("portal backups card shows an isolated DB restore badge when that drill pas
   await expectRestoreDrillQuery(page);
 });
 
-test("portal backups card shows PITR Active only when PITR is verified with a recoverable time", async ({ page }) => {
+test("portal backups card shows Restore to a chosen time only when PITR is verified with a recoverable time", async ({ page }) => {
   await openPortal(page, {
     backupRestoreDrills: [restoreDrill({
       verification_mode: "isolated_db_restore",
@@ -372,7 +372,7 @@ test("portal backups card shows PITR Active only when PITR is verified with a re
     })]
   });
   await expect(page.locator("#restore-drill")).toHaveText(/Last Verified Restore \(Isolated DB\): .+/);
-  await expect(page.locator("#restore-pitr")).toHaveText(/PITR Active: earliest recoverable .+/);
+  await expect(page.locator("#restore-pitr")).toHaveText(/Restore to a chosen time: earliest recoverable .+/);
   await expectRestoreDrillQuery(page);
 
   await page.goto("about:blank");
@@ -384,7 +384,7 @@ test("portal backups card shows PITR Active only when PITR is verified with a re
   });
   await expect(page.locator("#restore-drill")).toHaveText(/Backup Integrity Verified \(SHA-256\): .+/);
   await expect(page.locator("#restore-pitr")).toHaveCount(0);
-  await expect(page.locator("#backup")).not.toContainText("PITR Active");
+  await expect(page.locator("#backup")).not.toContainText("Restore to a chosen time");
 });
 
 test("portal backups card shows a failed restore drill without a verified badge", async ({ page }) => {
@@ -393,7 +393,7 @@ test("portal backups card shows a failed restore drill without a verified badge"
   await expect(page.locator("#restore-drill")).toHaveClass(/restore-bad/);
   await expect(page.locator("#backup")).not.toContainText("Last Verified Restore");
   await expect(page.locator("#backup")).not.toContainText("Backup Integrity Verified");
-  await expect(page.locator("#backup")).not.toContainText("PITR Active");
+  await expect(page.locator("#backup")).not.toContainText("Restore to a chosen time");
 });
 
 test("portal backups card stays unverified for skipped drills, empty tables, and a missing table", async ({ page }) => {
@@ -401,7 +401,7 @@ test("portal backups card stays unverified for skipped drills, empty tables, and
   await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
   await expect(page.locator("#restore-drill")).toHaveClass(/restore-neutral/);
   await expect(page.locator("#backup")).not.toContainText("Last Verified Restore");
-  await expect(page.locator("#backup")).not.toContainText("PITR Active");
+  await expect(page.locator("#backup")).not.toContainText("Restore to a chosen time");
 
   await page.goto("about:blank");
   await openPortal(page, { backupRestoreDrills: [] });
@@ -411,7 +411,7 @@ test("portal backups card stays unverified for skipped drills, empty tables, and
   await openPortal(page, { backupRestoreDrillsMissing: true });
   await expect(page.locator("#restore-drill")).toHaveText("Restore Drill: Not yet verified");
   await expect(page.locator("#backup")).not.toContainText("Backup Integrity Verified");
-  await expect(page.locator("#backup")).not.toContainText("PITR Active");
+  await expect(page.locator("#backup")).not.toContainText("Restore to a chosen time");
 });
 
 test("portal does not treat a passed drill with checksum_matched false as verified", async ({ page }) => {
@@ -433,7 +433,7 @@ test("portal restore badge wraps cleanly at 390px", async ({ page }) => {
   });
   await expect(page.locator("#restore-drill")).toBeVisible();
   await expect(page.locator("#restore-drill")).toContainText("Isolated DB");
-  await expect(page.locator("#restore-pitr")).toContainText("PITR Active");
+  await expect(page.locator("#restore-pitr")).toContainText("Restore to a chosen time");
   await expectNoOverflow(page);
 });
 

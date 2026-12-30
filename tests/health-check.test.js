@@ -205,7 +205,7 @@ test("normalizeResult reads the degraded Action Required payload with SSL and DN
   assert.equal(view.categories.dns_email.status, "fail");
   assert.equal(view.categories.dns_email.details.spf.present, false);
   assert.equal(view.recommendation.key, "business");
-  assert.match(view.recommendation.priceLabel, /AUD ex\. GST/);
+  assert.match(view.recommendation.priceLabel, /all-inclusive/);
 });
 
 test("normalizeResult reads the down payload capped at 25", () => {
@@ -217,12 +217,12 @@ test("normalizeResult reads the down payload capped at 25", () => {
   assert.match(view.overall.summary, /capped the score/);
 });
 
-test("plan prices stay on the published AUD ex. GST table", () => {
-  assert.equal(hc.planInfo("essential").price, "$79");
-  assert.equal(hc.planInfo("business").price, "$199");
-  assert.equal(hc.planInfo("growth").price, "$449");
-  assert.equal(hc.planInfo("enterprise").price, "from $999");
-  assert.equal(hc.planKey("Enterprise from $999"), "enterprise");
+test("plan prices stay on the published all-inclusive AUD table", () => {
+  assert.equal(hc.planInfo("essential").price, "A$87");
+  assert.equal(hc.planInfo("business").price, "A$219");
+  assert.equal(hc.planInfo("growth").price, "A$494");
+  assert.equal(hc.planInfo("enterprise").price, "from A$1,099");
+  assert.equal(hc.planKey("Enterprise from A$1,099"), "enterprise");
 });
 
 test("classifyFailure maps 429, blocked_url, invalid URLs, timeouts and network errors", () => {

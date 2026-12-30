@@ -27,7 +27,9 @@ function syncHealthcare(){
 msg.addEventListener("input",function(){cnt.textContent=msg.value.length+" / 2000";syncPhiWarning();});
 site.addEventListener("input",syncHealthcare);
 site.addEventListener("change",syncHealthcare);
-var rules=[["site","e-site",function(v){v=v.trim();return v.length>=2&&v.length<=100;}],["role","e-role",function(v){return !!v;}],["type","e-type",function(v){return !!v;}],["msg","e-msg",function(v){return v.trim().length>=10;}],["email","e-email",function(v){return /^\S+@\S+\.\S+$/.test(v.trim());}]];
+var ROLES=["Business owner","Website manager","Agency","Other"];
+var TYPES=["Website down","Change request","Billing","Other"];
+var rules=[["site","e-site",function(v){v=v.trim();return v.length>=2&&v.length<=100;}],["role","e-role",function(v){return ROLES.indexOf(v)>=0;}],["type","e-type",function(v){return TYPES.indexOf(v)>=0;}],["msg","e-msg",function(v){return v.trim().length>=10;}],["email","e-email",function(v){return /^\S+@\S+\.\S+$/.test(v.trim());}]];
 function check(r,quiet){var f=document.getElementById(r[0]),e=document.getElementById(r[1]),good=r[2](f.value);
  if(!quiet||good){e.hidden=good;f.classList.toggle("invalid",!good);f.setAttribute("aria-invalid",String(!good));}return good;}
 rules.forEach(function(r){var f=document.getElementById(r[0]);f.addEventListener("blur",function(){check(r,false);});f.addEventListener("input",function(){check(r,true);});f.addEventListener("change",function(){check(r,true);});});

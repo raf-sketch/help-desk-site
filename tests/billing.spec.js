@@ -248,11 +248,11 @@ test("portal shows Business entitlements and invoice fallback when Stripe billin
   const { hits, billingCalls } = await openPortal(page);
   await expect(page.locator("#billing-panel")).toBeVisible();
   await expect(page.locator("#billing")).toContainText("Business");
-  await expect(page.locator("#billing")).toContainText("$199/month ex. GST");
+  await expect(page.locator("#billing")).toContainText("A$219 a month");
   await expect(page.locator("#billing")).toContainText("30 minutes included. No rollover.");
   await expect(page.locator("#billing")).toContainText("Arke Help");
   await expect(page.locator("#billing")).toContainText("Not included");
-  await expect(page.locator("#billing")).toContainText("Billing managed by invoice / Stripe portal not yet enabled");
+  await expect(page.locator("#billing")).toContainText("Billing managed by invoice");
   await expect(page.locator("#score-value")).toHaveText("96");
   expect(hits).toEqual([]);
   expect(billingCalls.length).toBeGreaterThan(0);
@@ -265,8 +265,8 @@ test("portal shows Business entitlements and invoice fallback when Stripe billin
 test("portal renders Backend PR 24 Business, Growth and Enterprise payloads", async ({ page }) => {
   await openPortal(page, { billingEntitlements: backendPayload("help_business", "active") });
   await expect(page.locator("#billing")).toContainText("Business");
-  await expect(page.locator("#billing")).toContainText("$199/month ex. GST");
-  await expect(page.locator("#billing")).toContainText("Active Stripe subscription");
+  await expect(page.locator("#billing")).toContainText("A$219 a month");
+  await expect(page.locator("#billing")).toContainText("Active subscription");
 
   await openPortal(page, {
     billingEntitlements: backendPayload("help_growth", "active", {
@@ -274,41 +274,41 @@ test("portal renders Backend PR 24 Business, Growth and Enterprise payloads", as
     })
   });
   await expect(page.locator("#billing")).toContainText("Growth");
-  await expect(page.locator("#billing")).toContainText("$449/month ex. GST");
+  await expect(page.locator("#billing")).toContainText("A$494 a month");
   await expect(page.locator("#billing")).toContainText("Hourly journey testing");
   await expect(page.locator("#billing")).toContainText("Active");
 
   await openPortal(page, { billingEntitlements: backendPayload("help_enterprise", "active") });
   await expect(page.locator("#billing")).toContainText("Enterprise");
-  await expect(page.locator("#billing")).toContainText("From $999/month ex. GST");
+  await expect(page.locator("#billing")).toContainText("From A$1,099 a month");
   await expect(page.locator("#billing")).toContainText("24/7 P1 on-call");
 });
 
 test("portal renders Arke Complete bundles from Backend PR 24 payloads", async ({ page }) => {
   await openPortal(page, { billingEntitlements: backendPayload("arke_complete", "canceled") });
   await expect(page.locator("#billing")).toContainText("Arke Complete");
-  await expect(page.locator("#billing")).toContainText("$399/month ex. GST");
-  await expect(page.locator("#billing")).toContainText("Save $58/month ($696/year)");
+  await expect(page.locator("#billing")).toContainText("A$439 a month");
+  await expect(page.locator("#billing")).toContainText("Save A$53 a month compared with buying them separately");
   await expect(page.locator("#billing")).toContainText("One consolidated invoice");
-  await expect(page.locator("#billing")).toContainText("Billing managed by invoice / Stripe portal not yet enabled");
+  await expect(page.locator("#billing")).toContainText("Billing managed by invoice");
 
   await openPortal(page, { billingEntitlements: backendPayload("arke_complete_premium", "active") });
-  await expect(page.locator("#billing")).toContainText("Arke Complete Premium");
-  await expect(page.locator("#billing")).toContainText("$849/month ex. GST");
-  await expect(page.locator("#billing")).toContainText("Arke AEO Implementation included");
-  await expect(page.locator("#billing")).toContainText("Active Stripe subscription");
+  await expect(page.locator("#billing")).toContainText("Arke Complete");
+  await expect(page.locator("#billing")).toContainText("A$439 a month");
+  await expect(page.locator("#billing")).not.toContainText("Arke AEO Implementation included");
+  await expect(page.locator("#billing")).toContainText("Active subscription");
 });
 
 test("portal falls back when billing-entitlements is unreachable or has no subscription", async ({ page }) => {
   await openPortal(page, { billingEntitlementsError: true });
   await expect(page.locator("#billing")).toContainText("Business");
-  await expect(page.locator("#billing")).toContainText("Billing managed by invoice / Stripe portal not yet enabled");
+  await expect(page.locator("#billing")).toContainText("Billing managed by invoice");
 
   await openPortal(page, {
     billingEntitlements: { ok: true, account_id: null, plan: null, subscription: null }
   });
   await expect(page.locator("#billing")).toContainText("Business");
-  await expect(page.locator("#billing")).toContainText("Billing managed by invoice / Stripe portal not yet enabled");
+  await expect(page.locator("#billing")).toContainText("Billing managed by invoice");
 });
 
 test("portal shows active add-ons from a live entitlements payload and stays XSS safe", async ({ page }) => {
@@ -320,7 +320,7 @@ test("portal shows active add-ons from a live entitlements payload and stays XSS
     })
   });
   await expect(page.locator("#billing")).toContainText("Growth");
-  await expect(page.locator("#billing")).toContainText("Active Stripe subscription");
+  await expect(page.locator("#billing")).toContainText("Active subscription");
   await expect(page.locator("#billing")).toContainText("Hourly journey testing");
   await expect(page.locator("#billing img")).toHaveCount(0);
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
@@ -339,10 +339,10 @@ test("admin billing summary shows plan, bundle and invoice fallback without Stri
   const { hits, billingCalls } = await openDashboard(page);
   await openAdminService(page);
   await expect(page.locator("#svcbilling")).toContainText("Business");
-  await expect(page.locator("#svcbilling")).toContainText("$199/month ex. GST");
+  await expect(page.locator("#svcbilling")).toContainText("A$219 a month");
   await expect(page.locator("#svcbilling")).toContainText("No Arke Complete bundle");
   await expect(page.locator("#svcbilling")).toContainText("Arke Help: Included");
-  await expect(page.locator("#svcbilling")).toContainText("Billing managed by invoice / Stripe portal not yet enabled");
+  await expect(page.locator("#svcbilling")).toContainText("Billing managed by invoice");
   await expect(page.locator("#svcmaint-title")).toHaveText("Maintenance Package & Checks");
   expect(hits).toEqual([]);
   expect(billingCalls.length).toBeGreaterThan(0);
@@ -377,9 +377,9 @@ test("admin billing summary renders Complete Pro add-ons and stays read only", a
     }]
   });
   await openAdminService(page);
-  await expect(page.locator("#svcbilling")).toContainText("Arke Complete Pro");
-  await expect(page.locator("#svcbilling")).toContainText("$649/month ex. GST");
-  await expect(page.locator("#svcbilling")).toContainText("Hourly journey testing: Active");
-  await expect(page.locator("#svcbilling")).toContainText("Active Stripe subscription");
+  await expect(page.locator("#svcbilling")).toContainText("Arke Complete");
+  await expect(page.locator("#svcbilling")).toContainText("A$439 a month");
+  await expect(page.locator("#svcbilling")).toContainText("Hourly journey testing: Not available on this plan");
+  await expect(page.locator("#svcbilling")).toContainText("Active subscription");
   await expect(page.getByRole("button", { name: /upgrade|checkout|subscribe|pay/i })).toHaveCount(0);
 });

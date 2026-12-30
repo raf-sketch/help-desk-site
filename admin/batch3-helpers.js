@@ -116,14 +116,14 @@
   }
 
   function s3Badge(configured) {
-    return configured === true ? "Configured" : "Ready for Sydney S3";
+    return configured === true ? "Daily backups, stored in Sydney" : "Coming soon";
   }
 
   function s3StatusCopy(configured) {
     if (configured === true) {
-      return "Sydney S3 (ap-southeast-2) is configured for this target.";
+      return "Daily backups, stored in Sydney, are active for this target.";
     }
-    return "Sydney S3 (ap-southeast-2) is ready to connect. Live S3 backups are not active yet.";
+    return "Daily backups, stored in Sydney, are Coming soon for this target.";
   }
 
   function incidentSeverityOk(value) {

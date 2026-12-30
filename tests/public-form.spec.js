@@ -72,8 +72,8 @@ test("public form shows the phi_blocked error on HTTP 422", async ({ page }) => 
     });
   });
   await page.locator("#site").fill("Bloodwork Studio");
-  await page.locator("#role").selectOption("admin");
-  await page.locator("#type").selectOption("login");
+  await page.locator("#role").selectOption("Other");
+  await page.locator("#type").selectOption("Website down");
   await page.locator("#msg").fill("Need help signing in to the reports page.");
   await page.locator("#email").fill("alex@example.com");
   await page.getByRole("button", { name: "Send request" }).click();

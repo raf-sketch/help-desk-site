@@ -25,11 +25,12 @@
     mobile: "Mobile usability"
   };
   var PLANS = {
-    essential: { key: "essential", name: "Essential", price: "$79", cadence: "per month", tax: "AUD ex. GST" },
-    business: { key: "business", name: "Business", price: "$199", cadence: "per month", tax: "AUD ex. GST" },
-    growth: { key: "growth", name: "Growth", price: "$449", cadence: "per month", tax: "AUD ex. GST" },
-    enterprise: { key: "enterprise", name: "Enterprise", price: "from $999", cadence: "per month", tax: "AUD ex. GST" }
+    essential: { key: "essential", name: "Essential", price: "A$87", cadence: "a month", tax: "" },
+    business: { key: "business", name: "Business", price: "A$219", cadence: "a month", tax: "" },
+    growth: { key: "growth", name: "Growth", price: "A$494", cadence: "a month", tax: "" },
+    enterprise: { key: "enterprise", name: "Enterprise", price: "from A$1,099", cadence: "a month", tax: "" }
   };
+  var PRICE_NOTE = "Prices in Australian dollars, all-inclusive.";
   var ERRORS = {
     invalid_url: "Enter a public HTTPS website address. You can type a bare domain and we will check it as https://.",
     blocked_host: "That address cannot be checked. Use a public website, not a private, local or blocked host.",
@@ -48,6 +49,16 @@
 
   function asString(value) {
     return value == null ? "" : String(value).trim();
+  }
+
+  function publicCopy(value) {
+    return asString(value)
+      .replace(/Website Health Score/g, "Site Care Score")
+      .replace(/AUD ex\. GST/gi, "")
+      .replace(/excluding GST/gi, "")
+      .replace(/ex\. GST/gi, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
   }
 
   function asNumber(value) {
@@ -332,8 +343,8 @@
       price: info.price,
       cadence: info.cadence,
       tax: info.tax,
-      priceLabel: asString(block.price_label) || (info.name + " " + info.price + " " + info.cadence + " (" + info.tax + ")"),
-      reason: reason || (info.name + " is the recommended next step from this public snapshot.")
+      priceLabel: info.name + " " + info.price + " " + info.cadence + ". " + PRICE_NOTE,
+      reason: publicCopy(reason) || (info.name + " is the recommended next step from this public snapshot.")
     };
   }
 
@@ -349,14 +360,14 @@
     var view = {
       url: asString(src.normalized_url || src.final_url || src.url),
       checkedAt: asString(src.checked_at),
-      disclaimer: asString(src.disclaimer),
+      disclaimer: publicCopy(src.disclaimer),
       overall: {
         score: score,
         maxScore: maxScore,
         scoreLabel: scoreLabel(score, maxScore),
         band: band || "Action Required",
         status: status,
-        summary: asString(overall.summary) || "This public snapshot did not return an overall summary.",
+        summary: publicCopy(overall.summary) || "This public snapshot did not return an overall summary.",
         state: bandState(band, status)
       },
       categories: {},
@@ -511,7 +522,7 @@
       title.id = "hc-summary-title";
       title.tabIndex = -1;
       summary.appendChild(kicker);
-      summary.appendChild(el(doc, "p", "Website Health Score", "hc-score-label"));
+      summary.appendChild(el(doc, "p", "Site Care Score", "hc-score-label"));
       summary.appendChild(el(doc, "p", view.overall.scoreLabel, "hc-score"));
       summary.appendChild(title);
       if (view.url) summary.appendChild(el(doc, "p", view.url, "hc-url"));
@@ -619,7 +630,7 @@
       var ctaTitle = el(doc, "h2", view.cta.heading);
       ctaTitle.id = "hc-cta-title";
       cta.appendChild(ctaTitle);
-      cta.appendChild(el(doc, "p", "Talk through this snapshot with an Arke engineer in Brisbane. We reply within one business day, Monday to Friday, 08:30 to 17:30 AEST."));
+      cta.appendChild(el(doc, "p", "Talk through this snapshot with the Arke Help team. We reply to general questions within one business day. Urgent faults follow the response targets in your plan. Support Monday to Friday, 08:30 to 17:30 AEST."));
       var link = el(doc, "a", view.cta.heading, "btn");
       link.href = view.cta.bookingHref;
       cta.appendChild(el(doc, "p", view.cta.context, "hc-booking-context"));

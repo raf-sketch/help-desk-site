@@ -1145,7 +1145,7 @@ function paintServiceBilling(row, payload, live){
  if(!host)return;
  host.textContent="";
  if(typeof billing==="undefined"||!billing.entitlementsView){
-  host.appendChild(el("p","Billing managed by invoice / Stripe portal not yet enabled","note"));
+  host.appendChild(el("p","Billing managed by invoice","note"));
   return;
  }
  view=billing.entitlementsView(payload, row&&(row.plan_key||row.bundle_key||row.subscription_tier), {live:live===true});
@@ -1299,7 +1299,7 @@ function paintRestoreDrillBadge(row){
  badges.appendChild(pill);
  if(siteRestoreView.pitrActive===true && siteRestoreView.pitrLabel){
   badges.appendChild(document.createTextNode(" "));
-  pitr=el("span", "PITR Active", "badge restore-badge b-verified restore-pitr");
+  pitr=el("span", "Restore to a chosen time", "badge restore-badge b-verified restore-pitr");
   pitr.id="restore-pitr-pill";
   badges.appendChild(pitr);
  }
