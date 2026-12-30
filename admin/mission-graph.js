@@ -1,4 +1,4 @@
-/* Mission Control graph data.
+/* Site Monitor graph data.
    Pure helpers: nodes, edges, rings, flow, filters, packets, and safe labels.
    No DOM and no network. */
 (function (root, factory) {

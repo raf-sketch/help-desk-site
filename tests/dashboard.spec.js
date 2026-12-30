@@ -1700,8 +1700,8 @@ test.describe("public staff sign-in at 390px", () => {
     await page.goto("/");
     const header = page.locator(".top").getByRole("link", { name: "Become a reseller" });
     const footer = page.locator("footer").getByRole("link", { name: "Become a reseller" });
-    await expect(header).toHaveAttribute("href", "mailto:hello@arke-industries.com");
-    await expect(footer).toHaveAttribute("href", "mailto:hello@arke-industries.com");
+    await expect(header).toHaveAttribute("href", "https://arke-industries.com/signup?plan=reseller");
+    await expect(footer).toHaveAttribute("href", "https://arke-industries.com/signup?plan=reseller");
     await expect(page.locator("body")).not.toContainText("Staff sign in");
     await expect(page.locator("#site")).toHaveAttribute("placeholder", "Enter the website or service name");
     await expect(page.locator("#c-site")).toHaveAttribute("placeholder", "Enter the website or service name");
@@ -1752,8 +1752,8 @@ test.describe("public staff sign-in at 390px", () => {
     await shotPublic(page, "public-chat-390.png");
 
     await page.goto("/faq/");
-    await expect(page.locator(".top").getByRole("link", { name: "Become a reseller" })).toHaveAttribute("href", "mailto:hello@arke-industries.com");
-    await expect(page.locator("footer").getByRole("link", { name: "Become a reseller" })).toHaveAttribute("href", "mailto:hello@arke-industries.com");
+    await expect(page.locator(".top").getByRole("link", { name: "Become a reseller" })).toHaveAttribute("href", "https://arke-industries.com/signup?plan=reseller");
+    await expect(page.locator("footer").getByRole("link", { name: "Become a reseller" })).toHaveAttribute("href", "https://arke-industries.com/signup?plan=reseller");
     await expect(page.locator("body")).not.toContainText("Staff sign in");
     const faqScripts = await page.locator("script[src]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("src") || ""));
     faqScripts.forEach((src) => expect(src).not.toContain("supabase"));
@@ -1765,8 +1765,8 @@ test.describe("public staff sign-in at 390px", () => {
     await shotPublic(page, "public-faq-390.png");
 
     await page.goto("/privacy/");
-    await expect(page.locator(".top").getByRole("link", { name: "Become a reseller" })).toHaveAttribute("href", "mailto:hello@arke-industries.com");
-    await expect(page.locator("footer").getByRole("link", { name: "Become a reseller" })).toHaveAttribute("href", "mailto:hello@arke-industries.com");
+    await expect(page.locator(".top").getByRole("link", { name: "Become a reseller" })).toHaveAttribute("href", "https://arke-industries.com/signup?plan=reseller");
+    await expect(page.locator("footer").getByRole("link", { name: "Become a reseller" })).toHaveAttribute("href", "https://arke-industries.com/signup?plan=reseller");
     await expect(page.locator("body")).not.toContainText("Staff sign in");
     const privacyScripts = await page.locator("script[src]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("src") || ""));
     privacyScripts.forEach((src) => expect(src).not.toContain("supabase"));
@@ -2691,7 +2691,8 @@ test("mission control is the default tab and the bot brain is interactive", asyn
   const errors = watchPage(page);
   await page.setViewportSize({ width: 1440, height: 1200 });
   await openDashboard(page, { mission: missionFixture(), services: phaseServices() }, null, true, { home: true });
-  await expect(page.locator("nav").getByRole("button", { name: "Mission Control" })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("nav").getByRole("button", { name: "Site Monitor" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Site Monitor", exact: true })).toBeVisible();
   await expect(page.locator("#v-mission")).toBeVisible();
   await expect(page.locator("#v-services")).toBeHidden();
   await expect(page.locator("#v-tickets")).toBeHidden();
@@ -3027,7 +3028,7 @@ test.describe("mission control v2 at 390px", () => {
   test("brain, wallboard and fleet flow stay inside the phone width", async ({ page }) => {
     const errors = watchPage(page);
     await openDashboard(page, { mission: missionV2() }, "/admin/?tab=mission&view=brain", true, { home: true });
-    await expect(page.getByRole("tablist", { name: "Mission Control views" })).toBeVisible();
+    await expect(page.getByRole("tablist", { name: "Site Monitor views" })).toBeVisible();
     const canvas = await page.locator("#mc-canvas").boundingBox();
     expect(canvas.width).toBeGreaterThan(100);
     expect(canvas.width).toBeLessThanOrEqual(390);
@@ -3077,7 +3078,7 @@ async function expectStaleBanner(page, lastCheckText) {
   await expect(banner).toContainText(lastCheckText);
 }
 
-test("stale monitor banner shows Brisbane time across Mission Control views", async ({ page }) => {
+test("stale monitor banner shows Brisbane time across Site Monitor views", async ({ page }) => {
   const errors = watchPage(page);
   const net = watchAdminNetwork(page);
   await page.setViewportSize({ width: 1440, height: 1200 });
@@ -3108,7 +3109,7 @@ test("stale monitor banner falls back when last_check_at is missing and hides wh
     window.__hdMock.mission.summary.monitor_stale = false;
     window.__hdMock.mission.summary.last_check_at = "2026-12-20T02:05:00.000Z";
   });
-  await page.locator("nav").getByRole("button", { name: "Mission Control" }).click();
+  await page.locator("nav").getByRole("button", { name: "Site Monitor" }).click();
   await expect(page.locator("#mc-monitor-stale")).toBeHidden();
   expect(errors).toEqual([]);
 });
@@ -3151,13 +3152,13 @@ test.describe("stale monitor banner at 390px", () => {
     await page.evaluate(() => {
       window.__hdMock.mission.summary.last_check_at = null;
     });
-    await showNav(page, "Mission Control");
+    await showNav(page, "Site Monitor");
     await expectStaleBanner(page, "No automated checks recorded yet");
     await expectNoOverflow(page);
     await page.evaluate(() => {
       window.__hdMock.mission.summary.monitor_stale = false;
     });
-    await showNav(page, "Mission Control");
+    await showNav(page, "Site Monitor");
     await expect(page.locator("#mc-monitor-stale")).toBeHidden();
     await page.waitForTimeout(3500);
     expect(net.jsdelivr).toEqual([]);
@@ -3167,16 +3168,16 @@ test.describe("stale monitor banner at 390px", () => {
   });
 });
 
-test("owner keeps Mission Control, all tabs, and My jobs switching", async ({ page }) => {
+test("owner keeps Site Monitor, all tabs, and My jobs switching", async ({ page }) => {
   await openDashboard(page, {
     services: phaseServices(),
     workItems: jobsWorkItems(),
     projects: jobsProjects(),
     mission: missionFixture()
   }, null, true, { home: true });
-  await expect(page.locator("nav").getByRole("button", { name: "Mission Control" })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("nav").getByRole("button", { name: "Site Monitor" })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("#v-mission")).toBeVisible();
-  for (const name of ["Mission Control", /^My jobs/, /^Tickets/, "Work items", /^Services/, "Alerts", "Clients", "Projects", "Releases", /^Chats/, "Approvals", "With a bot", "Workload", "Staff"]) {
+  for (const name of ["Site Monitor", /^My jobs/, /^Tickets/, "Work items", /^Services/, "Alerts", "Clients", "Projects", "Releases", /^Chats/, "Approvals", "With a bot", "Workload", "Staff"]) {
     await expect(page.locator("nav").getByRole("button", { name })).toBeVisible();
   }
   await showNav(page, /^My jobs/);
@@ -3218,7 +3219,7 @@ test("an agent defaults to My jobs and only sees assigned work", async ({ page }
   await expect(page.locator("nav").getByRole("button", { name: /^My jobs/ })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("#v-jobs")).toBeVisible();
   await expect(page.locator("#v-mission")).toBeHidden();
-  for (const name of ["Mission Control", "Clients", "Approvals", "With a bot", "Workload", "Staff"]) {
+  for (const name of ["Site Monitor", "Clients", "Approvals", "With a bot", "Workload", "Staff"]) {
     await expect(page.locator("nav").getByRole("button", { name })).toHaveCount(0);
   }
   for (const name of [/^My jobs/, /^Tickets/, "Work items", /^Services/, "Alerts", "Projects", "Releases", /^Chats/]) {
@@ -3319,7 +3320,7 @@ test("a viewer defaults to My jobs and stays read only", async ({ page }) => {
   }, null, true, { home: true });
   await expect(page.locator("nav").getByRole("button", { name: /^My jobs/ })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("#v-jobs")).toBeVisible();
-  for (const name of ["Mission Control", "Alerts", "Clients", "Approvals", "With a bot", "Workload", "Staff"]) {
+  for (const name of ["Site Monitor", "Alerts", "Clients", "Approvals", "With a bot", "Workload", "Staff"]) {
     await expect(page.locator("nav").getByRole("button", { name })).toHaveCount(0);
   }
   const missionCalls = await page.evaluate(() => window.__hdMock.calls.filter((call) => call.name === "staff_get_mission_control").length);
@@ -3357,7 +3358,7 @@ test.describe("non-owner my jobs at 390px", () => {
     await expect(page.locator("#job-work")).toContainText("Review the agent queue");
     await expectNoOverflow(page);
     await page.locator("#menu").click();
-    await expect(page.locator("nav").getByRole("button", { name: "Mission Control" })).toHaveCount(0);
+    await expect(page.locator("nav").getByRole("button", { name: "Site Monitor" })).toHaveCount(0);
     await expect(page.locator("nav").getByRole("button", { name: /^My jobs/ })).toBeVisible();
   });
 });
@@ -3920,7 +3921,7 @@ test("sites and flows attention queue, filters, drawer and flow controls", async
   await expect(page.locator("#attention-list")).toContainText("Peptide Doctor SSL expiry");
   await expect(page.locator("#attention-list")).toContainText("Peptide Doctor journey failed");
   await expect(page.locator("#attention-list")).toContainText("Aliquot has open tickets");
-  await expect(serviceCard(page, "Arke Online Support").locator(".scorebadge")).toContainText("Health Score:");
+  await expect(serviceCard(page, "Arke Online Support").locator(".scorebadge")).toContainText("Site Care Score:");
   await expect(serviceCard(page, "Peptide Doctor").locator(".scorebadge")).toContainText("/100");
 
   await page.locator("#fsvcstatus").selectOption("down");
@@ -3956,7 +3957,7 @@ test("sites and flows attention queue, filters, drawer and flow controls", async
   await page.locator("#attention-list").getByRole("button", { name: /Peptide Doctor is down/ }).click();
   await expect(page.locator("#v-service")).not.toHaveClass(/\boff\b/);
   await expect(page.locator("#svctitle")).toHaveText("Peptide Doctor");
-  await expect(page.locator("#svcscore")).toContainText("Health Score:");
+  await expect(page.locator("#svcscore")).toContainText("Site Care Score:");
   await expect(page.locator("#svcscore")).toContainText("Critical override");
   await expect(page.locator("#dpanel-health")).toContainText("SSL expiry");
   await page.locator("#dtab-flows").click();
@@ -4128,7 +4129,7 @@ test.describe("sites and flows at 390px and 1440px", () => {
     await expect(page.getByRole("heading", { name: "Sites & Flows" })).toBeVisible();
     await expectNoOverflow(page);
     await page.getByRole("button", { name: "Arke Online Support", exact: true }).click();
-    await expect(page.locator("#svcscore")).toContainText("Health Score:");
+    await expect(page.locator("#svcscore")).toContainText("Site Care Score:");
     await expectNoOverflow(page);
   });
 });

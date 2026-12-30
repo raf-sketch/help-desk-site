@@ -54,8 +54,14 @@ test("homepage shows updated pricing, one Complete package and no Live Now or Pa
   await expect(page.locator("#bundle-complete")).toContainText("A$439");
   await expect(page.locator("#bundle-pro")).toHaveCount(0);
   await expect(page.locator("#bundle-premium")).toHaveCount(0);
-  await expect(page.locator(".bundle-callout")).toContainText("A$439 a month");
-  await expect(page.locator(".bundle-callout")).toContainText("Save A$53 a month");
+  await expect(page.locator(".bundle-callout")).toContainText("Need all three? See Arke Complete, A$439 a month.");
+  await expect(page.locator(".bundle-callout a")).toHaveAttribute("href", "#complete");
+  await expect(page.locator("#bundle-complete")).toContainText("Save A$53 a month compared with buying them separately");
+  await expect(page.locator("#plan-essential").getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "https://arke-industries.com/signup?service=help&plan=essential");
+  await expect(page.locator("#plan-business").getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "https://arke-industries.com/signup?service=help&plan=business");
+  await expect(page.locator("#plan-growth").getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "https://arke-industries.com/signup?service=help&plan=growth");
+  await expect(page.locator("#bundle-complete").getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "https://arke-industries.com/signup?plan=arke-complete");
+  await expect(page.locator("#plan-enterprise").getByRole("link", { name: "Talk to us" })).toHaveAttribute("href", "https://arke-industries.com/talk-to-us?interest=Arke+Help");
   await expect(page.locator("#plan-business")).toContainText("1 to 3 static pages weekly");
   await expect(page.locator("#plan-business")).toContainText("drawn from your included 30 minutes");
   await expect(page.locator("#plan-growth")).toContainText("60 minutes monthly engineering");
@@ -89,8 +95,8 @@ test("homepage shows updated pricing, one Complete package and no Live Now or Pa
   await expect(page.locator("body")).not.toContainText("GST");
   await expect(page.locator("body")).not.toContainText("Staff sign in");
   await expect(page.locator("body")).not.toContainText("Website Health Score");
-  await expect(page.getByRole("link", { name: "Client Portal" }).first()).toHaveAttribute("href", "/portal/");
-  await expect(page.getByRole("link", { name: "Become a reseller" }).first()).toHaveAttribute("href", "mailto:hello@arke-industries.com");
+  await expect(page.getByRole("link", { name: "Client login" }).first()).toHaveAttribute("href", "https://arke-industries.com/portal");
+  await expect(page.getByRole("link", { name: "Become a reseller" }).first()).toHaveAttribute("href", "https://arke-industries.com/signup?plan=reseller");
   await expect(page.getByRole("heading", { name: "Contact us", exact: true })).toBeVisible();
   await expect(page.locator("#cform")).toBeVisible();
   await expect(page.locator("#hform")).toBeVisible();

@@ -3288,7 +3288,7 @@ async function loadMission(){
  var r=await sb.rpc("staff_get_mission_control", {p_hours:72});
  if(seq!==missionSeq)return;
  if(r.error){
-  if(note){note.textContent="Could not load Mission Control."; note.classList.remove("hide")}
+  if(note){note.textContent="Could not load Site Monitor."; note.classList.remove("hide")}
   return;
  }
  if(note)note.classList.add("hide");

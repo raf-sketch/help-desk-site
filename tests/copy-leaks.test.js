@@ -63,6 +63,8 @@ test("staff pages keep the admin route and drop public leak wording", () => {
       assert.equal(item.re.test(text), false, file + " leaks " + item.name);
     });
     assert.match(read(file), /Staff sign in/);
+    assert.equal(read(file).includes("Mission Control"), false, file);
+    assert.match(read(file), /Site Monitor/);
     assert.equal(fs.existsSync(path.join(root, "admin/index.html")), true);
   });
 });

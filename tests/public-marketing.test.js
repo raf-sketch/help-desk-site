@@ -29,7 +29,15 @@ test("homepage lists Arke Help tiers and one Arke Complete package", () => {
   assert.equal(html.includes("Complete Pro"), false);
   assert.equal(html.includes("Complete Premium"), false);
   assert.equal(html.includes("AEO Implementation"), false);
-  assert.match(html, /Arke Complete: website care, AI visibility and reputation monitoring in one package\. Includes Arke AEO Track, Arke Guardian business protection and Arke Help Business\. A\$439 a month\. Save A\$53 a month compared with buying them separately\. 3-month minimum\. Arke Help onboarding fee waived\. Add named people to Guardian for A\$39 a month each\. Need a bigger plan\? Talk to us\./);
+  const completeText = "Arke Complete: website care, AI visibility and reputation monitoring in one package. Includes Arke AEO Track, Arke Guardian business protection and Arke Help Business. A$439 a month. Save A$53 a month compared with buying them separately. 3-month minimum. Arke Help onboarding fee waived. Add named people to Guardian for A$39 a month each. Need a bigger plan? Talk to us.";
+  assert.equal(html.split(completeText).length - 1, 1);
+  assert.match(html, /Need all three\? See Arke Complete, A\$439 a month\./);
+  assert.match(html, /href="#complete">Need all three\? See Arke Complete, A\$439 a month\./);
+  assert.match(html, /href="https:\/\/arke-industries.com\/signup\?service=help&amp;plan=essential">Sign up/);
+  assert.match(html, /href="https:\/\/arke-industries.com\/signup\?service=help&amp;plan=business">Sign up/);
+  assert.match(html, /href="https:\/\/arke-industries.com\/signup\?service=help&amp;plan=growth">Sign up/);
+  assert.match(html, /href="https:\/\/arke-industries.com\/signup\?plan=arke-complete">Sign up/);
+  assert.match(html, /href="https:\/\/arke-industries.com\/talk-to-us\?interest=Arke\+Help">Talk to us/);
   assert.match(html, /1 to 3 static pages weekly/);
   assert.match(html, /drawn from your included 30 minutes/);
   assert.match(html, /60 minutes monthly engineering, 1-month rollover, with your total balance capped at 90 minutes/);
@@ -119,8 +127,8 @@ test("faq page keeps Arke Help buyer questions and moves client-site FAQs off th
   assert.equal(faq.includes("Optimal DX"), false);
 });
 
-test("homepage links Client Portal, status and the live health check scanner", () => {
-  assert.match(html, /href="\/portal\/">Client Portal/);
+test("homepage links Client login, status and the live health check scanner", () => {
+  assert.match(html, /href="https:\/\/arke-industries.com\/portal">Client login/);
   assert.match(html, /href="\/status\/">Status/);
   assert.match(html, /href="\/health-check\/">Get Your Free Website Health Check/);
   assert.match(html, /href="\/health-check\/">Health check/);
@@ -162,10 +170,12 @@ test("privacy and admin routes remain present", () => {
   assert.equal(fs.existsSync(path.join(root, "admin/index.html")), true);
 });
 
-test("public pages keep Client Portal links and no Phase badges", () => {
+test("public pages keep Client login links and no Phase badges", () => {
   ["index.html", "faq/index.html", "privacy/index.html", "health-check/index.html", "status/index.html", "platform-support/index.html"].forEach((file) => {
     const page = fs.readFileSync(path.join(root, file), "utf8");
-    assert.match(page, /href="\/portal\/"/);
+    assert.match(page, /href="https:\/\/arke-industries.com\/portal">Client login/);
+    assert.match(page, /href="https:\/\/arke-industries.com\/signup\?plan=reseller">Become a reseller/);
+    assert.equal(page.includes("mailto:hello@arke-industries.com"), false, file);
     assert.equal(/Phase [123]/.test(page), false, file);
     assert.equal(/[—–]/.test(page), false, file);
     assert.equal(page.includes("Optimal DX"), false, file);

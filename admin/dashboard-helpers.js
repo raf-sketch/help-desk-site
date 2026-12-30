@@ -2272,8 +2272,8 @@
 
   function healthScoreBadgeText(view) {
     var src = view || {};
-    if (src.score == null) return "Health Score: pending";
-    return "Health Score: " + src.score + "/100";
+    if (src.score == null) return "Site Care Score: pending";
+    return "Site Care Score: " + src.score + "/100";
   }
 
   function pillarScoreAvailability(row) {

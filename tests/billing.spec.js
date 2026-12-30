@@ -343,6 +343,8 @@ test("admin billing summary shows plan, bundle and invoice fallback without Stri
   await expect(page.locator("#svcbilling")).toContainText("No Arke Complete bundle");
   await expect(page.locator("#svcbilling")).toContainText("Arke Help: Included");
   await expect(page.locator("#svcbilling")).toContainText("Billing managed by invoice");
+  await expect(page.locator("#svcbilling")).toContainText("Prices in Australian dollars, all-inclusive.");
+  await expect(page.locator("#svcscore")).toContainText("Site Care Score:");
   await expect(page.locator("#svcmaint-title")).toHaveText("Maintenance Package & Checks");
   expect(hits).toEqual([]);
   expect(billingCalls.length).toBeGreaterThan(0);
@@ -350,6 +352,22 @@ test("admin billing summary shows plan, bundle and invoice fallback without Stri
   expect(billingCalls[0].url).toContain("service_id=" + encodeURIComponent("svc-arke"));
   expect(billingCalls[0].authorization).toBe("Bearer test-access-token");
   expect(billingCalls[0].apikey).toBe("sb_publishable_fql1Vg_wAQEVObE493RkEg_ItB3ToVi");
+});
+
+test("admin billing summary shows all-inclusive plan prices", async ({ page }) => {
+  const cases = [
+    ["help_essential", "Essential", "A$87 a month"],
+    ["help_growth", "Growth", "A$494 a month"],
+    ["help_enterprise", "Enterprise", "From A$1,099 a month"]
+  ];
+  for (const [plan, name, price] of cases) {
+    await openDashboard(page, { billingEntitlements: backendPayload(plan, "canceled") });
+    await openAdminService(page);
+    await expect(page.locator("#svcbilling")).toContainText(name);
+    await expect(page.locator("#svcbilling")).toContainText(price);
+    await expect(page.locator("#svcbilling")).toContainText("Prices in Australian dollars, all-inclusive.");
+    await expect(page.locator("#svcbilling")).not.toContainText("GST");
+  }
 });
 
 test("admin billing summary renders Complete Pro add-ons and stays read only", async ({ page }) => {

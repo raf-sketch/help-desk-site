@@ -1360,7 +1360,7 @@ test("sites and flows status, provider, filters, score and attention queue", () 
   assert.equal(score.band, "excellent");
   assert.equal(score.coverage, 6);
   assert.equal(score.capped, false);
-  assert.equal(hd.healthScoreBadgeText(score), "Health Score: 100/100");
+  assert.equal(hd.healthScoreBadgeText(score), "Site Care Score: 100/100");
 
   const pending = hd.siteHealthScore({ id: "svc-empty", health_status: "unknown", active: true }, {}, now);
   assert.equal(pending.score, 0);
