@@ -61,6 +61,7 @@ test("homepage shows updated pricing, one Complete package and no Live Now or Pa
   await expect(page.locator("#plan-business").getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "https://arke-industries.com/signup?service=help&plan=business");
   await expect(page.locator("#plan-growth").getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "https://arke-industries.com/signup?service=help&plan=growth");
   await expect(page.locator("#bundle-complete").getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "https://arke-industries.com/signup?plan=arke-complete");
+  await expect(page.locator("#bundle-complete").getByRole("link", { name: "Talk to us" })).toHaveAttribute("href", "https://arke-industries.com/talk-to-us?service=arke-complete");
   await expect(page.locator("#plan-enterprise").getByRole("link", { name: "Talk to us" })).toHaveAttribute("href", "https://arke-industries.com/talk-to-us?interest=Arke+Help");
   await expect(page.locator("#plan-business")).toContainText("1 to 3 static pages weekly");
   await expect(page.locator("#plan-business")).toContainText("drawn from your included 30 minutes");

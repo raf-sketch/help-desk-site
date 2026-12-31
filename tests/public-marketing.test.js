@@ -29,8 +29,9 @@ test("homepage lists Arke Help tiers and one Arke Complete package", () => {
   assert.equal(html.includes("Complete Pro"), false);
   assert.equal(html.includes("Complete Premium"), false);
   assert.equal(html.includes("AEO Implementation"), false);
-  const completeText = "Arke Complete: website care, AI visibility and reputation monitoring in one package. Includes Arke AEO Track, Arke Guardian business protection and Arke Help Business. A$439 a month. Save A$53 a month compared with buying them separately. 3-month minimum. Arke Help onboarding fee waived. Add named people to Guardian for A$39 a month each. Need a bigger plan? Talk to us.";
+  const completeText = "Arke Complete: website care, AI visibility and reputation monitoring in one package. Includes Arke AEO Track, Arke Guardian business protection and Arke Help Business. A$439 a month. Save A$53 a month compared with buying them separately. 3-month minimum. Arke Help onboarding fee waived. Add named people to Guardian for A$39 a month each. Need a bigger plan? <a href=\"https://arke-industries.com/talk-to-us?service=arke-complete\">Talk to us</a>.";
   assert.equal(html.split(completeText).length - 1, 1);
+  assert.match(html, /id="bundle-complete"[\s\S]*href="https:\/\/arke-industries.com\/talk-to-us\?service=arke-complete">Talk to us/);
   assert.match(html, /Need all three\? See Arke Complete, A\$439 a month\./);
   assert.match(html, /href="#complete">Need all three\? See Arke Complete, A\$439 a month\./);
   assert.match(html, /href="https:\/\/arke-industries.com\/signup\?service=help&amp;plan=essential">Sign up/);
