@@ -23,7 +23,7 @@ test("status page renders live overall status, components and incidents", async 
   await expect(page.locator("#st-uptime")).toHaveText("99.98%");
   await expect(page.locator("#st-components")).toContainText("Help desk");
   await expect(page.locator("#st-incidents")).toContainText("No active incidents");
-  await expect(page.getByRole("link", { name: "Client Portal" }).first()).toHaveAttribute("href", "/portal/");
+  await expect(page.getByRole("link", { name: "Client login" }).first()).toHaveAttribute("href", "https://arke-industries.com/portal");
 });
 
 test("status KPI cards filter components and incidents by click and keyboard", async ({ page }) => {

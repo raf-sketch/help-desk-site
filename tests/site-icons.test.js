@@ -13,7 +13,8 @@ const pages = [
   { route: "/status/", file: "status/index.html" },
   { route: "/health-check/", file: "health-check/index.html" },
   { route: "/faq/", file: "faq/index.html" },
-  { route: "/privacy/", file: "privacy/index.html" }
+  { route: "/privacy/", file: "privacy/index.html" },
+  { route: "/platform-support/", file: "platform-support/index.html" }
 ];
 
 const requiredHeadTags = [

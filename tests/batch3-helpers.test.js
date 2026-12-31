@@ -93,11 +93,11 @@ test("visual regression helpers pin signed Storage URLs and validate page input"
 });
 
 test("backup helpers badge parked Sydney S3 honestly and validate restore drills", () => {
-  assert.equal(h.s3Badge(false), "Ready for Sydney S3");
-  assert.equal(h.s3Badge(true), "Configured");
-  assert.match(h.s3StatusCopy(false), /not active yet/);
+  assert.equal(h.s3Badge(false), "Coming soon");
+  assert.equal(h.s3Badge(true), "Daily backups, stored in Sydney");
+  assert.match(h.s3StatusCopy(false), /Coming soon/);
   const target = h.backupTargetList([{ id: "bak-1", service_id: "svc-1", target_type: "database", retention_days: 30, storage_region: "ap-southeast-2", s3_configured: false }])[0];
-  assert.equal(target.s3Badge, "Ready for Sydney S3");
+  assert.equal(target.s3Badge, "Coming soon");
   assert.equal(h.upsertBackupTargetArgs({ serviceId: "svc-1", targetType: "database", scheduleLabel: "Nightly", retentionDays: 30 }).ok, true);
   assert.equal(h.upsertBackupTargetArgs({ serviceId: "svc-1", targetType: "database", scheduleLabel: "  ", retentionDays: 30 }).ok, false);
   assert.match(h.upsertBackupTargetArgs({ serviceId: "svc-1", targetType: "database", retentionDays: 30 }).error, /schedule/i);
@@ -225,6 +225,6 @@ test("batch 3 files keep CSP-safe sinks, Australian English and cache-bust hashe
   assert.match(read("portal/index.html"), new RegExp("portal-batch3\\.js\\?v=" + hash10("portal/portal-batch3.js")));
   assert.match(read("status/index.html"), new RegExp("status-helpers\\.js\\?v=" + hash10("status/status-helpers.js")));
   assert.match(read("status/index.html"), new RegExp("status\\.js\\?v=" + hash10("status/status.js")));
-  assert.match(read("admin/batch3-backups.js"), /Ready for Sydney S3|s3Badge/);
-  assert.equal(read("admin/index.html").includes("Stripe Checkout"), true);
+  assert.match(read("admin/batch3-backups.js"), /Coming soon|s3Badge/);
+  assert.equal(read("admin/index.html").includes("Stripe Checkout"), false);
 });

@@ -505,7 +505,7 @@
     if (view.journeyLabel) planCard.appendChild(el("p", view.journeyLabel, "note"));
     if (view.savingsLabel) planCard.appendChild(el("p", view.savingsLabel));
     if (view.consolidatedInvoice) planCard.appendChild(el("p", view.invoiceLabel, "note"));
-    if (view.aeoImplementation) planCard.appendChild(el("p", "Arke AEO Implementation included", "note"));
+    if (view.priceLabel) planCard.appendChild(el("p", "Prices in Australian dollars, all-inclusive.", "note"));
     if (view.enterpriseNote) planCard.appendChild(el("p", view.enterpriseNote, "note"));
     grid.appendChild(planCard);
     productCard = el("article", null, "billing-card");

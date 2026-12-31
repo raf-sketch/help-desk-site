@@ -226,13 +226,13 @@ test("portal standalone plan shows upgrade state for AEO and Guardian", async ({
 
 test("portal canceled and unwired fallback stay truthful without fake scores", async ({ page }) => {
   await openPortal(page, { billingEntitlements: backendPayload("arke_complete", "canceled") });
-  await expect(page.locator("#billing")).toContainText("Billing managed by invoice / Stripe portal not yet enabled");
+  await expect(page.locator("#billing")).toContainText("Billing managed by invoice");
   await expect(page.locator('[data-product="arke_aeo"]')).toContainText("Not included");
   await expect(page.locator('[data-product="arke_guardian"]')).toContainText("Not included");
   await expectNoFakeExternalScores(page);
 
   await openPortal(page, { billingEntitlementsError: true });
-  await expect(page.locator("#billing")).toContainText("Billing managed by invoice / Stripe portal not yet enabled");
+  await expect(page.locator("#billing")).toContainText("Billing managed by invoice");
   await expect(page.locator('[data-product="arke_help"]')).toContainText("96 / 100");
   await expect(page.locator('[data-product="arke_aeo"]')).toContainText("Billing managed by invoice");
   await expect(page.locator('[data-product="arke_guardian"]')).toContainText("Billing managed by invoice");

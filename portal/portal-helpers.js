@@ -555,7 +555,7 @@
       if (pitrOk) {
         view.pitrActive = true;
         view.pitrEarliestRecoverableAt = pitrAt;
-        view.pitrLabel = "PITR Active: earliest recoverable " + formatBrisbane(pitrAt);
+        view.pitrLabel = "Restore to a chosen time: earliest recoverable " + formatBrisbane(pitrAt);
       }
       return view;
     }

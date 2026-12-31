@@ -43,54 +43,66 @@ async function assertNoHorizontalOverflow(page) {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
-test("homepage shows v3 pricing, bundles and honest live versus parked labels", async ({ page }) => {
+test("homepage shows updated pricing, one Complete package and no Live Now or Parked labels", async ({ page }) => {
   await openHome(page);
-  await expect(page.getByText("From $79 per month (AUD ex. GST).")).toBeVisible();
-  await expect(page.locator("#plan-essential")).toContainText("$79");
-  await expect(page.locator("#plan-business")).toContainText("$199");
+  await expect(page.getByText("From A$87 a month.")).toBeVisible();
+  await expect(page.locator("#plan-essential")).toContainText("A$87");
+  await expect(page.locator("#plan-business")).toContainText("A$219");
   await expect(page.locator("#plan-business")).toContainText("Recommended / Most popular");
-  await expect(page.locator("#plan-growth")).toContainText("$449");
-  await expect(page.locator("#plan-enterprise")).toContainText("From $999");
-  await expect(page.locator("#bundle-complete")).toContainText("$399");
-  await expect(page.locator("#bundle-pro")).toContainText("$649");
-  await expect(page.locator("#bundle-premium")).toContainText("$849");
-  await expect(page.locator(".bundle-callout")).toContainText("starting at $399/month ex. GST");
-  await expect(page.locator(".bundle-callout")).toContainText("save $58/month, $696/year");
+  await expect(page.locator("#plan-growth")).toContainText("A$494");
+  await expect(page.locator("#plan-enterprise")).toContainText("From A$1,099");
+  await expect(page.locator("#bundle-complete")).toContainText("A$439");
+  await expect(page.locator("#bundle-pro")).toHaveCount(0);
+  await expect(page.locator("#bundle-premium")).toHaveCount(0);
+  await expect(page.locator(".bundle-callout")).toContainText("Need all three? See Arke Complete, A$439 a month.");
+  await expect(page.locator(".bundle-callout a")).toHaveAttribute("href", "#complete");
+  await expect(page.locator("#bundle-complete")).toContainText("Save A$53 a month compared with buying them separately");
+  await expect(page.locator("#plan-essential").getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "https://arke-industries.com/signup?service=help&plan=essential");
+  await expect(page.locator("#plan-business").getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "https://arke-industries.com/signup?service=help&plan=business");
+  await expect(page.locator("#plan-growth").getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "https://arke-industries.com/signup?service=help&plan=growth");
+  await expect(page.locator("#bundle-complete").getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "https://arke-industries.com/signup?plan=arke-complete");
+  await expect(page.locator("#bundle-complete").getByRole("link", { name: "Talk to us" })).toHaveAttribute("href", "https://arke-industries.com/talk-to-us?service=arke-complete");
+  await expect(page.locator("#plan-enterprise").getByRole("link", { name: "Talk to us" })).toHaveAttribute("href", "https://arke-industries.com/talk-to-us?interest=Arke+Help");
   await expect(page.locator("#plan-business")).toContainText("1 to 3 static pages weekly");
   await expect(page.locator("#plan-business")).toContainText("drawn from your included 30 minutes");
   await expect(page.locator("#plan-growth")).toContainText("60 minutes monthly engineering");
   await expect(page.locator("#plan-growth")).toContainText("total balance capped at 90 minutes");
   await expect(page.locator("#plan-growth")).toContainText("every 4 hours");
-  await expect(page.locator("#plan-growth")).toContainText("+$99/month");
+  await expect(page.locator("#plan-growth")).toContainText("A$109 a month");
   await expect(page.locator("#plan-enterprise")).toContainText("entry price for low-complexity Enterprise sites");
-  await expect(page.locator("#plan-enterprise")).toContainText("$1,499 to $2,499/month");
-  await expect(page.locator("#after-hours")).toContainText("Enterprise clients only");
-  await expect(page.locator("#after-hours")).toContainText("from $999/month per service");
-  await expect(page.locator("#after-hours")).toContainText("$1,500/month for multi-site retainers");
+  await expect(page.locator("#plan-enterprise")).toContainText("A$1,649 to A$2,749");
+  await expect(page.locator("#after-hours")).toContainText("Enterprise only, by arrangement");
+  await expect(page.locator("#after-hours")).toContainText("from A$1,099 a month");
+  await expect(page.locator("#after-hours")).toContainText("A$1,650 for several websites");
   await expect(page.locator("#terms")).toContainText("Growth allows 1-month rollover, with your total balance capped at 90 minutes");
   await expect(page.locator("#terms")).toContainText("Enterprise allows 1-month rollover capped at 2x the monthly allowance (6 hours)");
-  await expect(page.getByRole("heading", { name: "Live Now", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Parked or on request", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Live Now", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Parked or on request", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Coming soon", exact: true })).toBeVisible();
-  await expect(page.locator("#why")).toContainText("These items are not live today");
+  await expect(page.locator("#why")).toContainText("These items are not working today");
   await expect(page.locator("#why")).toContainText("Dual-region confirmation with the Singapore secondary probe");
   await expect(page.locator("#why")).toContainText("Automated customer journey testing");
   await expect(page.locator("#plan-essential")).toContainText("Automated broken-link detection");
   await expect(page.locator("#plan-essential .tag.soon")).toHaveCount(0);
   await expect(page.locator("#compare")).toContainText("Dual-region monitoring");
-  await expect(page.locator("#compare tr").filter({ hasText: "Customer journey testing" })).toContainText("Live Now");
-  await expect(page.locator("#compare tr").filter({ hasText: "Visual change detection" })).toContainText("Live Now");
-  await expect(page.locator("#compare tr").filter({ hasText: "Broken-link detection" })).toContainText("Live Now");
-  await expect(page.locator("#compare tr").filter({ hasText: "Performance score" })).toContainText("Live Now");
-  await expect(page.locator("#plan-business")).toContainText("Parked");
+  await expect(page.locator("#compare tr").filter({ hasText: "Customer journey testing" })).not.toContainText("Live Now");
+  await expect(page.locator("#compare tr").filter({ hasText: "Visual change detection" })).not.toContainText("Live Now");
+  await expect(page.locator("#compare tr").filter({ hasText: "Broken-link detection" })).not.toContainText("Live Now");
+  await expect(page.locator("#compare tr").filter({ hasText: "Performance score" })).not.toContainText("Live Now");
+  await expect(page.locator("#plan-business")).toContainText("Daily backups, stored in Sydney");
   await expect(page.locator("body")).not.toContainText("Phase 1");
   await expect(page.locator("body")).not.toContainText("Phase 2");
   await expect(page.locator("body")).not.toContainText("Phase 3");
-  await expect(page.getByRole("link", { name: "Client Portal" }).first()).toHaveAttribute("href", "/portal/");
-  await expect(page.locator("#plan-essential")).toContainText("Independent Sydney backups are excluded");
+  await expect(page.locator("body")).not.toContainText("GST");
+  await expect(page.locator("body")).not.toContainText("Staff sign in");
+  await expect(page.locator("body")).not.toContainText("Website Health Score");
+  await expect(page.getByRole("link", { name: "Client login" }).first()).toHaveAttribute("href", "https://arke-industries.com/portal");
+  await expect(page.getByRole("link", { name: "Become a reseller" }).first()).toHaveAttribute("href", "https://arke-industries.com/signup?plan=reseller");
   await expect(page.getByRole("heading", { name: "Contact us", exact: true })).toBeVisible();
   await expect(page.locator("#cform")).toBeVisible();
   await expect(page.locator("#hform")).toBeVisible();
+  await expect(page.locator("#role")).toContainText("Business owner");
+  await expect(page.locator("#type")).toContainText("Website down");
 });
 
 test("homepage keyboard skip link and primary CTAs reach pricing and health check", async ({ page }) => {
@@ -123,7 +135,7 @@ test("homepage stays usable at 1440px desktop", async ({ page }) => {
   expect(columns).toBe(4);
 });
 
-test("privacy and faq routes still load after the homepage rewrite", async ({ page }) => {
+test("privacy, faq, platform support and admin routes still load", async ({ page }) => {
   await page.goto("/privacy/");
   await expect(page.getByRole("heading", { name: "Privacy", exact: true })).toBeVisible();
   await page.goto("/faq/");
@@ -131,9 +143,10 @@ test("privacy and faq routes still load after the homepage rewrite", async ({ pa
   await expect(page.getByRole("heading", { name: "Arke Help", exact: true })).toBeVisible();
   await expect(page.getByText("What does Arke Help monitor?")).toBeVisible();
   await expect(page.getByText("How do pricing and plans work?")).toBeVisible();
-  await page.getByRole("button", { name: "Arke Help", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Aliquot", exact: true })).toBeHidden();
-  await expect(page.getByText("What does Arke Help monitor?")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Aliquot", exact: true })).toHaveCount(0);
+  await page.goto("/platform-support/");
+  await expect(page.getByRole("heading", { name: "Support for client websites", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Aliquot", exact: true })).toBeVisible();
   await page.goto("/admin/");
   await expect(page.locator("body")).toBeVisible();
 });

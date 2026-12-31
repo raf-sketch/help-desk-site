@@ -216,7 +216,7 @@ test("isolated DB restore is claimed only when mode and isolated_db_restored are
   assert.equal(stringTrue.label.includes("Isolated DB"), false);
 });
 
-test("PITR Active is shown only when pitr_verified is true and the earliest recoverable time is valid", () => {
+test("Restore to a chosen time is shown only when pitr_verified is true and the earliest recoverable time is valid", () => {
   const active = portal.restoreDrillView([{
     id: "drill-pitr",
     status: "passed",
@@ -228,7 +228,7 @@ test("PITR Active is shown only when pitr_verified is true and the earliest reco
     drilled_at: "2026-12-22T00:10:00.000Z"
   }]);
   assert.equal(active.pitrActive, true);
-  assert.equal(active.pitrLabel, "PITR Active: earliest recoverable " + portal.formatBrisbane("2026-12-21T04:00:00.000Z"));
+  assert.equal(active.pitrLabel, "Restore to a chosen time: earliest recoverable " + portal.formatBrisbane("2026-12-21T04:00:00.000Z"));
   const missingTime = portal.restoreDrillView([{
     id: "drill-pitr-missing",
     status: "passed",
@@ -265,7 +265,7 @@ test("PITR Active is shown only when pitr_verified is true and the earliest reco
     drilled_at: "2026-12-22T00:10:00.000Z"
   }]);
   assert.equal(failed.pitrActive, false);
-  assert.equal(failed.label.includes("PITR Active"), false);
+  assert.equal(failed.label.includes("Restore to a chosen time"), false);
 });
 
 test("restore drill badge reports a failed latest drill without a green verified state", () => {

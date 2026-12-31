@@ -1,4 +1,4 @@
-/* Owner-only Plans & White-Label tab. Manual plans only. Stripe stays parked. */
+/* Owner-only Plans & White-Label tab. Manual plans only. Plans are assigned by invoice. */
 (function (root) {
   var h = root.hdBatch3;
   if (!h) return;
@@ -61,7 +61,7 @@
       var modeLabel = row.unassigned ? "Unassigned" : (row.billingModeLabel || row.billingMode || "Unassigned");
       card.appendChild(el("b", (row.serviceName || "Service") + " · " + tierLabel));
       card.appendChild(el("p", "Billing mode: " + modeLabel + (row.invoiceReference ? (" · Invoice " + row.invoiceReference) : ""), "note"));
-      card.appendChild(el("p", (row.monthlyPriceAud == null ? "No monthly price recorded" : ("AUD " + row.monthlyPriceAud + " ex GST")) + (row.renewalDate ? (" · Renews " + row.renewalDate) : ""), "note"));
+      card.appendChild(el("p", (row.monthlyPriceAud == null ? "No monthly price recorded" : ("A$" + row.monthlyPriceAud + " a month")) + (row.renewalDate ? (" · Renews " + row.renewalDate) : ""), "note"));
       var edit = el("button", "Edit plan", "btn sec");
       edit.type = "button";
       edit.addEventListener("click", function () { fillPlanForm(row); });
@@ -175,7 +175,7 @@
     var r = await b.sb().rpc("staff_assign_manual_plan", check.args);
     if (r.error) { setMsg("b3-plan-msg", h.honestError(r.error, "Could not assign the manual plan.")); return; }
     await loadPlans();
-    setMsg("b3-plan-msg", "Manual plan saved. Stripe Checkout stays parked.");
+    setMsg("b3-plan-msg", "Manual plan saved. Plans are assigned by invoice.");
   }
 
   async function saveBrand() {

@@ -290,7 +290,9 @@ test("updated HTML and JS files keep matching content-hash cache busting", () =>
     ["index.html", "/assets/sentry-config.js"],
     ["index.html", "/assets/sentry-reporter.js"],
     ["faq/index.html", "/assets/sentry-config.js"],
-    ["faq/index.html", "/assets/sentry-reporter.js"]
+    ["faq/index.html", "/assets/sentry-reporter.js"],
+    ["platform-support/index.html", "/assets/sentry-config.js"],
+    ["platform-support/index.html", "/assets/sentry-reporter.js"]
   ];
   pages.forEach(([page, href]) => {
     const html = fs.readFileSync(path.join(root, page), "utf8");
@@ -312,7 +314,8 @@ test("HTML pages keep matching sentry-reporter hashes, crossorigin scripts and a
     "status/index.html",
     "health-check/index.html",
     "faq/index.html",
-    "privacy/index.html"
+    "privacy/index.html",
+    "platform-support/index.html"
   ];
   pages.forEach((page) => {
     const html = fs.readFileSync(path.join(root, page), "utf8");

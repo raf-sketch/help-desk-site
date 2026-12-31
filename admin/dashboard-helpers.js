@@ -2079,7 +2079,7 @@
     ));
     checks.push(serviceCheckRow(
       "sentry",
-      "Sentry error monitoring",
+      "Error tracking",
       "Hourly (Mon-Fri)",
       sentryState,
       null,
@@ -2272,8 +2272,8 @@
 
   function healthScoreBadgeText(view) {
     var src = view || {};
-    if (src.score == null) return "Health Score: pending";
-    return "Health Score: " + src.score + "/100";
+    if (src.score == null) return "Site Care Score: pending";
+    return "Site Care Score: " + src.score + "/100";
   }
 
   function pillarScoreAvailability(row) {
@@ -2636,7 +2636,7 @@
       if (pitrOk) {
         view.pitrActive = true;
         view.pitrEarliestRecoverableAt = pitrAt;
-        view.pitrLabel = "PITR Active: earliest recoverable " + formatBrisbane(pitrAt);
+        view.pitrLabel = "Restore to a chosen time: earliest recoverable " + formatBrisbane(pitrAt);
       }
       return view;
     }

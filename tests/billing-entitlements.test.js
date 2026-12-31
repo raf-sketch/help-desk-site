@@ -15,7 +15,7 @@ const shipped = [
 test("standalone tiers expose approved AUD prices, minutes and rollover caps", () => {
   const essential = billing.entitlementsView(null, "essential");
   assert.equal(essential.planLabel, "Essential");
-  assert.equal(essential.priceLabel, "$79/month ex. GST");
+  assert.equal(essential.priceLabel, "A$87 a month");
   assert.equal(essential.engineeringMinutes, 0);
   assert.equal(essential.rolloverCapMinutes, 0);
   assert.equal(essential.products[0].active, true);
@@ -23,51 +23,51 @@ test("standalone tiers expose approved AUD prices, minutes and rollover caps", (
 
   const business = billing.entitlementsView(null, "business");
   assert.equal(business.planLabel, "Business");
-  assert.equal(business.priceLabel, "$199/month ex. GST");
+  assert.equal(business.priceLabel, "A$219 a month");
   assert.equal(business.engineeringMinutes, 30);
   assert.equal(business.rolloverLabel, "No rollover");
 
   const growth = billing.entitlementsView(null, "growth");
   assert.equal(growth.planLabel, "Growth");
-  assert.equal(growth.priceLabel, "$449/month ex. GST");
+  assert.equal(growth.priceLabel, "A$494 a month");
   assert.equal(growth.engineeringMinutes, 60);
   assert.equal(growth.rolloverCapMinutes, 90);
   assert.equal(growth.addons[0].available, true);
-  assert.equal(growth.addons[0].priceLabel, "+$99/month ex. GST");
+  assert.equal(growth.addons[0].priceLabel, "A$109 a month");
   assert.equal(growth.addons[1].available, false);
 
   const enterprise = billing.entitlementsView(null, "enterprise");
   assert.equal(enterprise.planLabel, "Enterprise");
-  assert.equal(enterprise.priceLabel, "From $999/month ex. GST");
+  assert.equal(enterprise.priceLabel, "From A$1,099 a month");
   assert.equal(enterprise.engineeringMinutes, 180);
   assert.equal(enterprise.rolloverCapMinutes, 360);
   assert.equal(enterprise.addons[1].available, true);
-  assert.match(enterprise.enterpriseNote, /\$1,499 to \$2,499/);
+  assert.match(enterprise.enterpriseNote, /A\$1,649 to A\$2,749/);
 });
 
 test("Arke Complete bundles keep independent product entitlements and the approved saving", () => {
   const complete = billing.entitlementsView(null, "arke_complete");
   assert.equal(complete.planLabel, "Arke Complete");
-  assert.equal(complete.priceLabel, "$399/month ex. GST");
+  assert.equal(complete.priceLabel, "A$439 a month");
   assert.equal(complete.bundleActive, true);
   assert.equal(complete.helpTier, "business");
   assert.equal(complete.engineeringMinutes, 30);
-  assert.equal(complete.savingsLabel, "Save $58/month ($696/year)");
+  assert.equal(complete.savingsLabel, "Save A$53 a month compared with buying them separately");
   assert.equal(complete.invoiceLabel, "One consolidated invoice");
   assert.deepEqual(complete.products.map((row) => row.active), [true, true, true]);
 
   const pro = billing.entitlementsView(null, "complete_pro");
-  assert.equal(pro.planLabel, "Arke Complete Pro");
-  assert.equal(pro.priceLabel, "$649/month ex. GST");
-  assert.equal(pro.helpTier, "growth");
-  assert.equal(pro.engineeringMinutes, 60);
-  assert.equal(pro.rolloverCapMinutes, 90);
+  assert.equal(pro.planLabel, "Arke Complete");
+  assert.equal(pro.priceLabel, "A$439 a month");
+  assert.equal(pro.helpTier, "business");
+  assert.equal(pro.engineeringMinutes, 30);
+  assert.equal(pro.rolloverCapMinutes, 0);
 
   const premium = billing.entitlementsView(null, "arke_complete_premium");
-  assert.equal(premium.planLabel, "Arke Complete Premium");
-  assert.equal(premium.priceLabel, "$849/month ex. GST");
-  assert.equal(premium.aeoImplementation, true);
-  assert.equal(premium.savingsLabel, "Save $58/month ($696/year)");
+  assert.equal(premium.planLabel, "Arke Complete");
+  assert.equal(premium.priceLabel, "A$439 a month");
+  assert.equal(premium.aeoImplementation, false);
+  assert.equal(premium.savingsLabel, "Save A$53 a month compared with buying them separately");
 });
 
 test("legacy pro maps to Growth entitlements and unknown tiers stay unavailable", () => {
@@ -83,7 +83,7 @@ test("inactive Stripe billing falls back to invoice management", () => {
   assert.equal(missing.live, false);
   assert.equal(missing.stripeActive, false);
   assert.equal(missing.fallback, true);
-  assert.equal(missing.billingStatus, "Billing managed by invoice / Stripe portal not yet enabled");
+  assert.equal(missing.billingStatus, "Billing managed by invoice");
 
   const inactive = billing.entitlementsView({
     plan_key: "growth",
@@ -101,7 +101,7 @@ test("active Stripe payloads can mark add-ons without inventing unavailable extr
     addons: { hourly_journeys: true, p1_oncall: true }
   }, "essential", { live: true });
   assert.equal(view.stripeActive, true);
-  assert.equal(view.billingStatus, "Active Stripe subscription");
+  assert.equal(view.billingStatus, "Active subscription");
   assert.equal(view.addons[0].active, true);
   assert.equal(view.addons[1].active, false);
   assert.equal(view.addons[1].available, false);
@@ -113,7 +113,7 @@ test("active Stripe payloads can mark add-ons without inventing unavailable extr
   }, "", { live: true });
   assert.equal(enterprise.addons[1].active, true);
   assert.equal(enterprise.addons[1].stateLabel, "Active multi-site retainer");
-  assert.equal(enterprise.addons[1].priceLabel, "$1,500/month ex. GST multi-site retainer");
+  assert.equal(enterprise.addons[1].priceLabel, "A$1,650 a month for several websites");
 });
 
 test("payload entitlements stay independent across products", () => {
@@ -191,8 +191,8 @@ test("Backend PR 24 payloads map Business, Growth, Enterprise, Complete and Prem
   assert.deepEqual(complete.products.map((row) => row.active), [true, true, true]);
 
   const premium = billing.entitlementsView(backendPayload("arke_complete_premium", "active"), "", { live: true });
-  assert.equal(premium.planLabel, "Arke Complete Premium");
-  assert.equal(premium.aeoImplementation, true);
+  assert.equal(premium.planLabel, "Arke Complete");
+  assert.equal(premium.priceLabel, "A$439 a month");
 });
 
 test("canceled and missing backend subscriptions fall back without inventing Stripe state", () => {
@@ -215,7 +215,7 @@ test("plan key and subscription status also accept the documented fallbacks", ()
     plan: { key: "arke_complete_pro", name: "Arke Complete Pro" },
     subscription: { status: "active" }
   }, "", { live: true });
-  assert.equal(keyed.planLabel, "Arke Complete Pro");
+  assert.equal(keyed.planLabel, "Arke Complete");
   assert.equal(keyed.stripeActive, true);
 
   const legacy = billing.entitlementsView({

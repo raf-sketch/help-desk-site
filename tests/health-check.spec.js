@@ -203,7 +203,7 @@ test("healthy site renders the 95 Excellent nested Backend PR #22 payload", asyn
   await expect(page.locator("[data-check='broken-links']")).toContainText("1 broken of 10 sampled");
   await expect(page.locator("[data-check='mobile']")).toContainText("width=device-width set");
   await expect(page.locator(".hc-plan")).toContainText("Essential");
-  await expect(page.locator(".hc-plan")).toContainText("$79");
+  await expect(page.locator(".hc-plan")).toContainText("A$87");
   const cta = page.getByRole("link", { name: "Book a complimentary 15-minute consultation" });
   await expect(cta).toBeVisible();
   await expect(cta).toHaveAttribute("href", "/?domain=healthy.example&package=essential#health-check");
@@ -229,7 +229,7 @@ test("degraded site renders 64 Action Required with SSL and DNS failures", async
   await expect(page.locator("[data-check='dns']")).toContainText("SPF missing");
   await expect(page.locator("[data-check='dns']")).toContainText("DMARC missing");
   await expect(page.locator(".hc-plan")).toContainText("Business");
-  await expect(page.locator(".hc-plan")).toContainText("$199");
+  await expect(page.locator(".hc-plan")).toContainText("A$219");
 });
 
 test("down site renders the capped 25 Action Required payload", async ({ page }) => {

@@ -190,7 +190,7 @@
       packageName: asString(recommendation.name) || "Business",
       packagePrice: asString(recommendation.priceLabel),
       packageReason: asString(recommendation.reason),
-      disclaimer: asString(src.disclaimer) || "This is a lightweight public snapshot, not a full Website Health Score."
+      disclaimer: asString(src.disclaimer) || "This is a lightweight public snapshot, not a full Site Care Score."
     };
   }
 

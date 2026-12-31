@@ -1,11 +1,11 @@
 /* Read-only Arke Help plan catalog and entitlements view model.
-   Prices are AUD ex. GST. This module never calls Stripe and never mutates billing. */
+   Prices are Australian dollars, all-inclusive. This module never mutates billing. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.billing = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
-  var FALLBACK_BILLING = "Billing managed by invoice / Stripe portal not yet enabled";
+  var FALLBACK_BILLING = "Billing managed by invoice";
   var INVOICE_CARD = "Billing managed by invoice";
   var INCLUDED_BUNDLE = "Included in your bundle";
   var INCLUDED = "Included";
@@ -33,8 +33,10 @@
   var PLAN_ALIASES = {
     complete: "arke_complete",
     arke_complete_bundle: "arke_complete",
-    complete_pro: "arke_complete_pro",
-    complete_premium: "arke_complete_premium",
+    complete_pro: "arke_complete",
+    complete_premium: "arke_complete",
+    arke_complete_pro: "arke_complete",
+    arke_complete_premium: "arke_complete",
     pro: "growth",
     help_essential: "essential",
     help_business: "business",
@@ -52,8 +54,8 @@
       kind: "standalone",
       label: "Essential",
       helpTier: "essential",
-      monthlyAud: 79,
-      priceLabel: "$79/month ex. GST",
+      monthlyAud: 87,
+      priceLabel: "A$87 a month",
       engineeringMinutes: 0,
       rolloverCapMinutes: 0,
       rolloverLabel: "No rollover",
@@ -70,8 +72,8 @@
       kind: "standalone",
       label: "Business",
       helpTier: "business",
-      monthlyAud: 199,
-      priceLabel: "$199/month ex. GST",
+      monthlyAud: 219,
+      priceLabel: "A$219 a month",
       engineeringMinutes: 30,
       rolloverCapMinutes: 0,
       rolloverLabel: "No rollover",
@@ -88,8 +90,8 @@
       kind: "standalone",
       label: "Growth",
       helpTier: "growth",
-      monthlyAud: 449,
-      priceLabel: "$449/month ex. GST",
+      monthlyAud: 494,
+      priceLabel: "A$494 a month",
       engineeringMinutes: 60,
       rolloverCapMinutes: 90,
       rolloverLabel: "One-month rollover, total balance capped at 90 minutes",
@@ -106,8 +108,8 @@
       kind: "standalone",
       label: "Enterprise",
       helpTier: "enterprise",
-      monthlyAud: 999,
-      priceLabel: "From $999/month ex. GST",
+      monthlyAud: 1099,
+      priceLabel: "From A$1,099 a month",
       engineeringMinutes: 180,
       rolloverCapMinutes: 360,
       rolloverLabel: "One-month rollover, total balance capped at 360 minutes",
@@ -118,15 +120,15 @@
       onCallAvailable: true,
       consolidatedInvoice: false,
       savingsLabel: "",
-      enterpriseNote: "From $999/month is the entry price for low-complexity Enterprise sites. Complex contracts are quoted at $1,499 to $2,499/month ex. GST."
+      enterpriseNote: "From A$1,099 a month is the entry price for low-complexity Enterprise sites. Larger platforms are A$1,649 to A$2,749 a month."
     },
     arke_complete: {
       key: "arke_complete",
       kind: "bundle",
       label: "Arke Complete",
       helpTier: "business",
-      monthlyAud: 399,
-      priceLabel: "$399/month ex. GST",
+      monthlyAud: 439,
+      priceLabel: "A$439 a month",
       engineeringMinutes: 30,
       rolloverCapMinutes: 0,
       rolloverLabel: "No rollover",
@@ -136,43 +138,7 @@
       hourlyJourneysAvailable: false,
       onCallAvailable: false,
       consolidatedInvoice: true,
-      savingsLabel: "Save $58/month ($696/year)"
-    },
-    arke_complete_pro: {
-      key: "arke_complete_pro",
-      kind: "bundle",
-      label: "Arke Complete Pro",
-      helpTier: "growth",
-      monthlyAud: 649,
-      priceLabel: "$649/month ex. GST",
-      engineeringMinutes: 60,
-      rolloverCapMinutes: 90,
-      rolloverLabel: "One-month rollover, total balance capped at 90 minutes",
-      engineeringLabel: "60 minutes included on Arke Help Growth. One-month rollover, total balance capped at 90 minutes.",
-      journeyLabel: "Up to 3 customer journeys, tested every 4 hours.",
-      products: { arke_help: true, arke_aeo: true, arke_guardian: true, aeo_implementation: false },
-      hourlyJourneysAvailable: true,
-      onCallAvailable: false,
-      consolidatedInvoice: true,
-      savingsLabel: "Save $58/month ($696/year)"
-    },
-    arke_complete_premium: {
-      key: "arke_complete_premium",
-      kind: "bundle",
-      label: "Arke Complete Premium",
-      helpTier: "growth",
-      monthlyAud: 849,
-      priceLabel: "$849/month ex. GST",
-      engineeringMinutes: 60,
-      rolloverCapMinutes: 90,
-      rolloverLabel: "One-month rollover, total balance capped at 90 minutes",
-      engineeringLabel: "60 minutes included on Arke Help Growth. One-month rollover, total balance capped at 90 minutes.",
-      journeyLabel: "Up to 3 customer journeys, tested every 4 hours.",
-      products: { arke_help: true, arke_aeo: true, arke_guardian: true, aeo_implementation: true },
-      hourlyJourneysAvailable: true,
-      onCallAvailable: false,
-      consolidatedInvoice: true,
-      savingsLabel: "Save $58/month ($696/year)"
+      savingsLabel: "Save A$53 a month compared with buying them separately"
     }
   };
 
@@ -310,7 +276,7 @@
         label: "Hourly journey testing",
         available: hourlyAvailable,
         active: hourlyActive,
-        priceLabel: "+$99/month ex. GST",
+        priceLabel: "A$109 a month",
         stateLabel: hourlyActive ? "Active" : hourlyAvailable ? "Available as an add-on" : "Not available on this plan"
       },
       {
@@ -318,7 +284,7 @@
         label: "24/7 P1 on-call",
         available: onCallAvailable,
         active: onCallActive || multiSite,
-        priceLabel: multiSite ? "$1,500/month ex. GST multi-site retainer" : "From $999/month ex. GST per service",
+        priceLabel: multiSite ? "A$1,650 a month for several websites" : "From A$1,099 a month",
         stateLabel: (onCallActive || multiSite)
           ? (multiSite ? "Active multi-site retainer" : "Active")
           : onCallAvailable
@@ -663,7 +629,7 @@
     return {
       live: live,
       stripeActive: activeStripe,
-      billingStatus: activeStripe ? "Active Stripe subscription" : FALLBACK_BILLING,
+      billingStatus: activeStripe ? "Active subscription" : FALLBACK_BILLING,
       fallback: !activeStripe,
       planKey: plan ? plan.key : "",
       planLabel: plan ? plan.label : "Plan details unavailable",
@@ -687,7 +653,7 @@
       invoiceLabel: plan && plan.consolidatedInvoice ? "One consolidated invoice" : "Standalone invoice",
       savingsLabel: plan ? plan.savingsLabel : "",
       enterpriseNote: plan && plan.enterpriseNote ? plan.enterpriseNote : "",
-      readOnlyNote: "This view is read only. Plan changes are handled by invoice until the Stripe portal is enabled."
+      readOnlyNote: "This view is read only. Plan changes are handled by invoice."
     };
   }
 

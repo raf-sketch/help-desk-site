@@ -328,8 +328,8 @@ test("visual viewer rejects signed URLs that are not pinned to Storage", async (
 test("backups badge parked Sydney S3 and restore requests can be updated", async ({ page }) => {
   await openAdmin(page);
   await page.getByRole("button", { name: "Backups & Restore" }).click();
-  await expect(page.locator("#b3-bak-list")).toContainText("Ready for Sydney S3");
-  await expect(page.locator("#b3-bak-list")).toContainText("Live S3 backups are not active yet");
+  await expect(page.locator("#b3-bak-list")).toContainText("Coming soon");
+  await expect(page.locator("#b3-bak-list")).toContainText("Coming soon for this target");
   await expect(page.locator("#b3-bak-list")).not.toContainText("Configured");
   await page.getByRole("button", { name: "Run history" }).click();
   await expect(page.locator("#b3-bak-runs")).toContainText("succeeded");
@@ -353,7 +353,7 @@ test("owners can assign a manual plan and white-label branding without Stripe", 
   await page.locator("#b3-plan-tier").selectOption("growth");
   await page.locator("#b3-plan-mode").selectOption("reseller");
   await page.getByRole("button", { name: "Save manual plan" }).click();
-  await expect(page.locator("#b3-plan-msg")).toContainText("Stripe Checkout stays parked");
+  await expect(page.locator("#b3-plan-msg")).toContainText("Plans are assigned by invoice");
   await page.locator("#b3-plan-list .batch3-card").filter({ hasText: "Aliquot" }).getByRole("button", { name: "Edit plan" }).click();
   await expect(page.locator("#b3-plan-entitlements")).toHaveValue(/"seats": 5/);
   await page.locator("#b3-brand-name").fill("Aliquot Support");
