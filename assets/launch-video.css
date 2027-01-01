@@ -1,0 +1,10 @@
+.launch-video-section { box-sizing: border-box; padding: 24px 0 40px; }
+.launch-video-frame { box-sizing: border-box; width: calc(100% - 32px); max-width: 1120px; margin: 0 auto; border-radius: 16px; overflow: hidden; background: #0a0f1e; aspect-ratio: 16 / 9; }
+.launch-video-frame video { display: block; width: 100%; max-width: 100%; height: 100%; aspect-ratio: 16 / 9; object-fit: contain; margin: 0; border: 0; background: #0a0f1e; }
+@media (max-width: 767px) {
+  .launch-video-section { padding: 16px 0 24px; }
+  .launch-video-frame { max-width: 360px; aspect-ratio: 9 / 16; }
+  .launch-video-frame video { aspect-ratio: 9 / 16; }
+}
+.launch-video-frame { width: 100%; }
+@media (max-width: 767px) { .launch-video-frame { width: 100%; } }
